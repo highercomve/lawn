@@ -1,20 +1,23 @@
 import { Link } from "@tanstack/react-router";
 import { MarketingLayout } from "@/components/MarketingLayout";
 
-const FRAMEIO_PRICE_PER_USER = 19;
-const CUTROOM_PRICE_FLAT = 5;
+import { FRAMEIO_PRO, PLANS } from "@/lib/plans";
+
+const FRAMEIO_PRICE_PER_USER = FRAMEIO_PRO.pricePerMemberUsd;
+const CUTROOM_PRO = PLANS[1];
+const CUTROOM_PRICE_FLAT = CUTROOM_PRO.priceUsd;
 
 const comparisonRows = [
   {
     feature: "Price",
-    frameio: "$19/user/month",
-    cutroom: "$5/month. Total.",
+    frameio: `$${FRAMEIO_PRICE_PER_USER}/member/month`,
+    cutroom: `$${CUTROOM_PRICE_FLAT}/month on Pro. Whole team.`,
     note: "Math is hard, but not that hard.",
   },
   {
-    feature: "Seats",
-    frameio: "Limited by plan tier",
-    cutroom: "Unlimited",
+    feature: "Members",
+    frameio: `Up to ${FRAMEIO_PRO.maxMembers} on Pro`,
+    cutroom: "Unlimited, every plan",
     note: "Your intern deserves access too.",
   },
   {
@@ -43,17 +46,18 @@ const comparisonRows = [
   },
 ];
 
-const teamSizes = [3, 5, 10, 20];
+// Frame.io Pro allows up to 5 members, so the comparison stops there.
+const teamSizes = [2, 3, 4, 5];
 
 function annualSavings(teamSize: number) {
   return (FRAMEIO_PRICE_PER_USER * teamSize - CUTROOM_PRICE_FLAT) * 12;
 }
 
 const savingsCommentary: Record<number, string> = {
+  2: "Pays for a few burritos.",
   3: "That's a lot of burritos.",
-  5: "A nice weekend trip for the team.",
-  10: "A used car. A really used car.",
-  20: "You could hire another freelancer with that.",
+  4: "A nice dinner for the team.",
+  5: "A weekend trip. And the 6th person is still free.",
 };
 
 export default function CompareFrameio() {
@@ -77,8 +81,8 @@ export default function CompareFrameio() {
             </p>
             <p className="mt-6 max-w-lg text-lg font-medium text-[var(--foreground-muted)]">
               Frame.io is a great product built for enterprise teams with enterprise budgets.
-              cutroom is a scrappy little tool that does the important stuff for $5/month flat. No
-              per-seat math. No PhD in procurement required.
+              cutroom is a scrappy little tool that does the important stuff for one flat team
+              price. No per-seat math. No PhD in procurement required.
             </p>
           </div>
         </div>
@@ -128,7 +132,8 @@ export default function CompareFrameio() {
           </div>
 
           <p className="mt-6 text-center text-sm text-[var(--foreground-muted)] md:hidden">
-            * Frame.io pricing based on their Team plan at $19/user/month.
+            * Frame.io Pro: $15/member/month, up to 5 members, 2 TB per member. cutroom Pro:
+            $25/month, 2 TB, unlimited members.
           </p>
         </div>
       </section>
@@ -142,8 +147,8 @@ export default function CompareFrameio() {
             MATH.
           </h2>
           <p className="mx-auto mb-16 max-w-lg text-center text-lg font-medium text-[var(--foreground-muted)]">
-            Frame.io charges $19 per user per month. cutroom charges $5 per month. Not per user.
-            Just $5. Here's what that means annually.
+            Frame.io Pro charges ${FRAMEIO_PRICE_PER_USER} per member per month. cutroom Pro is $
+            {CUTROOM_PRICE_FLAT} a month for the whole team. Here's what that means annually.
           </p>
 
           <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
@@ -329,7 +334,7 @@ export default function CompareFrameio() {
             NOW.
           </h2>
           <p className="mb-12 max-w-md text-xl font-medium text-[var(--foreground-muted)] md:text-2xl">
-            $5/month. Unlimited seats. No sales call required. No credit card to start.
+            From $9/month. Unlimited members. No sales call required. 7-day free trial.
           </p>
           <Link
             to="/sign-up"
@@ -338,7 +343,7 @@ export default function CompareFrameio() {
             TRY CUTROOM FREE
           </Link>
           <p className="mt-6 text-sm text-[var(--foreground-muted)]">
-            Or keep paying $19/user/month. We don't judge.
+            Or keep paying $15 per member, per month. We don't judge.
             <br />
             (We judge a little.)
           </p>

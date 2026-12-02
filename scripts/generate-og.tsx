@@ -116,7 +116,7 @@ const images: { name: string; jsx: ReturnType<typeof TextOverlay> }[] = [
       <TextOverlay
         title="cutroom vs Frame.io"
         titleSize={96}
-        subtitle="$5/mo flat vs $19/user/mo"
+        subtitle="One team price vs $15 per member"
       />
     ),
   },
@@ -152,7 +152,13 @@ const images: { name: string; jsx: ReturnType<typeof TextOverlay> }[] = [
   },
   {
     name: "pricing",
-    jsx: <TextOverlay title="$5/mo" titleSize={220} subtitle="Unlimited everything" />,
+    jsx: (
+      <TextOverlay
+        title="From $9/mo"
+        titleSize={160}
+        subtitle="The whole team. Unlimited members."
+      />
+    ),
   },
 ];
 

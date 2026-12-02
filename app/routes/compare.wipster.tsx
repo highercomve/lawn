@@ -7,7 +7,7 @@ export const Route = createFileRoute("/compare/wipster")({
     seoHead({
       title: "cutroom vs Wipster — simpler video review, flat pricing",
       description:
-        "Compare cutroom and Wipster. Flat $5/month vs per-user pricing. Open source, instant playback, unlimited seats. The simpler alternative.",
+        "Compare cutroom and Wipster. One flat team price vs per-user pricing. Open source, instant playback, unlimited members. The simpler alternative.",
       path: "/compare/wipster",
       ogImage: "/og/compare-wipster.png",
     }),

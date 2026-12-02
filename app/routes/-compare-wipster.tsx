@@ -8,7 +8,7 @@ const comparisonRows = [
   {
     feature: "Pricing",
     wipster: "Per-user/month",
-    cutroom: "$5/month. Total.",
+    cutroom: "From $9/month. Whole team.",
     note: "Your accountant will love you.",
   },
   {
@@ -144,8 +144,8 @@ export default function CompareWipster() {
             MATH.
           </h2>
           <p className="mx-auto mb-16 max-w-lg text-center text-lg font-medium text-[var(--foreground-muted)]">
-            Wipster charges per user. cutroom charges $5 per month total. Not per user. Just $5. The
-            math gets increasingly silly as your team grows.
+            Wipster charges per user. cutroom charges $25 a month on Pro for the whole team. Not per
+            user. The math gets increasingly silly as your team grows.
           </p>
 
           <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
@@ -345,7 +345,7 @@ export default function CompareWipster() {
             NOW.
           </h2>
           <p className="mb-12 max-w-md text-xl font-medium text-[var(--foreground-muted)] md:text-2xl">
-            $5/month. Unlimited seats. Open source. No per-user nonsense.
+            From $9/month. Unlimited members. Open source. No per-user nonsense.
           </p>
           <Link
             to="/sign-up"

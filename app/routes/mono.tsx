@@ -63,8 +63,8 @@ export default function HomepageMono() {
           {/* Key differentiator */}
           <div className="mt-12 flex flex-wrap items-center gap-6">
             <div className="bg-[#2d5a2d] px-6 py-4 text-[#f0f0e8]">
-              <span className="text-3xl font-black">$5/mo</span>
-              <span className="ml-2 text-sm opacity-70">unlimited seats</span>
+              <span className="text-3xl font-black">From $9/mo</span>
+              <span className="ml-2 text-sm opacity-70">whole team, unlimited members</span>
             </div>
             <Link
               to="/sign-up"
@@ -81,7 +81,7 @@ export default function HomepageMono() {
         <div className="mx-auto grid max-w-6xl grid-cols-2 lg:grid-cols-4">
           {[
             { title: "Frame-accurate", desc: "Comments on exact frames" },
-            { title: "Unlimited seats", desc: "One price for everyone" },
+            { title: "Unlimited members", desc: "One price for everyone" },
             { title: "0.3s response", desc: "Built for speed" },
             { title: "Any NLE", desc: "No lock-in" },
           ].map((item, i) => (
@@ -109,18 +109,18 @@ export default function HomepageMono() {
               <div className="grid grid-cols-1 gap-8 sm:grid-cols-2">
                 <div>
                   <div className="mb-1 text-sm text-[#888]">Frame.io</div>
-                  <div className="text-2xl font-black">$19/editor/mo</div>
-                  <div className="mt-2 text-sm text-[#888]">Team of 5 = $1,140/year</div>
+                  <div className="text-2xl font-black">$15/member/mo</div>
+                  <div className="mt-2 text-sm text-[#888]">Team of 5 = $900/year</div>
                 </div>
                 <div>
                   <div className="mb-1 text-sm text-[#7cb87c]">cutroom</div>
-                  <div className="text-2xl font-black text-[#7cb87c]">$5/mo total</div>
-                  <div className="mt-2 text-sm text-[#888]">Team of 5 = $60/year</div>
+                  <div className="text-2xl font-black text-[#7cb87c]">$25/mo on Pro</div>
+                  <div className="mt-2 text-sm text-[#888]">Team of 5 = $300/year</div>
                 </div>
               </div>
               <div className="mt-6 border-t border-[#333] pt-6">
-                <span className="text-sm text-[#888]">Annual savings with 5 users: </span>
-                <span className="text-xl font-black text-[#7cb87c]">$1,080</span>
+                <span className="text-sm text-[#888]">Annual savings for a team of 5: </span>
+                <span className="text-xl font-black text-[#7cb87c]">$600</span>
               </div>
             </div>
 
@@ -185,7 +185,9 @@ export default function HomepageMono() {
       <section className="px-6 py-24">
         <div className="mx-auto max-w-3xl text-center">
           <h2 className="text-5xl font-black sm:text-6xl">Pick your plan</h2>
-          <p className="mt-4 mb-8 text-xl text-[#888]">Basic is $5/month. Pro is $25/month.</p>
+          <p className="mt-4 mb-8 text-xl text-[#888]">
+            Basic $9 · Pro $25 · Studio $99 per month.
+          </p>
           <Link
             to="/sign-up"
             className="inline-block bg-[#2d5a2d] px-12 py-5 text-xl font-black text-[#f0f0e8] transition-colors hover:bg-[#3a6a3a]"

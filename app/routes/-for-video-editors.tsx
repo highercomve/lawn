@@ -24,7 +24,7 @@ const painPoints = [
     id: "04",
     title: "10 REVIEWERS = 10 SEATS = $$$",
     description:
-      "The director, the producer, the client, the client's wife, the intern who somehow has opinions — they all need access. cutroom is $5/month flat. Invite literally everyone.",
+      "The director, the producer, the client, the client's wife, the intern who somehow has opinions — they all need access. cutroom is one flat price for the whole team, from $9/month. Invite literally everyone.",
   },
 ];
 
@@ -74,7 +74,7 @@ export default function ForVideoEditors() {
               START FREE TRIAL
             </Link>
             <div className="flex items-center gap-3 px-4">
-              <span className="text-2xl font-black">$5/mo</span>
+              <span className="text-2xl font-black">From $9/mo</span>
               <span className="text-sm font-bold tracking-wider text-[#888] uppercase">
                 flat, not per seat
               </span>
@@ -157,14 +157,14 @@ export default function ForVideoEditors() {
       <section className="border-b-2 border-[#1a1a1a] bg-[#2d5a2d] px-6 py-24 text-[#f0f0e8] md:py-32">
         <div className="mx-auto max-w-5xl text-center">
           <h2 className="mb-8 text-6xl leading-[0.85] font-black tracking-tighter uppercase md:text-8xl lg:text-9xl">
-            $5/MONTH.
+            ONE PRICE.
             <br />
             <span className="text-[#7cb87c]">NOT PER USER.</span>
             <br />
-            TOTAL.
+            FROM $9.
           </h2>
           <p className="mx-auto mb-4 max-w-2xl text-xl font-medium text-[#f0f0e8]/80 md:text-2xl">
-            Unlimited seats. Unlimited projects. Unlimited reviewers. Your entire team, your
+            Unlimited members. Unlimited projects. Unlimited reviewers. Your entire team, your
             clients, your client's clients — everyone gets access for one flat price.
           </p>
           <p className="text-lg font-bold text-[#7cb87c]">

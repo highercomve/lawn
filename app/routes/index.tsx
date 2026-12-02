@@ -7,7 +7,7 @@ export const Route = createFileRoute("/")({
     const head = seoHead({
       title: "cutroom — video review for creative teams",
       description:
-        "Video review and collaboration for creative teams. Frame-accurate comments, unlimited seats, $5/month flat. The open source Frame.io alternative.",
+        "Video review and collaboration for creative teams. Frame-accurate comments, unlimited members, one flat team price from $9/month. The open source Frame.io alternative.",
       path: "/",
       ogImage: "/og/home.png",
     });
