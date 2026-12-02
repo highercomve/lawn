@@ -56,8 +56,15 @@ const PLAN_RANK = {
 } as const satisfies Record<BillingPlan, number>;
 
 function normalizeTeamPlan(plan: string): BillingPlan {
-  if (plan === "studio") return "studio";
-  return plan === "pro" || plan === "team" ? "pro" : "basic";
+  switch (plan) {
+    case "studio":
+      return "studio";
+    case "pro":
+    case "team": // legacy name for Pro
+      return "pro";
+    default:
+      return "basic";
+  }
 }
 
 function formatBytes(bytes: number): string {

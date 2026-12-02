@@ -30,9 +30,15 @@ function hasText(value: string | undefined | null): value is string {
 }
 
 export function normalizeStoredTeamPlan(plan: string): TeamPlan {
-  if (plan === "studio") return "studio";
-  if (plan === "pro" || plan === "team") return "pro";
-  return "basic";
+  switch (plan) {
+    case "studio":
+      return "studio";
+    case "pro":
+    case "team": // legacy name for Pro
+      return "pro";
+    default:
+      return "basic";
+  }
 }
 
 export function resolvePlanFromPolarProductId(
