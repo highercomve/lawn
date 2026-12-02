@@ -8,6 +8,9 @@
 #   scripts/deploy-prod.sh web        rebuild + push the web app only
 #   scripts/deploy-prod.sh convex     push env vars + Convex functions only
 #   scripts/deploy-prod.sh dashboard  open the Convex dashboard via SSH tunnel
+#   scripts/deploy-prod.sh teams      list teams and their billing state
+#   scripts/deploy-prod.sh comp <team-slug> <basic|pro|studio|none> [note]
+#                                     give a team a plan without payment
 #   scripts/deploy-prod.sh logs       follow the server logs
 #   scripts/deploy-prod.sh ssh        shell on the server
 #
@@ -192,7 +195,21 @@ case "${1:-deploy}" in
     log "Convex dashboard: http://127.0.0.1:6791 (admin key in $STATE). Ctrl-C to close."
     ssh "${SSH_OPTS[@]}" -N -L 6791:127.0.0.1:6791 -L 3210:127.0.0.1:3210 "$DEPLOY_HOST"
     ;;
+  teams)
+    ensure_admin_key
+    open_tunnel
+    convex run billing:listTeamsBilling
+    close_tunnel
+    ;;
+  comp)
+    [ $# -ge 3 ] || die "usage: deploy-prod.sh comp <team-slug> <basic|pro|studio|none> [note]"
+    case "$3" in basic|pro|studio) plan="\"$3\"" ;; none) plan=null ;; *) die "plan must be basic, pro, studio or none" ;; esac
+    ensure_admin_key
+    open_tunnel
+    convex run billing:setTeamCompPlan "$(printf '{"teamSlug":"%s","plan":%s,"note":"%s"}' "$2" "$plan" "${4:-}")"
+    close_tunnel
+    ;;
   logs) remote_compose logs -f --tail 100 ;;
   ssh) ssh "${SSH_OPTS[@]}" "$DEPLOY_HOST" ;;
-  *) die "unknown command '$1' (use: deploy, web, convex, dashboard, logs, ssh)" ;;
+  *) die "unknown command '$1' (use: deploy, web, convex, dashboard, teams, comp, logs, ssh)" ;;
 esac

@@ -421,7 +421,7 @@ export const deleteTeam = mutation({
   handler: async (ctx, args) => {
     await requireTeamAccess(ctx, args.teamId, "owner");
     const subscriptionState = await getTeamSubscriptionState(ctx, args.teamId);
-    if (subscriptionState.hasActiveSubscription) {
+    if (subscriptionState.hasPaidSubscription) {
       throw new Error(
         "Cannot delete a team with an active subscription. Cancel billing first in team settings.",
       );

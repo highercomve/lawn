@@ -73,11 +73,28 @@ export async function getTeamSubscriptionState(ctx: BillingCtx, teamId: Id<"team
     throw new Error("Team not found");
   }
 
+  // A complimentary plan wins over whatever Polar says.
+  if (team.compPlan) {
+    return {
+      team,
+      plan: team.compPlan,
+      hasActiveSubscription: true,
+      hasPaidSubscription: hasActiveTeamSubscriptionStatus(team.billingStatus),
+      isComplimentary: true,
+    };
+  }
+
   const plan =
     resolvePlanFromPolarProductId(team.polarProductId) ?? normalizeStoredTeamPlan(team.plan);
   const hasActiveSubscription = hasActiveTeamSubscriptionStatus(team.billingStatus);
 
-  return { team, plan, hasActiveSubscription };
+  return {
+    team,
+    plan,
+    hasActiveSubscription,
+    hasPaidSubscription: hasActiveSubscription,
+    isComplimentary: false,
+  };
 }
 
 export async function getTeamStorageUsedBytes(ctx: BillingCtx, teamId: Id<"teams">) {

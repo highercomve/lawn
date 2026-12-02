@@ -8,7 +8,7 @@ import {
 import { v } from "convex/values";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { action, query, type ActionCtx } from "./_generated/server";
+import { action, internalQuery, query, type ActionCtx } from "./_generated/server";
 import { internalMutation } from "./functions";
 import { getIdentity, requireTeamAccess } from "./auth";
 import {
@@ -225,12 +225,16 @@ export const getTeamBilling = query({
     hasBillingAccount: v.boolean(),
     currentPeriodEnd: v.union(v.number(), v.null()),
     cancelAtPeriodEnd: v.boolean(),
+    isComplimentary: v.boolean(),
     role: teamRoleValidator,
     canManageBilling: v.boolean(),
   }),
   handler: async (ctx, args) => {
     const { membership } = await requireTeamAccess(ctx, args.teamId);
-    const { team, plan, hasActiveSubscription } = await getTeamSubscriptionState(ctx, args.teamId);
+    const { team, plan, hasActiveSubscription, isComplimentary } = await getTeamSubscriptionState(
+      ctx,
+      args.teamId,
+    );
     const storageUsedBytes = await getTeamStorageUsedBytes(ctx, args.teamId);
 
     return {
@@ -243,6 +247,7 @@ export const getTeamBilling = query({
       hasBillingAccount: Boolean(team.polarCustomerId),
       currentPeriodEnd: team.billingPeriodEnd ?? null,
       cancelAtPeriodEnd: team.billingCancelAtPeriodEnd ?? false,
+      isComplimentary,
       role: membership.role,
       canManageBilling: membership.role === "owner",
     };
@@ -296,5 +301,59 @@ export const syncTeamSubscriptionFromPolar = internalMutation({
     });
 
     return null;
+  },
+});
+
+// Gives a team a plan without payment, or removes it (plan: null). Internal on
+// purpose: only callable with the deployment's admin key, e.g.
+//   scripts/deploy-prod.sh comp <team-slug> pro "testing"
+export const setTeamCompPlan = internalMutation({
+  args: {
+    teamSlug: v.string(),
+    plan: v.union(v.literal("basic"), v.literal("pro"), v.literal("studio"), v.null()),
+    note: v.optional(v.string()),
+  },
+  returns: v.object({
+    teamId: v.id("teams"),
+    name: v.string(),
+    compPlan: v.union(v.string(), v.null()),
+  }),
+  handler: async (ctx, args) => {
+    const team = await ctx.db
+      .query("teams")
+      .withIndex("by_slug", (q) => q.eq("slug", args.teamSlug))
+      .unique();
+    if (!team) {
+      throw new Error(`No team with slug "${args.teamSlug}"`);
+    }
+    await ctx.db.patch(team._id, {
+      compPlan: args.plan ?? undefined,
+      compNote: args.plan ? args.note : undefined,
+    });
+    return { teamId: team._id, name: team.name, compPlan: args.plan };
+  },
+});
+
+// Lists teams with their billing state, for operators (admin key only).
+export const listTeamsBilling = internalQuery({
+  args: {},
+  returns: v.array(
+    v.object({
+      slug: v.string(),
+      name: v.string(),
+      plan: v.string(),
+      billingStatus: v.union(v.string(), v.null()),
+      compPlan: v.union(v.string(), v.null()),
+    }),
+  ),
+  handler: async (ctx) => {
+    const teams = await ctx.db.query("teams").take(500);
+    return teams.map((team) => ({
+      slug: team.slug,
+      name: team.name,
+      plan: team.plan,
+      billingStatus: team.billingStatus ?? null,
+      compPlan: team.compPlan ?? null,
+    }));
   },
 });

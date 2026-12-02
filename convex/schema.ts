@@ -37,6 +37,11 @@ export default defineSchema({
     billingPeriodEnd: v.optional(v.number()),
     billingCancelAtPeriodEnd: v.optional(v.boolean()),
     billingStatus: v.optional(v.string()),
+    // Complimentary plan set by an operator (billing:setTeamCompPlan, admin key
+    // only). While set, the team has this plan and counts as subscribed without
+    // paying; Polar syncing never touches it.
+    compPlan: v.optional(v.union(v.literal("basic"), v.literal("pro"), v.literal("studio"))),
+    compNote: v.optional(v.string()),
   })
     .index("by_slug", ["slug"])
     .index("by_polar_subscription_id", ["polarSubscriptionId"]),

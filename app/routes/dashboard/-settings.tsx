@@ -173,7 +173,10 @@ export default function TeamSettingsPage() {
   const subscriptionStatus = billing?.subscriptionStatus ?? "not_subscribed";
   const isTrialing = subscriptionStatus === "trialing";
   const hasPortalAccess = isOwner && Boolean(billing?.hasBillingAccount);
-  const currentPlanLabel = hasActiveSubscription ? planConfig.label : "Unpaid";
+  const isComplimentary = billing?.isComplimentary ?? false;
+  const currentPlanLabel = hasActiveSubscription
+    ? `${planConfig.label}${isComplimentary ? " (complimentary)" : ""}`
+    : "Unpaid";
   const canDeleteTeam = isOwner && !hasActiveSubscription;
 
   const storageUsed = billing?.storageUsedBytes ?? 0;
@@ -413,7 +416,10 @@ export default function TeamSettingsPage() {
                   const config = BILLING_PLANS[planId];
                   const isCurrentPlan = planId === plan && hasActiveSubscription;
                   const isUpgradePlan =
-                    isOwner && hasActiveSubscription && PLAN_RANK[planId] > PLAN_RANK[plan];
+                    isOwner &&
+                    hasActiveSubscription &&
+                    !isComplimentary &&
+                    PLAN_RANK[planId] > PLAN_RANK[plan];
                   return (
                     <div
                       key={planId}
