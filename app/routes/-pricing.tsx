@@ -52,6 +52,10 @@ export default function PricingPage() {
                 a: `Yes. Every plan starts with a ${TRIAL_DAYS}-day free trial. Cancel anytime from the billing portal.`,
               },
               {
+                q: "What if it's not for me?",
+                a: "Every plan has a 14-day money-back guarantee on your first payment. Request the refund from your team settings, no questions asked. It applies once per person.",
+              },
+              {
                 q: "How does this compare to Frame.io?",
                 a: `Frame.io Pro is $${FRAMEIO_PRO.pricePerMemberUsd} per member per month, up to ${FRAMEIO_PRO.maxMembers} members, so a team of 5 pays $${FRAMEIO_PRO.pricePerMemberUsd * 5} a month. Here the whole team is $${PLANS[1].priceUsd} on Pro, and you never pay per person.`,
               },

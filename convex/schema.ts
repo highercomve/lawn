@@ -153,6 +153,24 @@ export default defineSchema({
     .index("by_status_and_upload_updated_at", ["status", "uploadUpdatedAt"])
     .index("by_status_and_mux_last_polled_at", ["status", "muxLastPolledAt"]),
 
+  // 14-day money-back guarantee (convex/refunds.ts). A pending or completed
+  // row blocks any further refund for the same user, team or email.
+  refundRequests: defineTable({
+    teamId: v.id("teams"),
+    userClerkId: v.string(),
+    emailKey: v.string(),
+    status: v.union(v.literal("pending"), v.literal("completed"), v.literal("failed")),
+    polarOrderId: v.optional(v.string()),
+    amount: v.optional(v.number()),
+    currency: v.optional(v.string()),
+    reason: v.optional(v.string()),
+    error: v.optional(v.string()),
+    createdAt: v.number(),
+  })
+    .index("by_user_clerk_id", ["userClerkId"])
+    .index("by_team_id", ["teamId"])
+    .index("by_email_key", ["emailKey"]),
+
   cronLocks: defineTable({
     name: v.string(),
     owner: v.string(),

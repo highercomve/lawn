@@ -20,6 +20,8 @@ import type * as mux from "../mux.js";
 import type * as muxActions from "../muxActions.js";
 import type * as polarClient from "../polarClient.js";
 import type * as projects from "../projects.js";
+import type * as refundPolicy from "../refundPolicy.js";
+import type * as refunds from "../refunds.js";
 import type * as s3 from "../s3.js";
 import type * as s3Multipart from "../s3Multipart.js";
 import type * as search from "../search.js";
@@ -54,6 +56,8 @@ declare const fullApi: ApiFromModules<{
   muxActions: typeof muxActions;
   polarClient: typeof polarClient;
   projects: typeof projects;
+  refundPolicy: typeof refundPolicy;
+  refunds: typeof refunds;
   s3: typeof s3;
   s3Multipart: typeof s3Multipart;
   search: typeof search;

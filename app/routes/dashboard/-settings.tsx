@@ -88,6 +88,7 @@ export default function TeamSettingsPage() {
   const deleteTeam = useMutation(api.teams.deleteTeam);
   const createSubscriptionCheckout = useAction(api.billing.createSubscriptionCheckout);
   const createCustomerPortalSession = useAction(api.billing.createCustomerPortalSession);
+  const requestRefund = useAction(api.refunds.requestRefund);
   const updateTeamSubscriptionPlan = useAction(api.billing.updateTeamSubscriptionPlan);
   const reconcileTeamSubscription = useAction(api.billing.reconcileTeamSubscription);
 
@@ -98,6 +99,7 @@ export default function TeamSettingsPage() {
   const [isCheckingOutPlan, setIsCheckingOutPlan] = useState<BillingPlan | null>(null);
   const [isChangingPlan, setIsChangingPlan] = useState<BillingPlan | null>(null);
   const [isOpeningPortal, setIsOpeningPortal] = useState(false);
+  const [isRefunding, setIsRefunding] = useState(false);
   const [billingError, setBillingError] = useState<string | null>(null);
   const [billingNotice, setBillingNotice] = useState<string | null>(null);
   const prewarmTeamIntentHandlers = useRoutePrewarmIntent(() => {
@@ -274,6 +276,34 @@ export default function TeamSettingsPage() {
       setBillingError(message);
     } finally {
       setIsChangingPlan(null);
+    }
+  };
+
+  const handleRequestRefund = async () => {
+    const confirmed = confirm(
+      `Refund your first payment for ${team.name}? The subscription ends now and uploads stop. Your videos stay viewable. This can only be done once per person.`,
+    );
+    if (!confirmed) return;
+    setBillingError(null);
+    setBillingNotice(null);
+    setIsRefunding(true);
+    try {
+      const result = await requestRefund({ teamId: team._id });
+      const amount = (result.amount / 100).toFixed(2);
+      setBillingNotice(
+        `Refunded ${amount} ${result.currency.toUpperCase()}. It reaches your card in 5–10 days.`,
+      );
+    } catch (error) {
+      const data = (error as { data?: unknown }).data;
+      setBillingError(
+        typeof data === "string"
+          ? data
+          : error instanceof Error
+            ? error.message
+            : "Unable to request a refund.",
+      );
+    } finally {
+      setIsRefunding(false);
     }
   };
 
@@ -494,6 +524,20 @@ export default function TeamSettingsPage() {
                   <CreditCard className="mr-2 h-4 w-4" />
                   {isOpeningPortal ? "Opening billing portal..." : "Manage subscription"}
                 </Button>
+              )}
+
+              {isOwner && hasActiveSubscription && !isComplimentary && (
+                <p className="mt-3 text-sm text-[#888]">
+                  14-day money-back guarantee on your first payment.{" "}
+                  <button
+                    type="button"
+                    className="font-bold text-[#1a1a1a] underline disabled:opacity-50"
+                    disabled={isRefunding}
+                    onClick={() => void handleRequestRefund()}
+                  >
+                    {isRefunding ? "Requesting refund..." : "Request a refund"}
+                  </button>
+                </p>
               )}
 
               {billingError && (
