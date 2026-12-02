@@ -403,15 +403,15 @@ export default function TeamSettingsPage() {
             </div>
           </div>
 
-          {/* ── Two-column: Plans + Members ── */}
-          <div className="grid grid-cols-1 gap-8 lg:grid-cols-5 lg:gap-12">
+          {/* ── Plans (full width), then Members ── */}
+          <div className="grid grid-cols-1 gap-12">
             {/* Plans column */}
-            <div id="billing" className="scroll-mt-6 lg:col-span-3">
+            <div id="billing" className="scroll-mt-6">
               <h2 className="mb-4 text-[10px] font-bold tracking-[0.2em] text-[#888] uppercase">
                 Plans
               </h2>
 
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
                 {(Object.keys(BILLING_PLANS) as BillingPlan[]).map((planId) => {
                   const config = BILLING_PLANS[planId];
                   const isCurrentPlan = planId === plan && hasActiveSubscription;
@@ -463,7 +463,7 @@ export default function TeamSettingsPage() {
                           <CreditCard className="mr-2 h-4 w-4" />
                           {isCheckingOutPlan === planId
                             ? "Redirecting..."
-                            : `Start ${config.label} Trial`}
+                            : `Start ${TEAM_TRIAL_DAYS}-day trial`}
                         </Button>
                       )}
                       {isUpgradePlan && (
@@ -512,7 +512,7 @@ export default function TeamSettingsPage() {
             </div>
 
             {/* Members column */}
-            <div id="members" className="scroll-mt-6 lg:col-span-2">
+            <div id="members" className="max-w-2xl scroll-mt-6">
               <div className="mb-4 flex items-center justify-between">
                 <h2 className="text-[10px] font-bold tracking-[0.2em] text-[#888] uppercase">
                   Members
