@@ -84,7 +84,7 @@ services:
 
   # Creates the videos bucket and its CORS rules (idempotent), then exits.
   s3-init:
-    image: amazon/aws-cli:2.43.1
+    image: amazon/aws-cli:2.43.2
     depends_on:
       s3:
         condition: service_healthy

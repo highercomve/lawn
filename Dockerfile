@@ -2,7 +2,7 @@
 # VITE_* values are inlined into the bundle at build time, so they are build
 # args, not runtime env vars: rebuild the image when they change.
 
-FROM oven/bun:1.4.0 AS build
+FROM oven/bun:1.4.5 AS build
 WORKDIR /app
 
 COPY package.json bun.lock ./
@@ -23,7 +23,7 @@ RUN for v in VITE_CONVEX_URL VITE_CLERK_PUBLISHABLE_KEY; do \
     done
 RUN bun run build
 
-FROM nginx:1.27-alpine
+FROM nginx:1.30-alpine
 COPY docker/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/dist/client /usr/share/nginx/html
 EXPOSE 80
