@@ -1,6 +1,6 @@
 import { ConvexError, v } from "convex/values";
 import { query } from "./_generated/server";
-import { internalMutation, mutation } from "./functions";
+import { mutation } from "./functions";
 import {
   getUser,
   identityAvatarUrl,
@@ -466,19 +466,5 @@ export const deleteTeam = mutation({
     }
 
     await ctx.db.delete(args.teamId);
-  },
-});
-
-export const linkStripeCustomer = internalMutation({
-  args: {
-    teamId: v.id("teams"),
-    stripeCustomerId: v.string(),
-  },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    await ctx.db.patch(args.teamId, {
-      stripeCustomerId: args.stripeCustomerId,
-    });
-    return null;
   },
 });

@@ -16,15 +16,30 @@ export default defineSchema({
     name: v.string(),
     slug: v.string(),
     ownerClerkId: v.string(),
-    plan: v.union(v.literal("basic"), v.literal("pro"), v.literal("free"), v.literal("team")),
+    plan: v.union(
+      v.literal("basic"),
+      v.literal("pro"),
+      v.literal("studio"),
+      v.literal("free"),
+      v.literal("team"),
+    ),
+    // Deprecated: Stripe billing from before the move to Polar. Kept optional
+    // so existing rows still validate; nothing reads them anymore.
     stripeCustomerId: v.optional(v.string()),
     stripeSubscriptionId: v.optional(v.string()),
     stripePriceId: v.optional(v.string()),
+    // Polar billing, kept in sync by the Polar webhook (see polarBilling.ts).
+    // The team's _id is the Polar customer's external ID.
+    polarCustomerId: v.optional(v.string()),
+    polarSubscriptionId: v.optional(v.string()),
+    polarProductId: v.optional(v.string()),
+    // Unix seconds.
+    billingPeriodEnd: v.optional(v.number()),
+    billingCancelAtPeriodEnd: v.optional(v.boolean()),
     billingStatus: v.optional(v.string()),
   })
     .index("by_slug", ["slug"])
-    .index("by_stripe_customer_id", ["stripeCustomerId"])
-    .index("by_stripe_subscription_id", ["stripeSubscriptionId"]),
+    .index("by_polar_subscription_id", ["polarSubscriptionId"]),
 
   teamMembers: defineTable({
     teamId: v.id("teams"),

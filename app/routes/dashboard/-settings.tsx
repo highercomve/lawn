@@ -14,7 +14,7 @@ import { prewarmTeam } from "./-team.data";
 import { DashboardHeader } from "@/components/DashboardHeader";
 import { useRegisterPaletteCommands, type PaletteCommand } from "@/lib/commandPalette";
 
-type BillingPlan = "basic" | "pro";
+type BillingPlan = "basic" | "pro" | "studio";
 
 const GIBIBYTE = 1024 ** 3;
 const TEBIBYTE = 1024 ** 4;
@@ -31,14 +31,20 @@ const BILLING_PLANS: Record<
 > = {
   basic: {
     label: "Basic",
-    monthlyPriceUsd: 5,
-    storageLimitBytes: 100 * GIBIBYTE,
+    monthlyPriceUsd: 9,
+    storageLimitBytes: 500 * GIBIBYTE,
     seats: "Unlimited",
   },
   pro: {
     label: "Pro",
     monthlyPriceUsd: 25,
-    storageLimitBytes: TEBIBYTE,
+    storageLimitBytes: 2 * TEBIBYTE,
+    seats: "Unlimited",
+  },
+  studio: {
+    label: "Studio",
+    monthlyPriceUsd: 99,
+    storageLimitBytes: 10 * TEBIBYTE,
     seats: "Unlimited",
   },
 };
@@ -46,9 +52,11 @@ const BILLING_PLANS: Record<
 const PLAN_RANK = {
   basic: 0,
   pro: 1,
+  studio: 2,
 } as const satisfies Record<BillingPlan, number>;
 
 function normalizeTeamPlan(plan: string): BillingPlan {
+  if (plan === "studio") return "studio";
   return plan === "pro" || plan === "team" ? "pro" : "basic";
 }
 
@@ -107,7 +115,7 @@ export default function TeamSettingsPage() {
 
     reconciledTeamIdRef.current = team._id;
     void reconcileTeamSubscription({ teamId: team._id }).catch((error) => {
-      console.warn("Stripe billing reconciliation failed", error);
+      console.warn("Billing reconciliation failed", error);
     });
   }, [reconcileTeamSubscription, team]);
 
@@ -157,7 +165,7 @@ export default function TeamSettingsPage() {
   const hasActiveSubscription = billing?.hasActiveSubscription ?? false;
   const subscriptionStatus = billing?.subscriptionStatus ?? "not_subscribed";
   const isTrialing = subscriptionStatus === "trialing";
-  const hasPortalAccess = isOwner && Boolean(billing?.stripeCustomerId);
+  const hasPortalAccess = isOwner && Boolean(billing?.hasBillingAccount);
   const currentPlanLabel = hasActiveSubscription ? planConfig.label : "Unpaid";
   const canDeleteTeam = isOwner && !hasActiveSubscription;
 
@@ -221,7 +229,7 @@ export default function TeamSettingsPage() {
       });
 
       if (!session.url) {
-        throw new Error("Stripe checkout did not return a redirect URL.");
+        throw new Error("Checkout did not return a redirect URL.");
       }
 
       window.location.assign(session.url);
@@ -236,7 +244,7 @@ export default function TeamSettingsPage() {
   const handleChangePlan = async (targetPlan: BillingPlan) => {
     const targetConfig = BILLING_PLANS[targetPlan];
     const confirmed = confirm(
-      `Upgrade ${team.name} to ${targetConfig.label} for $${targetConfig.monthlyPriceUsd}/month? Stripe will prorate the current billing period.`,
+      `Upgrade ${team.name} to ${targetConfig.label} for $${targetConfig.monthlyPriceUsd}/month? You will be charged the prorated difference now.`,
     );
 
     if (!confirmed) return;
@@ -275,8 +283,7 @@ export default function TeamSettingsPage() {
 
       window.location.assign(session.url);
     } catch (error) {
-      const message =
-        error instanceof Error ? error.message : "Unable to open Stripe billing portal.";
+      const message = error instanceof Error ? error.message : "Unable to open the billing portal.";
       setBillingError(message);
     } finally {
       setIsOpeningPortal(false);
@@ -394,7 +401,7 @@ export default function TeamSettingsPage() {
                 Plans
               </h2>
 
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                 {(Object.keys(BILLING_PLANS) as BillingPlan[]).map((planId) => {
                   const config = BILLING_PLANS[planId];
                   const isCurrentPlan = planId === plan && hasActiveSubscription;

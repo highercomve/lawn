@@ -1,20 +1,28 @@
 import { ConvexError } from "convex/values";
-import { components } from "./_generated/api";
 import { Id } from "./_generated/dataModel";
 import { MutationCtx, QueryCtx } from "./_generated/server";
 
-export type TeamPlan = "basic" | "pro";
+export type TeamPlan = "basic" | "pro" | "studio";
 
 const GIBIBYTE = 1024 ** 3;
 
 export const TEAM_PLAN_MONTHLY_PRICE_USD: Record<TeamPlan, number> = {
-  basic: 5,
+  basic: 9,
   pro: 25,
+  studio: 99,
 };
 
 export const TEAM_PLAN_STORAGE_LIMIT_BYTES: Record<TeamPlan, number> = {
-  basic: 100 * GIBIBYTE,
-  pro: 1024 * GIBIBYTE,
+  basic: 500 * GIBIBYTE,
+  pro: 2048 * GIBIBYTE,
+  studio: 10240 * GIBIBYTE,
+};
+
+// Polar product IDs for each plan (a monthly product per plan in Polar).
+const PLAN_PRODUCT_ENV: Record<TeamPlan, string> = {
+  basic: "POLAR_PRODUCT_BASIC_MONTHLY",
+  pro: "POLAR_PRODUCT_PRO_MONTHLY",
+  studio: "POLAR_PRODUCT_STUDIO_MONTHLY",
 };
 
 function hasText(value: string | undefined | null): value is string {
@@ -22,30 +30,29 @@ function hasText(value: string | undefined | null): value is string {
 }
 
 export function normalizeStoredTeamPlan(plan: string): TeamPlan {
+  if (plan === "studio") return "studio";
   if (plan === "pro" || plan === "team") return "pro";
   return "basic";
 }
 
-export function resolvePlanFromStripePriceId(
-  stripePriceId: string | undefined | null,
+export function resolvePlanFromPolarProductId(
+  productId: string | undefined | null,
 ): TeamPlan | null {
-  if (!hasText(stripePriceId)) return null;
-
-  const basicPriceId = process.env.STRIPE_PRICE_BASIC_MONTHLY;
-  const proPriceId = process.env.STRIPE_PRICE_PRO_MONTHLY;
-
-  if (hasText(basicPriceId) && stripePriceId === basicPriceId) return "basic";
-  if (hasText(proPriceId) && stripePriceId === proPriceId) return "pro";
+  if (!hasText(productId)) return null;
+  for (const plan of Object.keys(PLAN_PRODUCT_ENV) as TeamPlan[]) {
+    const configured = process.env[PLAN_PRODUCT_ENV[plan]];
+    if (hasText(configured) && configured.trim() === productId) return plan;
+  }
   return null;
 }
 
-export function getStripePriceIdForPlan(plan: TeamPlan): string {
-  const variableName = plan === "basic" ? "STRIPE_PRICE_BASIC_MONTHLY" : "STRIPE_PRICE_PRO_MONTHLY";
+export function getPolarProductIdForPlan(plan: TeamPlan): string {
+  const variableName = PLAN_PRODUCT_ENV[plan];
   const value = process.env[variableName];
   if (!hasText(value)) {
     throw new Error(`${variableName} is not configured`);
   }
-  return value;
+  return value.trim();
 }
 
 export function hasActiveTeamSubscriptionStatus(status: string | undefined | null): boolean {
@@ -54,26 +61,17 @@ export function hasActiveTeamSubscriptionStatus(status: string | undefined | nul
 
 type BillingCtx = QueryCtx | MutationCtx;
 
-export async function getTeamSubscriptionByOrgId(ctx: BillingCtx, teamId: Id<"teams">) {
-  return await ctx.runQuery(components.stripe.public.getSubscriptionByOrgId, {
-    orgId: teamId,
-  });
-}
-
 export async function getTeamSubscriptionState(ctx: BillingCtx, teamId: Id<"teams">) {
-  const [team, subscription] = await Promise.all([
-    ctx.db.get(teamId),
-    getTeamSubscriptionByOrgId(ctx, teamId),
-  ]);
+  const team = await ctx.db.get(teamId);
   if (!team) {
     throw new Error("Team not found");
   }
 
-  const subscriptionPlan = resolvePlanFromStripePriceId(subscription?.priceId);
-  const plan = subscriptionPlan ?? normalizeStoredTeamPlan(team.plan);
-  const hasActiveSubscription = hasActiveTeamSubscriptionStatus(subscription?.status);
+  const plan =
+    resolvePlanFromPolarProductId(team.polarProductId) ?? normalizeStoredTeamPlan(team.plan);
+  const hasActiveSubscription = hasActiveTeamSubscriptionStatus(team.billingStatus);
 
-  return { team, subscription, plan, hasActiveSubscription };
+  return { team, plan, hasActiveSubscription };
 }
 
 export async function getTeamStorageUsedBytes(ctx: BillingCtx, teamId: Id<"teams">) {
@@ -126,9 +124,9 @@ export async function assertTeamCanStoreBytes(
 
   if (storageUsedBytes + requestedBytes > storageLimitBytes) {
     throw new ConvexError(
-      state.plan === "pro"
-        ? "Storage limit reached for the pro plan. Delete old videos or versions to free up space."
-        : "Storage limit reached for the basic plan. Upgrade to continue uploading.",
+      state.plan === "studio"
+        ? "Storage limit reached for the Studio plan. Delete old videos or versions to free up space."
+        : `Storage limit reached for the ${state.plan === "pro" ? "Pro" : "Basic"} plan. Upgrade to continue uploading.`,
     );
   }
 

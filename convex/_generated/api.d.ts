@@ -18,6 +18,7 @@ import type * as http from "../http.js";
 import type * as migrations from "../migrations.js";
 import type * as mux from "../mux.js";
 import type * as muxActions from "../muxActions.js";
+import type * as polarClient from "../polarClient.js";
 import type * as projects from "../projects.js";
 import type * as s3 from "../s3.js";
 import type * as s3Multipart from "../s3Multipart.js";
@@ -51,6 +52,7 @@ declare const fullApi: ApiFromModules<{
   migrations: typeof migrations;
   mux: typeof mux;
   muxActions: typeof muxActions;
+  polarClient: typeof polarClient;
   projects: typeof projects;
   s3: typeof s3;
   s3Multipart: typeof s3Multipart;
@@ -98,5 +100,4 @@ export declare const components: {
   migrations: import("@convex-dev/migrations/_generated/component.js").ComponentApi<"migrations">;
   presence: import("@convex-dev/presence/_generated/component.js").ComponentApi<"presence">;
   rateLimiter: import("@convex-dev/rate-limiter/_generated/component.js").ComponentApi<"rateLimiter">;
-  stripe: import("@convex-dev/stripe/_generated/component.js").ComponentApi<"stripe">;
 };
