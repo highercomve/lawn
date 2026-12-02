@@ -2,43 +2,43 @@ import { Link } from "@tanstack/react-router";
 import { MarketingLayout } from "@/components/MarketingLayout";
 
 const FRAMEIO_PRICE_PER_USER = 19;
-const LAWN_PRICE_FLAT = 5;
+const CUTROOM_PRICE_FLAT = 5;
 
 const comparisonRows = [
   {
     feature: "Price",
     frameio: "$19/user/month",
-    lawn: "$5/month. Total.",
+    cutroom: "$5/month. Total.",
     note: "Math is hard, but not that hard.",
   },
   {
     feature: "Seats",
     frameio: "Limited by plan tier",
-    lawn: "Unlimited",
+    cutroom: "Unlimited",
     note: "Your intern deserves access too.",
   },
   {
     feature: "Speed",
     frameio: "It's... fine",
-    lawn: "Actually fast",
+    cutroom: "Actually fast",
     note: "We obsess over this so you don't wait.",
   },
   {
     feature: "Open source",
     frameio: "No",
-    lawn: "Yes",
+    cutroom: "Yes",
     note: "Read our code. Judge us.",
   },
   {
     feature: "Sharing",
     frameio: "Account required",
-    lawn: "Just a link",
+    cutroom: "Just a link",
     note: "Your clients don't want another login.",
   },
   {
     feature: "Setup",
     frameio: "Call sales for enterprise",
-    lawn: "Sign up and upload",
+    cutroom: "Sign up and upload",
     note: "Under 60 seconds or your money back.",
   },
 ];
@@ -46,7 +46,7 @@ const comparisonRows = [
 const teamSizes = [3, 5, 10, 20];
 
 function annualSavings(teamSize: number) {
-  return (FRAMEIO_PRICE_PER_USER * teamSize - LAWN_PRICE_FLAT) * 12;
+  return (FRAMEIO_PRICE_PER_USER * teamSize - CUTROOM_PRICE_FLAT) * 12;
 }
 
 const savingsCommentary: Record<number, string> = {
@@ -63,7 +63,7 @@ export default function CompareFrameio() {
       <section className="border-b-2 border-[var(--border)] bg-[var(--background)] px-6 pt-20 pb-24 md:pt-28 md:pb-32">
         <div className="mx-auto max-w-5xl">
           <h1 className="text-[14vw] leading-[0.85] font-black tracking-tighter uppercase sm:text-[10vw] md:text-[8vw]">
-            lawn vs
+            cutroom vs
             <br />
             Frame.io
           </h1>
@@ -76,9 +76,9 @@ export default function CompareFrameio() {
               <span className="text-[var(--foreground-muted)]">That might be better.</span>
             </p>
             <p className="mt-6 max-w-lg text-lg font-medium text-[var(--foreground-muted)]">
-              Frame.io is a great product built for enterprise teams with enterprise budgets. lawn
-              is a scrappy little tool that does the important stuff for $5/month flat. No per-seat
-              math. No PhD in procurement required.
+              Frame.io is a great product built for enterprise teams with enterprise budgets.
+              cutroom is a scrappy little tool that does the important stuff for $5/month flat. No
+              per-seat math. No PhD in procurement required.
             </p>
           </div>
         </div>
@@ -101,7 +101,7 @@ export default function CompareFrameio() {
                 Frame.io
               </div>
               <div className="border-l-2 border-[var(--border)] p-4 text-sm font-black tracking-wider text-[var(--accent-light)] uppercase md:p-6">
-                lawn
+                cutroom
               </div>
             </div>
 
@@ -121,7 +121,7 @@ export default function CompareFrameio() {
                   {row.frameio}
                 </div>
                 <div className="flex items-center border-l-2 border-[var(--border)] p-4 font-bold text-[var(--accent)] md:p-6">
-                  {row.lawn}
+                  {row.cutroom}
                 </div>
               </div>
             ))}
@@ -142,15 +142,15 @@ export default function CompareFrameio() {
             MATH.
           </h2>
           <p className="mx-auto mb-16 max-w-lg text-center text-lg font-medium text-[var(--foreground-muted)]">
-            Frame.io charges $19 per user per month. lawn charges $5 per month. Not per user. Just
-            $5. Here's what that means annually.
+            Frame.io charges $19 per user per month. cutroom charges $5 per month. Not per user.
+            Just $5. Here's what that means annually.
           </p>
 
           <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
             {teamSizes.map((size) => {
               const savings = annualSavings(size);
               const frameioAnnual = FRAMEIO_PRICE_PER_USER * size * 12;
-              const lawnAnnual = LAWN_PRICE_FLAT * 12;
+              const cutroomAnnual = CUTROOM_PRICE_FLAT * 12;
 
               return (
                 <div
@@ -174,9 +174,9 @@ export default function CompareFrameio() {
                     </div>
                     <div className="mb-4 flex items-baseline justify-between">
                       <span className="text-xs font-bold tracking-wider text-[var(--accent)] uppercase">
-                        lawn
+                        cutroom
                       </span>
-                      <span className="font-black text-[var(--accent)]">${lawnAnnual}/yr</span>
+                      <span className="font-black text-[var(--accent)]">${cutroomAnnual}/yr</span>
                     </div>
                     <div className="mt-auto border-t-2 border-[var(--border-subtle)] pt-4">
                       <div className="text-3xl font-black text-[var(--accent)]">
@@ -264,11 +264,11 @@ export default function CompareFrameio() {
               </div>
             </div>
 
-            {/* Use lawn if... */}
+            {/* Use cutroom if... */}
             <div className="border-2 border-[var(--border)] bg-[var(--surface-strong)] text-[var(--foreground-inverse)] shadow-[8px_8px_0px_0px_var(--shadow-accent)]">
               <div className="border-b-2 border-[var(--border)] p-6">
                 <h3 className="text-2xl font-black tracking-tighter text-[var(--accent-light)] uppercase md:text-3xl">
-                  Use lawn if...
+                  Use cutroom if...
                 </h3>
               </div>
               <div className="p-6">
@@ -335,7 +335,7 @@ export default function CompareFrameio() {
             to="/sign-up"
             className="border-2 border-[var(--border)] bg-[var(--surface-strong)] px-12 py-6 text-2xl font-black tracking-wider text-[var(--foreground-inverse)] uppercase shadow-[12px_12px_0px_0px_var(--shadow-accent)] transition-colors hover:translate-x-[2px] hover:translate-y-[2px] hover:border-[var(--accent)] hover:bg-[var(--accent)] hover:shadow-[8px_8px_0px_0px_var(--shadow-accent)]"
           >
-            TRY LAWN FREE
+            TRY CUTROOM FREE
           </Link>
           <p className="mt-6 text-sm text-[var(--foreground-muted)]">
             Or keep paying $19/user/month. We don't judge.

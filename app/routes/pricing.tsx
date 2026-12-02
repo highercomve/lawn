@@ -7,7 +7,7 @@ export const Route = createFileRoute("/pricing")({
     seoHead({
       title: "Pricing — $5/month, unlimited seats",
       description:
-        "lawn pricing is simple. $5/month for unlimited seats, projects, and clients. $25/month if you need more storage. No per-user fees.",
+        "cutroom pricing is simple. $5/month for unlimited seats, projects, and clients. $25/month if you need more storage. No per-user fees.",
       path: "/pricing",
       ogImage: "/og/pricing.png",
     }),

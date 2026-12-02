@@ -19,7 +19,7 @@ export function AuthShell({ children }: { children: ReactNode }) {
       <div className="relative z-10 w-full max-w-md px-4">
         <div className="mb-8 text-center">
           <Link to="/" className="inline-block">
-            <span className="text-4xl font-black text-[#1a1a1a]">lawn</span>
+            <span className="text-4xl font-black text-[#1a1a1a]">cutroom</span>
           </Link>
           <p className="mt-3 text-sm text-[#888]">Video collaboration, simplified</p>
         </div>

@@ -7,7 +7,7 @@ export const Route = createFileRoute("/watch/$publicId")({
   head: () => {
     const head = seoHead({
       title: "Watch video",
-      description: "Watch and review this video on lawn.",
+      description: "Watch and review this video on cutroom.",
       path: "/watch",
       noIndex: true,
     });

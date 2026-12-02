@@ -159,7 +159,7 @@ export function DashboardHeader({
           )}
           {...prewarmHomeIntentHandlers}
         >
-          lawn.
+          cutroom.
         </Link>
         {first && (
           <BreadcrumbSegment

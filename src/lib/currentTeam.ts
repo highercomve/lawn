@@ -1,4 +1,4 @@
-const LAST_TEAM_STORAGE_KEY = "lawn:last-team-slug";
+const LAST_TEAM_STORAGE_KEY = "cutroom:last-team-slug";
 
 export function readLastTeamSlug() {
   if (typeof window === "undefined") return undefined;

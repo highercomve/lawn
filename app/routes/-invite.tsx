@@ -61,7 +61,7 @@ export default function InvitePage() {
           <CardContent>
             <Link to="/" preload="intent" className="block">
               <Button variant="outline" className="w-full">
-                Go to lawn
+                Go to cutroom
               </Button>
             </Link>
           </CardContent>

@@ -25,6 +25,6 @@ retain their native Space action. Other browser modifier combinations are left
 alone. Public players keep their local focus boundary and five-second arrow seeks.
 Comma/period remain optional paused frame-step aliases.
 
-Lawn currently has no source frame-rate metadata, so stepping uses 1/30 second,
+Cutroom currently has no source frame-rate metadata, so stepping uses 1/30 second,
 an approximation for non-30-fps and variable-frame-rate media. Reverse and 32x
 use paused seeks without audio; smoothness depends on source seek/decode latency.
