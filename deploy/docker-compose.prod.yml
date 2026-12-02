@@ -1,0 +1,72 @@
+# Production stack for one server: the Convex backend, the web app (built
+# locally and pushed by scripts/deploy-prod.sh) and Caddy for HTTPS.
+# Video storage is an external S3-compatible bucket (Backblaze B2...), so
+# there's no storage service here.
+#
+#   https://$APP_DOMAIN          web app
+#   https://$APP_DOMAIN/api/...  Convex API (WebSocket)
+#   https://$APP_DOMAIN/http/... Convex HTTP actions (webhooks, desktop API)
+#
+# The Convex dashboard only starts with `--profile dashboard` and listens on
+# the server's localhost; reach it through an SSH tunnel (deploy-prod.sh dashboard).
+
+name: cutroom
+
+services:
+  convex-backend:
+    image: ghcr.io/convex/convex-backend:4133a70fbe1fb3565c51e806a362d3c11a4afed4
+    restart: unless-stopped
+    stop_grace_period: 10s
+    stop_signal: SIGINT
+    # Localhost only: deploy-prod.sh pushes functions through an SSH tunnel.
+    ports:
+      - "127.0.0.1:3210:3210"
+    volumes:
+      - convex-data:/convex/data
+    environment:
+      - CONVEX_CLOUD_ORIGIN=https://${APP_DOMAIN}
+      - CONVEX_SITE_ORIGIN=https://${APP_DOMAIN}/http
+      - POSTGRES_URL=${CONVEX_POSTGRES_URL:-}
+      - DISABLE_BEACON=true
+      - DOCUMENT_RETENTION_DELAY=172800
+      - RUST_LOG=${RUST_LOG:-info}
+    healthcheck:
+      test: curl -f http://localhost:3210/version
+      interval: 10s
+      start_period: 20s
+
+  web:
+    image: ${WEB_IMAGE:?set WEB_IMAGE}
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      - APP_DOMAIN=${APP_DOMAIN:?set APP_DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - web
+      - convex-backend
+
+  convex-dashboard:
+    image: ghcr.io/convex/convex-dashboard:4133a70fbe1fb3565c51e806a362d3c11a4afed4
+    profiles: ["dashboard"]
+    stop_signal: SIGINT
+    ports:
+      - "127.0.0.1:6791:6791"
+    environment:
+      # The browser reaches the backend through the same SSH tunnel.
+      - NEXT_PUBLIC_DEPLOYMENT_URL=http://127.0.0.1:3210
+
+volumes:
+  convex-data:
+  caddy-data:
+  caddy-config:

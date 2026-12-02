@@ -9,6 +9,12 @@ export default defineConfig({
   ssr: {
     noExternal: ["@atlaskit/pragmatic-drag-and-drop"],
   },
+  // The build prerenders pages by fetching them from a preview server. Bind it
+  // to an explicit IPv4 address: inside Docker builds "localhost" can resolve
+  // to an address the server isn't listening on, and every fetch is refused.
+  preview: {
+    host: "127.0.0.1",
+  },
   plugins: [
     tsconfigPaths({
       projects: ["./tsconfig.json"],

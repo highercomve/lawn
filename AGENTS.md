@@ -42,6 +42,8 @@ Clerk publishable key).
 
 - `bun run dev` — Vite + local Convex (the default).
 - `bun run dev:cloud` — Vite + the shared cloud dev deployment (old behavior).
+- `bun run docker:up` — the full stack in Docker Compose (self-hosted Convex,
+  SeaweedFS S3, nginx web). See `docs/self-hosting.md`.
 - `bun run convex:local` — re-provision the local deployment (or delete
   `.convex/.seeded` and re-run `dev`).
 
@@ -49,11 +51,11 @@ Some deployment secrets live only in the Convex cloud dashboard and are **not**
 in `.env.local`, so those features need extra setup to work locally — add the
 values to `.env.convex.local` (git-ignored, auto-seeded):
 
-- `RAILWAY_*` — S3-compatible storage (video file uploads)
+- `S3_*` — S3-compatible storage (video file uploads; e.g. DigitalOcean Spaces)
 - `MUX_*` — Mux encoding / playback
 
 They are read at runtime, so the function push still succeeds without them.
-External webhooks (Stripe, Chunkify, Clerk) can't reach a `127.0.0.1` backend
+External webhooks (Polar, Chunkify, Clerk) can't reach a `127.0.0.1` backend
 without a tunnel, so use `dev:cloud` (or a tunnel) when testing webhook flows.
 
 <!-- convex-ai-start -->

@@ -1,0 +1,19 @@
+# One domain for everything. The HTTPS certificate is issued automatically
+# (Let's Encrypt) once the DNS record for APP_DOMAIN points at this server.
+#
+#   /api/*    Convex client API (WebSocket sync, queries, mutations)
+#   /http/*   Convex HTTP actions (Polar/Mux webhooks, desktop app API)
+#   anything else: the web app
+
+{$APP_DOMAIN} {
+	encode zstd gzip
+
+	@convex path /api/* /http/*
+	handle @convex {
+		reverse_proxy convex-backend:3210
+	}
+
+	handle {
+		reverse_proxy web:80
+	}
+}

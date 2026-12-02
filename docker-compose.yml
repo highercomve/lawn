@@ -1,0 +1,139 @@
+# Self-hosted cutroom stack: the Convex backend + dashboard, an S3-compatible
+# object store (SeaweedFS), and the web app served as static files by nginx.
+#
+# Don't run this file by hand the first time: `bun run docker:up`
+# (scripts/docker-local.sh) generates the Convex admin key, seeds the backend's
+# environment variables, deploys the Convex functions and then builds the web
+# image. Afterwards plain `docker compose --env-file .env.docker ...` works.
+#
+# Ports (override with the env vars in brackets, then re-run docker:up):
+#   8080  web app                  [WEB_PORT]
+#   3210  Convex API (WebSocket)   [CONVEX_PORT]
+#   3211  Convex HTTP actions      [CONVEX_SITE_PORT]  (Stripe/Mux webhooks)
+#   6791  Convex dashboard         [CONVEX_DASHBOARD_PORT]
+#   8333  S3 API                   [S3_PORT]
+
+name: cutroom
+
+services:
+  convex-backend:
+    image: ghcr.io/convex/convex-backend:4133a70fbe1fb3565c51e806a362d3c11a4afed4
+    stop_grace_period: 10s
+    stop_signal: SIGINT
+    ports:
+      - "${CONVEX_PORT:-3210}:3210"
+      - "${CONVEX_SITE_PORT:-3211}:3211"
+    volumes:
+      - convex-data:/convex/data
+    environment:
+      # Public URLs the backend advertises (browser + webhooks).
+      - CONVEX_CLOUD_ORIGIN=${CONVEX_CLOUD_ORIGIN:-http://127.0.0.1:3210}
+      - CONVEX_SITE_ORIGIN=${CONVEX_SITE_ORIGIN:-http://127.0.0.1:3211}
+      # Default storage is SQLite inside the convex-data volume. For production,
+      # point it at Postgres instead, e.g. postgres://user:pass@host:5432
+      - POSTGRES_URL=${CONVEX_POSTGRES_URL:-}
+      - DO_NOT_REQUIRE_SSL=${CONVEX_DO_NOT_REQUIRE_SSL:-}
+      - DISABLE_BEACON=true
+      - DOCUMENT_RETENTION_DELAY=172800
+      - RUST_LOG=${RUST_LOG:-info}
+    healthcheck:
+      test: curl -f http://localhost:3210/version
+      interval: 5s
+      start_period: 10s
+
+  convex-dashboard:
+    image: ghcr.io/convex/convex-dashboard:4133a70fbe1fb3565c51e806a362d3c11a4afed4
+    stop_grace_period: 10s
+    stop_signal: SIGINT
+    ports:
+      - "${CONVEX_DASHBOARD_PORT:-6791}:6791"
+    environment:
+      - NEXT_PUBLIC_DEPLOYMENT_URL=${CONVEX_CLOUD_ORIGIN:-http://127.0.0.1:3210}
+      # Logs the local dashboard in automatically. Leave unset when exposed.
+      - NEXT_PUBLIC_ADMIN_KEY=${DASHBOARD_ADMIN_KEY:-}
+    depends_on:
+      convex-backend:
+        condition: service_healthy
+
+  # S3-compatible object storage for video uploads. Any S3 API works (AWS, R2,
+  # Wasabi, Backblaze, MinIO...): see docs/self-hosting.md to use one instead.
+  s3:
+    image: chrislusf/seaweedfs:4.56
+    command: >
+      server -dir=/data -ip.bind=0.0.0.0
+      -s3 -s3.port=8333 -s3.config=/etc/seaweedfs/s3.json
+    ports:
+      - "${S3_PORT:-8333}:8333"
+    volumes:
+      - s3-data:/data
+    configs:
+      - source: s3-identities
+        target: /etc/seaweedfs/s3.json
+    networks:
+      default:
+        # The browser (presigned upload URLs) and the Convex backend must reach
+        # S3 under the SAME host name, because the host is part of the URL
+        # signature. Browsers resolve *.localhost to 127.0.0.1 (the published
+        # port); inside Docker this alias resolves to this container.
+        aliases:
+          - s3.localhost
+    healthcheck:
+      test: wget -q -O /dev/null http://127.0.0.1:8333/healthz || exit 1
+      interval: 5s
+      start_period: 10s
+
+  # Creates the videos bucket and its CORS rules (idempotent), then exits.
+  s3-init:
+    image: amazon/aws-cli:2.43.1
+    depends_on:
+      s3:
+        condition: service_healthy
+    environment:
+      - AWS_ACCESS_KEY_ID=${LOCAL_S3_ACCESS_KEY_ID:-cutroom}
+      - AWS_SECRET_ACCESS_KEY=${LOCAL_S3_SECRET_ACCESS_KEY:-cutroom-local-secret}
+      - AWS_DEFAULT_REGION=us-east-1
+    volumes:
+      - ./cors-config.json:/cors-config.json:ro
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        s3="aws --endpoint-url http://s3:8333 s3api"
+        $$s3 head-bucket --bucket videos 2>/dev/null || $$s3 create-bucket --bucket videos
+        $$s3 put-bucket-cors --bucket videos --cors-configuration file:///cors-config.json || true
+        echo "bucket videos ready"
+
+  web:
+    build:
+      context: .
+      args:
+        VITE_CONVEX_URL: ${CONVEX_CLOUD_ORIGIN:-http://127.0.0.1:3210}
+        VITE_CONVEX_SITE_URL: ${CONVEX_SITE_ORIGIN:-http://127.0.0.1:3211}
+        VITE_CLERK_PUBLISHABLE_KEY: ${VITE_CLERK_PUBLISHABLE_KEY:-}
+    ports:
+      - "${WEB_PORT:-8080}:80"
+    depends_on:
+      convex-backend:
+        condition: service_healthy
+
+configs:
+  s3-identities:
+    content: |
+      {
+        "identities": [
+          {
+            "name": "cutroom",
+            "credentials": [
+              {
+                "accessKey": "${LOCAL_S3_ACCESS_KEY_ID:-cutroom}",
+                "secretKey": "${LOCAL_S3_SECRET_ACCESS_KEY:-cutroom-local-secret}"
+              }
+            ],
+            "actions": ["Admin", "Read", "Write", "List", "Tagging"]
+          }
+        ]
+      }
+
+volumes:
+  convex-data:
+  s3-data:
