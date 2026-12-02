@@ -8,5 +8,11 @@ export function ClerkClientProvider({ children }: { children: ReactNode }) {
     throw new Error("Missing VITE_CLERK_PUBLISHABLE_KEY");
   }
 
-  return <ClerkProvider publishableKey={publishableKey}>{children}</ClerkProvider>;
+  // Clerk's styles go in the "clerk" CSS layer, ordered before Tailwind's
+  // utilities in app.css, so the appearance classes on its components win.
+  return (
+    <ClerkProvider publishableKey={publishableKey} appearance={{ cssLayerName: "clerk" }}>
+      {children}
+    </ClerkProvider>
+  );
 }
