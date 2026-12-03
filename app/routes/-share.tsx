@@ -82,7 +82,12 @@ export default function SharePage() {
   }, [token]);
 
   const { shareInfo, videoData, comments } = useShareData({ token, grantToken });
-  const muxPlaybackId = grantToken ? (videoData?.video?.muxPlaybackId ?? null) : null;
+  const bucketPlaybackId =
+    grantToken && videoData?.video?.bucketPlayback
+      ? "bucket:" + videoData.video.bucketPlayback.prefix
+      : null;
+  const muxPlaybackId =
+    bucketPlaybackId ?? (grantToken ? videoData?.video?.muxPlaybackId : null) ?? null;
   const playbackSource = selectMuxPlaybackSource({
     scopeKey: token,
     playbackId: muxPlaybackId,
@@ -201,6 +206,11 @@ export default function SharePage() {
       };
     });
   }, [grantToken, muxPlaybackId, playbackSource?.revision, token]);
+
+  useEffect(() => {
+    if (!bucketPlaybackId) return;
+    setPlaybackRequest({ scopeKey: token, playbackId: bucketPlaybackId, revision: 1 });
+  }, [token, bucketPlaybackId]);
 
   const handlePlaybackIssue = useCallback(() => {
     if (!muxPlaybackId || !playbackSource || activePlaybackRequest) return;

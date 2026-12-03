@@ -19,6 +19,8 @@ import type * as migrations from "../migrations.js";
 import type * as mux from "../mux.js";
 import type * as muxActions from "../muxActions.js";
 import type * as polarClient from "../polarClient.js";
+import type * as projectAssets from "../projectAssets.js";
+import type * as projectAssetActions from "../projectAssetActions.js";
 import type * as projects from "../projects.js";
 import type * as refundPolicy from "../refundPolicy.js";
 import type * as refunds from "../refunds.js";
@@ -55,6 +57,8 @@ declare const fullApi: ApiFromModules<{
   mux: typeof mux;
   muxActions: typeof muxActions;
   polarClient: typeof polarClient;
+  projectAssets: typeof projectAssets;
+  projectAssetActions: typeof projectAssetActions;
   projects: typeof projects;
   refundPolicy: typeof refundPolicy;
   refunds: typeof refunds;

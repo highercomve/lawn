@@ -137,7 +137,9 @@ export function isResumableUploadError(error: unknown) {
 export function isProcessingRetryError(error: unknown) {
   return (
     error instanceof ProcessingRetryError ||
-    (error instanceof Error && error.message.includes("Mux ingest failed after upload."))
+    (error instanceof Error &&
+      (error.message.includes("Mux ingest failed after upload.") ||
+        error.message.includes("Video processing failed after upload.")))
   );
 }
 

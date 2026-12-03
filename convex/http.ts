@@ -84,4 +84,37 @@ http.route({
   }),
 });
 
+http.route({
+  pathPrefix: "/review-media/",
+  method: "GET",
+  handler: httpAction(async (ctx, request) => {
+    const headers = new Headers({
+      "Access-Control-Allow-Origin": "*",
+      "Cache-Control": "private, no-store",
+      "Referrer-Policy": "no-referrer",
+    });
+    try {
+      // Self-hosted Convex serves HTTP actions under a prefix (/http), so
+      // match from the route segment rather than the start of the path.
+      const pathname = new URL(request.url).pathname;
+      const start = pathname.indexOf("/review-media/");
+      const media = await ctx.runAction(internal.videoActions.getBucketMedia, {
+        path: start >= 0 ? pathname.slice(start) : pathname,
+      });
+      if (media.location) headers.set("Location", media.location);
+      if (media.body) headers.set("Content-Type", "application/vnd.apple.mpegurl");
+      return new Response(media.body, { status: media.status, headers });
+    } catch {
+      return new Response(null, { status: 404, headers });
+    }
+  }),
+});
+
+// Status is verified by polling Coconut's authenticated Jobs API.
+http.route({
+  path: "/coconut/events",
+  method: "POST",
+  handler: httpAction(async () => new Response(null, { status: 204 })),
+});
+
 export default http;

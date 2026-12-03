@@ -142,7 +142,7 @@ deploy_convex() {
 
   local seed
   seed="$(mktemp)"
-  grep -E '^(POLAR_|CLERK_|MUX_|S3_|CHUNKIFY_|AUTUMN_)' "$CONFIG" | grep -vE '^[A-Z_]+=$' > "$seed" || true
+  grep -E '^(POLAR_|CLERK_|MUX_|S3_|CHUNKIFY_|COCONUT_|VIDEO_PROCESSOR=|REVIEW_MEDIA_SIGNING_KEY=|AUTUMN_)' "$CONFIG" | grep -vE '^[A-Z_]+=$' > "$seed" || true
   sed -i.bak '/^CLERK_JWT_ISSUER_DOMAIN=/d' "$seed" && rm -f "$seed.bak"
   echo "CLERK_JWT_ISSUER_DOMAIN=$(clerk_issuer)" >> "$seed"
   log "setting $(grep -c '=' "$seed" | tr -d ' ') Convex environment variable(s)..."

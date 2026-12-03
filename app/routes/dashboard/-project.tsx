@@ -49,6 +49,7 @@ import { Id } from "@convex/_generated/dataModel";
 import { cn } from "@/lib/utils";
 import { projectPath, teamHomePath, videoPath, watchPath } from "@/lib/routes";
 import { copyTextToClipboard } from "@/lib/clipboard";
+import { ProjectAssets } from "@/components/projects/ProjectAssets";
 import { ProjectCard } from "@/components/projects/ProjectCard";
 import { MoveProjectDialog } from "@/components/projects/MoveProjectDialog";
 import { MoveVideoDialog, type MoveVideoTarget } from "@/components/videos/MoveVideoDialog";
@@ -856,7 +857,18 @@ export default function ProjectPage({
               <FolderPlus className="h-4 w-4" aria-hidden="true" />
             </button>
           )}
-          {canUpload && <UploadButton variant="flat" onFilesSelected={handleFilesSelected} />}
+          {project && (
+            <ProjectAssets
+              key={activeProjectId}
+              projectId={activeProjectId}
+              canUpload={canUpload}
+            />
+          )}
+          {canUpload && (
+            <UploadButton variant="flat" onFilesSelected={handleFilesSelected}>
+              Upload review video
+            </UploadButton>
+          )}
         </div>
       </DashboardHeader>
 

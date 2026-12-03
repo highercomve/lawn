@@ -112,7 +112,15 @@ export async function getTeamStorageUsedBytes(ctx: BillingCtx, teamId: Id<"teams
     ),
   );
 
-  let total = 0;
+  const assetsByProject = await Promise.all(
+    projects.map((project) =>
+      ctx.db
+        .query("projectAssets")
+        .withIndex("by_project", (q) => q.eq("projectId", project._id))
+        .collect(),
+    ),
+  );
+  let total = assetsByProject.flat().reduce((sum, asset) => sum + asset.size, 0);
   for (const videos of videosByProject) {
     for (const video of videos) {
       if (video.status === "failed") continue;

@@ -73,7 +73,10 @@ export default function WatchPage() {
   const [mobileCommentsOpen, setMobileCommentsOpen] = useState(false);
   const [sidebarCollapsed, toggleSidebarCollapsed] = useSidebarCollapsed();
   const playerRef = useRef<VideoPlayerHandle | null>(null);
-  const muxPlaybackId = videoData?.video?.muxPlaybackId ?? null;
+  const bucketPlaybackId = videoData?.video?.bucketPlayback
+    ? "bucket:" + videoData.video.bucketPlayback.prefix
+    : null;
+  const muxPlaybackId = bucketPlaybackId ?? videoData?.video?.muxPlaybackId ?? null;
   const playbackSource = selectMuxPlaybackSource({
     scopeKey: publicId,
     playbackId: muxPlaybackId,
@@ -109,6 +112,11 @@ export default function WatchPage() {
       };
     });
   }, [muxPlaybackId, playbackSource?.revision, publicId]);
+
+  useEffect(() => {
+    if (!bucketPlaybackId) return;
+    setPlaybackRequest({ scopeKey: publicId, playbackId: bucketPlaybackId, revision: 1 });
+  }, [publicId, bucketPlaybackId]);
 
   const handlePlaybackIssue = useCallback(() => {
     if (!muxPlaybackId || !playbackSource || activePlaybackRequest) return;

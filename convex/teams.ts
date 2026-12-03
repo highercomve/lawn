@@ -1,4 +1,5 @@
 import { ConvexError, v } from "convex/values";
+import { internal } from "./_generated/api";
 import { query } from "./_generated/server";
 import { mutation } from "./functions";
 import {
@@ -460,6 +461,19 @@ export const deleteTeam = mutation({
 
       for (const video of videos) {
         await deleteVideoAndDependents(ctx, video._id);
+      }
+
+      const assets = await ctx.db
+        .query("projectAssets")
+        .withIndex("by_project", (q) => q.eq("projectId", project._id))
+        .collect();
+      for (const asset of assets) {
+        await ctx.db.delete(asset._id);
+        if (asset.ready) {
+          await ctx.scheduler.runAfter(0, internal.projectAssetActions.deleteObject, {
+            key: asset.key,
+          });
+        }
       }
 
       await ctx.db.delete(project._id);

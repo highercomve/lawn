@@ -12,6 +12,14 @@ const searchEntryFields = {
 };
 
 export default defineSchema({
+  projectAssets: defineTable({
+    projectId: v.id("projects"),
+    owner: v.string(),
+    filename: v.string(),
+    size: v.number(),
+    key: v.string(),
+    ready: v.boolean(),
+  }).index("by_project", ["projectId", "ready"]),
   teams: defineTable({
     name: v.string(),
     slug: v.string(),
@@ -100,6 +108,20 @@ export default defineSchema({
     // version switcher is hidden. Unset/true means viewers can browse versions.
     // Kept consistent across every version in a stack (see setPublicVersionBrowsing).
     allowPublicVersionBrowsing: v.optional(v.boolean()),
+    externalProcessing: v.optional(
+      v.object({
+        provider: v.union(v.literal("coconut"), v.literal("chunkify")),
+        attempt: v.string(),
+        jobId: v.optional(v.string()),
+      }),
+    ),
+    bucketPlayback: v.optional(
+      v.object({
+        prefix: v.string(),
+        playlistKey: v.string(),
+        posterKey: v.string(),
+      }),
+    ),
     // Mux video references
     muxUploadId: v.optional(v.string()),
     muxAssetId: v.optional(v.string()),

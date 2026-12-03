@@ -109,7 +109,7 @@ seed_convex_env() {
   local seed
   seed="$(mktemp)"
   # Backend secrets from your env files (client VITE_* vars are not needed).
-  grep -hE '^(POLAR_|CLERK_|CHUNKIFY_|AUTUMN_|MUX_|S3_|RAILWAY_)' .env.local .env.convex.local 2>/dev/null \
+  grep -hE '^(POLAR_|CLERK_|CHUNKIFY_|COCONUT_|VIDEO_PROCESSOR=|REVIEW_MEDIA_SIGNING_KEY=|AUTUMN_|MUX_|S3_|RAILWAY_)' .env.local .env.convex.local 2>/dev/null \
     | grep -vE '^[A-Z_]+=$' > "$seed" || true
   echo "CLERK_JWT_ISSUER_DOMAIN=$CLERK_ISSUER" >> "$seed"
 
