@@ -119,7 +119,12 @@ export const externalProcessors: Record<ExternalProvider, ExternalProcessor> = {
       }>("/assets/" + encodeURIComponent(jobId));
       if (asset.status === "failed" || asset.status === "expired") return { status: "failed" };
       if (asset.status !== "ready") return { status: "preparing" };
-      const playlistKey = asset.playback_path?.replace(/^\//, "");
+      // playback_path (manifest.m3u8) lists renditions on Chunkify's own
+      // streaming CDN. playback.m3u8 next to it is a self-contained playlist
+      // with relative segments in our bucket, which bucket delivery can sign.
+      const playlistKey = asset.playback_path
+        ?.replace(/^\//, "")
+        .replace(/[^/]+\.m3u8$/, "playback.m3u8");
       const posterKey = asset.poster?.path.replace(/^\//, "");
       if (!playlistKey?.startsWith(prefix) || !posterKey?.startsWith(prefix))
         return { status: "failed" };

@@ -179,8 +179,15 @@ test.skipIf(!endpoint)(
         if (!attempt) throw new Error("Review attempt was not saved");
 
         const playlist =
-          outputPrefix + (provider === "coconut" ? "hls/master.m3u8" : "manifest.m3u8");
+          outputPrefix + (provider === "coconut" ? "hls/master.m3u8" : "playback.m3u8");
         const playlistFolder = playlist.slice(0, playlist.lastIndexOf("/") + 1);
+        if (provider === "chunkify") {
+          // Chunkify's manifest points at its own CDN; Cutroom must not serve it.
+          await put(
+            outputPrefix + "manifest.m3u8",
+            "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=240000\nhttps://stream.chunkify.dev/x/index.m3u8\n",
+          );
+        }
         await Promise.all([
           put(playlist, "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=240000\nstream.m3u8\n"),
           put(playlistFolder + "stream.m3u8", readFileSync(join(directory, "stream.m3u8"))),
