@@ -476,6 +476,12 @@ export const deleteTeam = mutation({
         }
       }
 
+      const assetFolders = await ctx.db
+        .query("projectAssetFolders")
+        .withIndex("by_parent", (q) => q.eq("projectId", project._id))
+        .collect();
+      for (const folder of assetFolders) await ctx.db.delete(folder._id);
+
       await ctx.db.delete(project._id);
     }
 

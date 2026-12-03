@@ -47,7 +47,8 @@ test("external processors publish HLS and a poster inside the attempt's output f
     assert.equal(await externalProcessors.chunkify.submit(sourceUrl, prefix), "chunkify-asset");
     assert.deepEqual(await externalProcessors.chunkify.check("chunkify-asset", prefix), {
       status: "ready",
-      output: { prefix, playlistKey: prefix + "manifest.m3u8", posterKey: prefix + "poster.jpg" },
+      // Chunkify's manifest.m3u8 points at its CDN; the bucket copy is playback.m3u8.
+      output: { prefix, playlistKey: prefix + "playback.m3u8", posterKey: prefix + "poster.jpg" },
       duration: undefined,
     });
     assert.deepEqual(

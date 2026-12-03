@@ -1,6 +1,6 @@
 import { useAction, useConvex, useMutation, useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
-import { useLocation, useNavigate } from "@tanstack/react-router";
+import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import {
   useState,
   useCallback,
@@ -26,6 +26,7 @@ import {
   Eye,
   FolderPlus,
   FolderInput,
+  FolderOpen,
   Check,
 } from "lucide-react";
 import {
@@ -47,9 +48,8 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Id } from "@convex/_generated/dataModel";
 import { cn } from "@/lib/utils";
-import { projectPath, teamHomePath, videoPath, watchPath } from "@/lib/routes";
+import { projectAssetsPath, projectPath, teamHomePath, videoPath, watchPath } from "@/lib/routes";
 import { copyTextToClipboard } from "@/lib/clipboard";
-import { ProjectAssets } from "@/components/projects/ProjectAssets";
 import { ProjectCard } from "@/components/projects/ProjectCard";
 import { MoveProjectDialog } from "@/components/projects/MoveProjectDialog";
 import { MoveVideoDialog, type MoveVideoTarget } from "@/components/videos/MoveVideoDialog";
@@ -858,11 +858,12 @@ export default function ProjectPage({
             </button>
           )}
           {project && (
-            <ProjectAssets
-              key={activeProjectId}
-              projectId={activeProjectId}
-              canUpload={canUpload}
-            />
+            <Link
+              to={projectAssetsPath(resolvedTeamSlug, activeProjectId)}
+              className="flex h-10 items-center gap-2 border-2 border-[#1a1a1a] px-4 text-sm font-bold tracking-wider text-[#1a1a1a] uppercase transition-colors hover:bg-[#1a1a1a] hover:text-[#f0f0e8]"
+            >
+              <FolderOpen className="h-4 w-4" aria-hidden="true" /> Assets
+            </Link>
           )}
           {canUpload && (
             <UploadButton variant="flat" onFilesSelected={handleFilesSelected}>

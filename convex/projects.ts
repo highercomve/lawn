@@ -490,6 +490,15 @@ async function runSubtreeDeleteBatch(
     }
   }
   if (assets.length === budget) return { done: false };
+  budget -= assets.length;
+  if (budget === 0) return { done: false };
+
+  const assetFolders = await ctx.db
+    .query("projectAssetFolders")
+    .withIndex("by_parent", (q) => q.eq("projectId", leaf._id))
+    .take(budget);
+  for (const folder of assetFolders) await ctx.db.delete(folder._id);
+  if (assetFolders.length === budget) return { done: false };
 
   await ctx.db.delete(leaf._id);
   return { done: leaf._id === rootProjectId };

@@ -14,12 +14,23 @@ const searchEntryFields = {
 export default defineSchema({
   projectAssets: defineTable({
     projectId: v.id("projects"),
+    // Missing means the root of the project's Assets.
+    folderId: v.optional(v.id("projectAssetFolders")),
     owner: v.string(),
     filename: v.string(),
     size: v.number(),
     key: v.string(),
     ready: v.boolean(),
-  }).index("by_project", ["projectId", "ready"]),
+  })
+    .index("by_project", ["projectId", "ready"])
+    .index("by_folder_name", ["projectId", "folderId", "ready", "filename"]),
+  projectAssetFolders: defineTable({
+    projectId: v.id("projects"),
+    // Missing means a top-level folder.
+    parentId: v.optional(v.id("projectAssetFolders")),
+    name: v.string(),
+    createdBy: v.string(),
+  }).index("by_parent", ["projectId", "parentId", "name"]),
   teams: defineTable({
     name: v.string(),
     slug: v.string(),
