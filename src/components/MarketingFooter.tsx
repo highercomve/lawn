@@ -4,7 +4,7 @@ export function MarketingFooter() {
   return (
     <footer className="border-t-2 border-[#1a1a1a] bg-[#1a1a1a] px-6 py-16 text-[#f0f0e8]">
       <div className="mx-auto max-w-7xl">
-        <div className="mb-16 grid grid-cols-2 gap-12 md:grid-cols-3">
+        <div className="mb-16 grid grid-cols-2 gap-12 md:grid-cols-4">
           <div>
             <h3 className="mb-4 text-sm font-black tracking-widest text-[#888] uppercase">
               Product
@@ -61,10 +61,47 @@ export function MarketingFooter() {
               </li>
             </ul>
           </div>
+          <div>
+            <h3 className="mb-4 text-sm font-black tracking-widest text-[#888] uppercase">
+              Company
+            </h3>
+            <ul className="space-y-3 text-sm font-bold">
+              <li>
+                <a href="https://devcrowd.it/" className="transition-colors hover:text-[#7cb87c]">
+                  About DevCrowd
+                </a>
+              </li>
+              <li>
+                <a
+                  href="https://devcrowd.it/#trust"
+                  className="transition-colors hover:text-[#7cb87c]"
+                >
+                  How we handle your work
+                </a>
+              </li>
+              <li>
+                <a
+                  href="mailto:support@devcrowd.it"
+                  className="transition-colors hover:text-[#7cb87c]"
+                >
+                  support@devcrowd.it
+                </a>
+              </li>
+            </ul>
+          </div>
         </div>
         <div className="flex flex-col items-center justify-between gap-4 border-t border-[#333] pt-8 md:flex-row">
           <span className="text-3xl font-black tracking-tighter">cutroom.</span>
-          <span className="text-sm text-[#888]">Video review for creative teams.</span>
+          <span className="text-sm text-[#888]">
+            Video review for creative teams. Built and run by{" "}
+            <a
+              href="https://devcrowd.it/"
+              className="text-[#f0f0e8] underline hover:text-[#7cb87c]"
+            >
+              DevCrowd
+            </a>
+            , Chile.
+          </span>
         </div>
       </div>
     </footer>

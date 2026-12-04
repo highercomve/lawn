@@ -639,6 +639,11 @@ export default function SharePage() {
           <Link to="/" preload="intent" className="font-bold text-[#1a1a1a] hover:text-[#2d5a2d]">
             cutroom
           </Link>
+          , a{" "}
+          <a href="https://devcrowd.it/" className="font-bold text-[#1a1a1a] hover:text-[#2d5a2d]">
+            DevCrowd
+          </a>{" "}
+          product
         </div>
       </footer>
     </div>
