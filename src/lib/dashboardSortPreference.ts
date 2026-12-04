@@ -1,6 +1,6 @@
 import type { DashboardSort } from "./dashboardSort";
 
-export const DASHBOARD_SORT_STORAGE_KEY = "lawn:dashboard-sort";
+export const DASHBOARD_SORT_STORAGE_KEY = "cutroom:dashboard-sort";
 
 type SortStorage = Pick<Storage, "getItem" | "setItem">;
 

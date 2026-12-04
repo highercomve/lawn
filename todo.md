@@ -14,5 +14,4 @@
 ### Design todo
 
 - [x] Dark mode
-- [ ] Grass under title
-- [ ] favicon
+- [x] favicon

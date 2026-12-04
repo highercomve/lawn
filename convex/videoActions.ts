@@ -12,12 +12,15 @@ import { action, ActionCtx, internalAction } from "./_generated/server";
 import { api, internal } from "./_generated/api";
 import { Doc, Id } from "./_generated/dataModel";
 import {
-  buildMuxPlaybackUrl,
-  buildMuxThumbnailUrl,
-  createMuxAssetFromInputUrl,
-  createPublicPlaybackId,
-  getMuxAsset,
-} from "./mux";
+  externalProcessors,
+  outputPrefix,
+  ProviderRequestError,
+  verifyBucketPlayback,
+  requiredSetting,
+  type BucketPlayback,
+} from "./videoPipeline/external";
+import { bucketPlaybackSession, loadBucketMedia } from "./videoPipeline/bucketDelivery";
+import { muxProcessor, muxDelivery } from "./videoPipeline/mux";
 import { BUCKET_NAME, getS3Client } from "./s3";
 import {
   abortMultipartUploadSession,
@@ -265,8 +268,7 @@ async function requireVideoMemberAccess(
   videoId: Id<"videos">,
 ): Promise<Doc<"videos">> {
   const video = (await ctx.runQuery(api.videos.get, { videoId })) as
-    | (Doc<"videos"> & { role?: string })
-    | null;
+    (Doc<"videos"> & { role?: string }) | null;
   if (!video || video.role === "viewer") {
     throw new Error("Requires member role or higher");
   }
@@ -283,46 +285,29 @@ async function deleteUploadedObject(key: string) {
   );
 }
 
-function buildPublicPlaybackSession(playbackId: string): { url: string; posterUrl: string } {
-  return {
-    url: buildMuxPlaybackUrl(playbackId),
-    posterUrl: buildMuxThumbnailUrl(playbackId),
-  };
-}
-
-async function ensurePublicPlaybackId(
+async function resolvePlaybackSession(
   ctx: ActionCtx,
-  params: {
-    videoId?: Id<"videos">;
+  video: {
+    _id: Id<"videos">;
     muxAssetId?: string | null;
-    muxPlaybackId: string;
+    muxPlaybackId?: string;
+    bucketPlayback?: BucketPlayback;
   },
-): Promise<string> {
-  const { videoId, muxAssetId, muxPlaybackId } = params;
-  if (!muxAssetId) return muxPlaybackId;
-
-  const asset = await getMuxAsset(muxAssetId);
-  const playbackIds = (asset.playback_ids ?? []) as Array<{
-    id?: string;
-    policy?: string;
-  }>;
-
-  let publicPlaybackId = playbackIds.find((entry) => entry.policy === "public" && entry.id)?.id;
-  if (!publicPlaybackId) {
-    const created = await createPublicPlaybackId(muxAssetId);
-    publicPlaybackId = created.id;
-  }
-
-  const resolvedPlaybackId = publicPlaybackId ?? muxPlaybackId;
-  if (videoId && resolvedPlaybackId !== muxPlaybackId) {
+): Promise<{ url: string; posterUrl: string }> {
+  if (video.bucketPlayback) return bucketPlaybackSession(video.bucketPlayback);
+  if (!video.muxPlaybackId) throw new Error("Video not ready.");
+  const playback = await muxDelivery.resolve({
+    assetId: video.muxAssetId,
+    playbackId: video.muxPlaybackId,
+  });
+  if (playback.reference !== video.muxPlaybackId) {
     await ctx.runMutation(internal.videos.setMuxPlaybackId, {
-      videoId,
-      muxPlaybackId: resolvedPlaybackId,
-      thumbnailUrl: buildMuxThumbnailUrl(resolvedPlaybackId),
+      videoId: video._id,
+      muxPlaybackId: playback.reference,
+      thumbnailUrl: playback.session.posterUrl,
     });
   }
-
-  return resolvedPlaybackId;
+  return playback.session;
 }
 
 async function reconcileMuxAssetStatus(
@@ -339,40 +324,28 @@ async function reconcileMuxAssetStatus(
     return { status: "skipped" as const };
   }
 
-  const asset = await getMuxAsset(params.muxAssetId);
+  const asset = await muxProcessor.check(params.muxAssetId);
   if (asset.status === "preparing") {
     return { status: "preparing" as const };
   }
 
   if (asset.status === "errored") {
-    const uploadError =
-      asset.errors?.messages?.find((message) => message.length > 0) ??
-      "Mux failed to process this asset.";
     const updated = await ctx.runMutation(internal.videos.markMuxAssetAsFailed, {
       videoId: params.videoId,
       muxAssetId: params.muxAssetId,
-      uploadError,
+      uploadError: asset.message,
     });
     return {
       status: updated ? ("errored" as const) : ("skipped" as const),
     };
   }
 
-  let playbackId = asset.playback_ids?.find((entry) => entry.policy === "public" && entry.id)?.id;
-  if (!playbackId) {
-    const created = await createPublicPlaybackId(params.muxAssetId);
-    playbackId = created.id;
-  }
-  if (!playbackId) {
-    throw new Error("Mux asset is ready but has no public playback ID.");
-  }
-
   const updated = await ctx.runMutation(internal.videos.markAsReady, {
     videoId: params.videoId,
     muxAssetId: params.muxAssetId,
-    muxPlaybackId: playbackId,
+    muxPlaybackId: asset.playbackReference,
     duration: asset.duration,
-    thumbnailUrl: buildMuxThumbnailUrl(playbackId),
+    thumbnailUrl: asset.posterUrl,
   });
   return {
     status: updated ? ("ready" as const) : ("skipped" as const),
@@ -769,6 +742,35 @@ export const markUploadComplete = action({
       throw new Error("Video is not waiting for upload processing.");
     }
 
+    const provider = process.env.VIDEO_PROCESSOR ?? "mux";
+    if (provider !== "mux" && provider !== "coconut" && provider !== "chunkify") {
+      throw new Error(
+        "Video processing failed after upload. Retry processing without re-uploading.",
+      );
+    }
+    const external =
+      provider === "mux" ? undefined : ({ provider, attempt: crypto.randomUUID() } as const);
+    try {
+      if (external) {
+        requiredSetting("CONVEX_SITE_URL");
+        requiredSetting("REVIEW_MEDIA_SIGNING_KEY");
+        if (provider === "chunkify") {
+          requiredSetting("CHUNKIFY_PROJECT_ACCESS_TOKEN");
+          requiredSetting("CHUNKIFY_STORAGE_ID");
+        } else {
+          requiredSetting("COCONUT_API_KEY");
+          requiredSetting("COCONUT_B2_BUCKET_ID");
+          requiredSetting("COCONUT_B2_KEY_ID");
+          requiredSetting("COCONUT_B2_APPLICATION_KEY");
+        }
+      }
+    } catch (error) {
+      console.error("Invalid video processor configuration", error);
+      throw new Error(
+        "Video processing failed after upload. Retry processing without re-uploading.",
+      );
+    }
+    let claimed = false;
     try {
       const s3 = getS3Client();
       const head = await s3.send(
@@ -799,14 +801,29 @@ export const markUploadComplete = action({
         contentType: normalizedContentType,
       });
 
-      await ctx.runMutation(internal.videos.markAsProcessing, {
+      claimed = await ctx.runMutation(internal.videos.markAsProcessing, {
         videoId: args.videoId,
+        external,
       });
+      if (!claimed) return { success: true };
 
       const ingestUrl = await buildSignedBucketObjectUrl(video.s3Key, {
         expiresIn: 60 * 60 * 24,
       });
-      const asset = await createMuxAssetFromInputUrl(args.videoId, ingestUrl);
+      if (external) {
+        const jobId = await externalProcessors[external.provider].submit(
+          ingestUrl,
+          outputPrefix(args.videoId, external.attempt),
+        );
+        if (!jobId) throw new Error("Processor did not return a job ID.");
+        await ctx.runMutation(internal.videos.setExternalJob, {
+          videoId: args.videoId,
+          attempt: external.attempt,
+          jobId,
+        });
+        return { success: true };
+      }
+      const asset = await muxProcessor.submit({ videoId: args.videoId, sourceUrl: ingestUrl });
       if (asset.id) {
         await ctx.runMutation(internal.videos.setMuxAssetReference, {
           videoId: args.videoId,
@@ -814,6 +831,31 @@ export const markUploadComplete = action({
         });
       }
     } catch (error) {
+      if (claimed && external) {
+        // Submission may have reached the provider even if its response was lost.
+        console.error("External video submission could not be confirmed", {
+          videoId: args.videoId,
+          provider: external.provider,
+          attempt: external.attempt,
+        });
+        if (
+          error instanceof ProviderRequestError &&
+          [400, 401, 403, 404, 422, 429].includes(error.status)
+        ) {
+          await ctx.runMutation(internal.videos.publishExternalJob, {
+            videoId: args.videoId,
+            attempt: external.attempt,
+          });
+          throw new Error(
+            "Video processing failed after upload. Retry processing without re-uploading.",
+          );
+        }
+        await ctx.runMutation(internal.videos.flagUnconfirmedExternalJob, {
+          videoId: args.videoId,
+          attempt: external.attempt,
+        });
+        return { success: true };
+      }
       const shouldDeleteObject = shouldDeleteUploadedObjectOnFailure(error);
       if (shouldDeleteObject) {
         try {
@@ -845,6 +887,47 @@ export const markUploadComplete = action({
   },
 });
 
+export const pollExternalJob = internalAction({
+  args: { videoId: v.id("videos"), attempt: v.string(), remaining: v.number() },
+  handler: async (ctx, { videoId, attempt, remaining }): Promise<void> => {
+    const job = await ctx.runQuery(internal.videos.getExternalJob, { videoId, attempt });
+    if (!job?.jobId) return;
+    try {
+      const result = await externalProcessors[job.provider].check(
+        job.jobId,
+        outputPrefix(videoId, attempt),
+      );
+      if (result.status === "ready") {
+        await verifyBucketPlayback(result.output);
+        await ctx.runMutation(internal.videos.publishExternalJob, {
+          videoId,
+          attempt,
+          output: result.output,
+          duration: result.duration,
+        });
+        return;
+      }
+      if (result.status === "failed") {
+        await ctx.runMutation(internal.videos.publishExternalJob, { videoId, attempt });
+        return;
+      }
+    } catch {
+      console.warn("External video status check failed", { videoId, provider: job.provider });
+    }
+    const delay = remaining > 0 ? 15_000 : 300_000;
+    await ctx.scheduler.runAfter(delay, internal.videoActions.pollExternalJob, {
+      videoId,
+      attempt,
+      remaining: Math.max(0, remaining - 1),
+    });
+  },
+});
+
+export const getBucketMedia = internalAction({
+  args: { path: v.string() },
+  handler: async (_ctx, { path }) => await loadBucketMedia(path),
+});
+
 export const markUploadFailed = action({
   args: {
     videoId: v.id("videos"),
@@ -854,6 +937,8 @@ export const markUploadFailed = action({
   }),
   handler: async (ctx, args) => {
     const video = await requireVideoMemberAccess(ctx, args.videoId);
+
+    if (video.status !== "uploading") return { success: true };
 
     try {
       if (video.s3Key && video.s3MultipartUploadId) {
@@ -870,7 +955,7 @@ export const markUploadFailed = action({
 
     await ctx.runMutation(internal.videos.finalizeAbandonedUpload, {
       videoId: args.videoId,
-      uploadError: "Upload failed before Mux could process the asset.",
+      uploadError: "Upload failed before video processing started.",
     });
 
     return { success: true };
@@ -1040,16 +1125,11 @@ export const getPlaybackSession = action({
       videoId: args.videoId,
     });
 
-    if (!video || !video.muxPlaybackId || video.status !== "ready") {
+    if (!video || (!video.muxPlaybackId && !video.bucketPlayback) || video.status !== "ready") {
       throw new Error("Video not found or not ready");
     }
 
-    const playbackId = await ensurePublicPlaybackId(ctx, {
-      videoId: args.videoId,
-      muxAssetId: video.muxAssetId,
-      muxPlaybackId: video.muxPlaybackId,
-    });
-    return buildPublicPlaybackSession(playbackId);
+    return await resolvePlaybackSession(ctx, video);
   },
 });
 
@@ -1063,16 +1143,14 @@ export const getPlaybackUrl = action({
       videoId: args.videoId,
     });
 
-    if (!video || !video.muxPlaybackId || video.status !== "ready") {
+    if (!video || (!video.muxPlaybackId && !video.bucketPlayback) || video.status !== "ready") {
       throw new Error("Video not found or not ready");
     }
 
-    const playbackId = await ensurePublicPlaybackId(ctx, {
-      videoId: args.videoId,
-      muxAssetId: video.muxAssetId,
+    const session = await resolvePlaybackSession(ctx, {
+      ...video,
       muxPlaybackId: video.muxPlaybackId,
     });
-    const session = buildPublicPlaybackSession(playbackId);
     return { url: session.url };
   },
 });
@@ -1114,16 +1192,11 @@ export const getPublicPlaybackSession = action({
       publicId: args.publicId,
     });
 
-    if (!result?.video?.muxPlaybackId) {
+    if (!result?.video || (!result.video.muxPlaybackId && !result.video.bucketPlayback)) {
       throw new Error("Video not found or not ready");
     }
 
-    const playbackId = await ensurePublicPlaybackId(ctx, {
-      videoId: result.video._id,
-      muxAssetId: result.video.muxAssetId,
-      muxPlaybackId: result.video.muxPlaybackId,
-    });
-    return buildPublicPlaybackSession(playbackId);
+    return await resolvePlaybackSession(ctx, result.video);
   },
 });
 
@@ -1138,16 +1211,11 @@ export const getSharedPlaybackSession = action({
       grantToken: args.grantToken,
     });
 
-    if (!result?.video?.muxPlaybackId) {
+    if (!result?.video || (!result.video.muxPlaybackId && !result.video.bucketPlayback)) {
       throw new Error("Video not found or not ready");
     }
 
-    const playbackId = await ensurePublicPlaybackId(ctx, {
-      videoId: result.video._id,
-      muxAssetId: result.video.muxAssetId,
-      muxPlaybackId: result.video.muxPlaybackId,
-    });
-    return buildPublicPlaybackSession(playbackId);
+    return await resolvePlaybackSession(ctx, result.video);
   },
 });
 

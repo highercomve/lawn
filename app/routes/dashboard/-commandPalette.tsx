@@ -187,7 +187,7 @@ export function CommandPalette({ teamSlug, teamRole }: { teamSlug?: string; team
                 {
                   id: "billing",
                   label: "Billing",
-                  keywords: ["plan", "subscription", "upgrade", "invoice", "stripe"],
+                  keywords: ["plan", "subscription", "upgrade", "invoice", "billing"],
                   icon: CreditCard,
                   run: () => go(teamSettingsPath(teamSlug), "billing"),
                 },

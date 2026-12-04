@@ -769,6 +769,7 @@ export const getByPublicId = query({
         thumbnailUrl: video.thumbnailUrl,
         muxAssetId: video.muxAssetId,
         muxPlaybackId: video.muxPlaybackId,
+        bucketPlayback: video.bucketPlayback,
         contentType: video.contentType,
         s3Key: video.s3Key,
       },
@@ -869,6 +870,7 @@ export const getByShareGrant = query({
         thumbnailUrl: video.thumbnailUrl,
         muxAssetId: video.muxAssetId,
         muxPlaybackId: video.muxPlaybackId,
+        bucketPlayback: video.bucketPlayback,
         contentType: video.contentType,
         s3Key: video.s3Key,
       },
@@ -1176,6 +1178,8 @@ export const setUploadInfo = internalMutation({
       muxUploadId: undefined,
       muxAssetId: undefined,
       muxPlaybackId: undefined,
+      externalProcessing: undefined,
+      bucketPlayback: undefined,
       muxAssetStatus: "preparing",
       thumbnailUrl: undefined,
       duration: undefined,
@@ -1266,11 +1270,21 @@ export const reconcileUploadedObjectMetadata = internalMutation({
 export const markAsProcessing = internalMutation({
   args: {
     videoId: v.id("videos"),
+    external: v.optional(
+      v.object({
+        provider: v.union(v.literal("coconut"), v.literal("chunkify")),
+        attempt: v.string(),
+      }),
+    ),
   },
   handler: async (ctx, args) => {
+    const video = await ctx.db.get(args.videoId);
+    if (!video || (video.status !== "uploading" && video.status !== "failed")) return false;
     await ctx.db.patch(args.videoId, {
       status: "processing",
-      muxAssetStatus: "preparing",
+      externalProcessing: args.external,
+      muxAssetId: undefined,
+      muxAssetStatus: args.external ? undefined : "preparing",
       uploadError: undefined,
       s3MultipartUploadId: undefined,
       s3MultipartPartSizeBytes: undefined,
@@ -1278,6 +1292,79 @@ export const markAsProcessing = internalMutation({
       uploadUpdatedAt: Date.now(),
       muxLastPolledAt: Date.now(),
     });
+    return true;
+  },
+});
+
+export const setExternalJob = internalMutation({
+  args: { videoId: v.id("videos"), attempt: v.string(), jobId: v.string() },
+  handler: async (ctx, { videoId, attempt, jobId }) => {
+    const video = await ctx.db.get(videoId);
+    if (video?.status !== "processing" || video.externalProcessing?.attempt !== attempt) return;
+    await ctx.db.patch(videoId, {
+      externalProcessing: { ...video.externalProcessing, jobId },
+      uploadError: undefined,
+    });
+    await ctx.scheduler.runAfter(15_000, internal.videoActions.pollExternalJob, {
+      videoId,
+      attempt,
+      remaining: 480,
+    });
+  },
+});
+
+export const flagUnconfirmedExternalJob = internalMutation({
+  args: { videoId: v.id("videos"), attempt: v.string() },
+  handler: async (ctx, { videoId, attempt }) => {
+    const video = await ctx.db.get(videoId);
+    if (
+      video?.status !== "processing" ||
+      video.externalProcessing?.attempt !== attempt ||
+      video.externalProcessing.jobId
+    )
+      return;
+    await ctx.db.patch(videoId, {
+      uploadError: "The processor did not confirm submission. Contact support to recover the job.",
+    });
+  },
+});
+
+export const getExternalJob = internalQuery({
+  args: { videoId: v.id("videos"), attempt: v.string() },
+  handler: async (ctx, { videoId, attempt }) => {
+    const video = await ctx.db.get(videoId);
+    if (video?.status !== "processing" || video.externalProcessing?.attempt !== attempt)
+      return null;
+    return video.externalProcessing;
+  },
+});
+
+export const publishExternalJob = internalMutation({
+  args: {
+    videoId: v.id("videos"),
+    attempt: v.string(),
+    duration: v.optional(v.number()),
+    output: v.optional(
+      v.object({ prefix: v.string(), playlistKey: v.string(), posterKey: v.string() }),
+    ),
+  },
+  handler: async (ctx, { videoId, attempt, duration, output }) => {
+    const video = await ctx.db.get(videoId);
+    if (video?.status !== "processing" || video.externalProcessing?.attempt !== attempt) return;
+    await ctx.db.patch(
+      videoId,
+      output
+        ? {
+            status: "ready",
+            bucketPlayback: output,
+            duration,
+            uploadError: undefined,
+          }
+        : {
+            status: "failed",
+            uploadError: "Video processing failed. Retry without re-uploading.",
+          },
+    );
   },
 });
 

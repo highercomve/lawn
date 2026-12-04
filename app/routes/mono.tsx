@@ -25,7 +25,7 @@ export default function HomepageMono() {
           <span
             className={`text-xl font-black transition-opacity duration-200 ${scrolled ? "opacity-100" : "opacity-0"}`}
           >
-            lawn
+            cutroom
           </span>
           <span
             className={`hidden border-l border-[#ccc] pl-4 text-xs text-[#888] transition-opacity duration-200 sm:inline ${scrolled ? "opacity-100" : "opacity-0"}`}
@@ -46,9 +46,9 @@ export default function HomepageMono() {
       {/* Hero - Massive brand + clear statement */}
       <section className="px-6 pt-8 pb-16">
         <div className="mx-auto max-w-6xl">
-          {/* Giant lawn */}
+          {/* Giant cutroom */}
           <h1 className="text-[20vw] leading-[0.85] font-black tracking-tight sm:text-[18vw]">
-            lawn
+            cutroom
           </h1>
 
           {/* What it is - immediately clear */}
@@ -63,8 +63,8 @@ export default function HomepageMono() {
           {/* Key differentiator */}
           <div className="mt-12 flex flex-wrap items-center gap-6">
             <div className="bg-[#2d5a2d] px-6 py-4 text-[#f0f0e8]">
-              <span className="text-3xl font-black">$5/mo</span>
-              <span className="ml-2 text-sm opacity-70">unlimited seats</span>
+              <span className="text-3xl font-black">From $9/mo</span>
+              <span className="ml-2 text-sm opacity-70">whole team, unlimited members</span>
             </div>
             <Link
               to="/sign-up"
@@ -81,7 +81,7 @@ export default function HomepageMono() {
         <div className="mx-auto grid max-w-6xl grid-cols-2 lg:grid-cols-4">
           {[
             { title: "Frame-accurate", desc: "Comments on exact frames" },
-            { title: "Unlimited seats", desc: "One price for everyone" },
+            { title: "Unlimited members", desc: "One price for everyone" },
             { title: "0.3s response", desc: "Built for speed" },
             { title: "Any NLE", desc: "No lock-in" },
           ].map((item, i) => (
@@ -99,7 +99,7 @@ export default function HomepageMono() {
       {/* Comparison - straightforward */}
       <section className="px-6 py-16">
         <div className="mx-auto max-w-4xl">
-          <h2 className="mb-2 text-2xl font-black">How lawn compares</h2>
+          <h2 className="mb-2 text-2xl font-black">How cutroom compares</h2>
           <p className="mb-8 text-[#888]">Frame.io is solid software. Here's where we differ.</p>
 
           <div className="space-y-6">
@@ -109,18 +109,18 @@ export default function HomepageMono() {
               <div className="grid grid-cols-1 gap-8 sm:grid-cols-2">
                 <div>
                   <div className="mb-1 text-sm text-[#888]">Frame.io</div>
-                  <div className="text-2xl font-black">$19/editor/mo</div>
-                  <div className="mt-2 text-sm text-[#888]">Team of 5 = $1,140/year</div>
+                  <div className="text-2xl font-black">$15/member/mo</div>
+                  <div className="mt-2 text-sm text-[#888]">Team of 5 = $900/year</div>
                 </div>
                 <div>
-                  <div className="mb-1 text-sm text-[#7cb87c]">lawn</div>
-                  <div className="text-2xl font-black text-[#7cb87c]">$5/mo total</div>
-                  <div className="mt-2 text-sm text-[#888]">Team of 5 = $60/year</div>
+                  <div className="mb-1 text-sm text-[#7cb87c]">cutroom</div>
+                  <div className="text-2xl font-black text-[#7cb87c]">$25/mo on Pro</div>
+                  <div className="mt-2 text-sm text-[#888]">Team of 5 = $300/year</div>
                 </div>
               </div>
               <div className="mt-6 border-t border-[#333] pt-6">
-                <span className="text-sm text-[#888]">Annual savings with 5 users: </span>
-                <span className="text-xl font-black text-[#7cb87c]">$1,080</span>
+                <span className="text-sm text-[#888]">Annual savings for a team of 5: </span>
+                <span className="text-xl font-black text-[#7cb87c]">$600</span>
               </div>
             </div>
 
@@ -135,7 +135,7 @@ export default function HomepageMono() {
                 </ul>
               </div>
               <div className="border-2 border-[#2d5a2d] p-6">
-                <div className="mb-2 font-black text-[#2d5a2d]">lawn</div>
+                <div className="mb-2 font-black text-[#2d5a2d]">cutroom</div>
                 <ul className="space-y-1 text-sm">
                   <li>• Works with any software</li>
                   <li>• Simpler, faster interface</li>
@@ -175,20 +175,8 @@ export default function HomepageMono() {
       {/* Quote */}
       <section className="border-b-2 border-[#1a1a1a] px-6 py-16">
         <div className="mx-auto max-w-3xl text-center">
-          <blockquote className="text-2xl leading-tight font-bold sm:text-3xl">
-            "I built lawn because I got tired of waiting for Frame.io to load. Video review should
-            be instant."
-          </blockquote>
-          <p className="mt-4 text-[#888]">
-            —{" "}
-            <a
-              href="https://x.com/theo"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="underline hover:text-[#1a1a1a]"
-            >
-              Theo
-            </a>
+          <p className="text-2xl leading-tight font-bold sm:text-3xl">
+            No more waiting for Frame.io to load. Video review should be instant.
           </p>
         </div>
       </section>
@@ -197,7 +185,9 @@ export default function HomepageMono() {
       <section className="px-6 py-24">
         <div className="mx-auto max-w-3xl text-center">
           <h2 className="text-5xl font-black sm:text-6xl">Pick your plan</h2>
-          <p className="mt-4 mb-8 text-xl text-[#888]">Basic is $5/month. Pro is $25/month.</p>
+          <p className="mt-4 mb-8 text-xl text-[#888]">
+            Basic $9 · Pro $25 · Studio $99 per month.
+          </p>
           <Link
             to="/sign-up"
             className="inline-block bg-[#2d5a2d] px-12 py-5 text-xl font-black text-[#f0f0e8] transition-colors hover:bg-[#3a6a3a]"
@@ -211,12 +201,7 @@ export default function HomepageMono() {
       {/* Footer */}
       <footer className="border-t-2 border-[#1a1a1a] px-6 py-8">
         <div className="mx-auto flex max-w-5xl items-center justify-between text-sm">
-          <span className="text-xl font-black">lawn</span>
-          <div className="flex gap-6 text-[#888]">
-            <a href="/github" className="hover:text-[#1a1a1a]">
-              GitHub
-            </a>
-          </div>
+          <span className="text-xl font-black">cutroom</span>
         </div>
       </footer>
     </div>

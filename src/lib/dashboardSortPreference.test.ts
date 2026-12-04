@@ -26,12 +26,12 @@ test("parses only known sort values", () => {
 
 test("reads the stored sort and falls back to last-uploaded", () => {
   assert.equal(
-    readDashboardSortPreference(fakeStorage({ "lawn:dashboard-sort": "alphabetical" })),
+    readDashboardSortPreference(fakeStorage({ "cutroom:dashboard-sort": "alphabetical" })),
     "alphabetical",
   );
   assert.equal(readDashboardSortPreference(fakeStorage()), "last-uploaded");
   assert.equal(
-    readDashboardSortPreference(fakeStorage({ "lawn:dashboard-sort": "bogus" })),
+    readDashboardSortPreference(fakeStorage({ "cutroom:dashboard-sort": "bogus" })),
     "last-uploaded",
   );
 });

@@ -5,9 +5,9 @@ import PricingPage from "./-pricing";
 export const Route = createFileRoute("/pricing")({
   head: () =>
     seoHead({
-      title: "Pricing — $5/month, unlimited seats",
+      title: "Pricing — one flat price for the whole team",
       description:
-        "lawn pricing is simple. $5/month for unlimited seats, projects, and clients. $25/month if you need more storage. No per-user fees.",
+        "cutroom pricing is simple: Basic $9/month (500 GB), Pro $25/month (2 TB), Studio $99/month (10 TB). Unlimited members on every plan. No per-user fees.",
       path: "/pricing",
       ogImage: "/og/pricing.png",
     }),

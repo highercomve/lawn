@@ -5,9 +5,9 @@ import Homepage from "./-home";
 export const Route = createFileRoute("/")({
   head: () => {
     const head = seoHead({
-      title: "lawn — video review for creative teams",
+      title: "cutroom — video review for creative teams",
       description:
-        "Video review and collaboration for creative teams. Frame-accurate comments, unlimited seats, $5/month flat. The open source Frame.io alternative.",
+        "Video review and collaboration for creative teams. Frame-accurate comments, unlimited members, one flat team price from $9/month. The open source Frame.io alternative.",
       path: "/",
       ogImage: "/og/home.png",
     });
@@ -18,7 +18,7 @@ export const Route = createFileRoute("/")({
         ...head.links,
         {
           rel: "preload",
-          href: "/grassy-bg.avif",
+          href: "/hero-bg.avif",
           as: "image",
           type: "image/avif",
           fetchPriority: "high" as const,

@@ -13,11 +13,11 @@ async function loadFont(url: string): Promise<ArrayBuffer> {
 }
 
 async function prepareBackground(): Promise<Buffer> {
-  const grassPath = join(process.cwd(), "public", "grassy-bg.avif");
-  const grassBuf = readFileSync(grassPath);
+  const bgPath = join(process.cwd(), "public", "hero-bg.avif");
+  const bgBuf = readFileSync(bgPath);
 
-  // Resize/crop grass to OG dimensions, then darken for text readability
-  const bg = await sharp(grassBuf).resize(WIDTH, HEIGHT, { fit: "cover" }).toBuffer();
+  // Resize/crop the background to OG dimensions, then darken for text readability
+  const bg = await sharp(bgBuf).resize(WIDTH, HEIGHT, { fit: "cover" }).toBuffer();
 
   // Create a semi-transparent dark overlay
   const overlay = await sharp({
@@ -31,7 +31,7 @@ async function prepareBackground(): Promise<Buffer> {
     .png()
     .toBuffer();
 
-  // Composite the overlay on top of the grass
+  // Composite the overlay on top of the background
   return sharp(bg)
     .composite([{ input: overlay }])
     .png()
@@ -104,23 +104,27 @@ function TextOverlay({
 const images: { name: string; jsx: ReturnType<typeof TextOverlay> }[] = [
   {
     name: "default",
-    jsx: <TextOverlay title="lawn" titleSize={200} subtitle="Video review that doesn't suck" />,
+    jsx: <TextOverlay title="cutroom" titleSize={200} subtitle="Video review that doesn't suck" />,
   },
   {
     name: "home",
-    jsx: <TextOverlay title="lawn" titleSize={200} subtitle="Video review that doesn't suck" />,
+    jsx: <TextOverlay title="cutroom" titleSize={200} subtitle="Video review that doesn't suck" />,
   },
   {
     name: "compare-frameio",
     jsx: (
-      <TextOverlay title="lawn vs Frame.io" titleSize={96} subtitle="$5/mo flat vs $19/user/mo" />
+      <TextOverlay
+        title="cutroom vs Frame.io"
+        titleSize={96}
+        subtitle="One team price vs $15 per member"
+      />
     ),
   },
   {
     name: "compare-wipster",
     jsx: (
       <TextOverlay
-        title="lawn vs Wipster"
+        title="cutroom vs Wipster"
         titleSize={96}
         subtitle="Simpler. Cheaper. Open source."
       />
@@ -148,7 +152,13 @@ const images: { name: string; jsx: ReturnType<typeof TextOverlay> }[] = [
   },
   {
     name: "pricing",
-    jsx: <TextOverlay title="$5/mo" titleSize={220} subtitle="Unlimited everything" />,
+    jsx: (
+      <TextOverlay
+        title="From $9/mo"
+        titleSize={160}
+        subtitle="The whole team. Unlimited members."
+      />
+    ),
   },
 ];
 
@@ -178,7 +188,7 @@ async function main() {
     const svg = await satori(jsx, { width: WIDTH, height: HEIGHT, fonts });
     const textPng = await sharp(Buffer.from(svg)).png().toBuffer();
 
-    // Composite text on top of grass background
+    // Composite text on top of the background
     const final = await sharp(bgPng)
       .composite([{ input: textPng }])
       .png()

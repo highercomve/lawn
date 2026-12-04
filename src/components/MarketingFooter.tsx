@@ -34,12 +34,12 @@ export function MarketingFooter() {
             <ul className="space-y-3 text-sm font-bold">
               <li>
                 <Link to="/compare/frameio" className="transition-colors hover:text-[#7cb87c]">
-                  lawn vs Frame.io
+                  cutroom vs Frame.io
                 </Link>
               </li>
               <li>
                 <Link to="/compare/wipster" className="transition-colors hover:text-[#7cb87c]">
-                  lawn vs Wipster
+                  cutroom vs Wipster
                 </Link>
               </li>
             </ul>
@@ -63,25 +63,45 @@ export function MarketingFooter() {
           </div>
           <div>
             <h3 className="mb-4 text-sm font-black tracking-widest text-[#888] uppercase">
-              Open source
+              Company
             </h3>
             <ul className="space-y-3 text-sm font-bold">
               <li>
+                <a href="https://devcrowd.it/" className="transition-colors hover:text-[#7cb87c]">
+                  About DevCrowd
+                </a>
+              </li>
+              <li>
                 <a
-                  href="https://github.com/pingdotgg/lawn"
-                  target="_blank"
-                  rel="noopener noreferrer"
+                  href="https://devcrowd.it/#trust"
                   className="transition-colors hover:text-[#7cb87c]"
                 >
-                  GitHub
+                  How we handle your work
+                </a>
+              </li>
+              <li>
+                <a
+                  href="mailto:support@devcrowd.it"
+                  className="transition-colors hover:text-[#7cb87c]"
+                >
+                  support@devcrowd.it
                 </a>
               </li>
             </ul>
           </div>
         </div>
         <div className="flex flex-col items-center justify-between gap-4 border-t border-[#333] pt-8 md:flex-row">
-          <span className="text-3xl font-black tracking-tighter">lawn.</span>
-          <span className="text-sm text-[#888]">Video review for creative teams.</span>
+          <span className="text-3xl font-black tracking-tighter">cutroom.</span>
+          <span className="text-sm text-[#888]">
+            Video review for creative teams. Built and run by{" "}
+            <a
+              href="https://devcrowd.it/"
+              className="text-[#f0f0e8] underline hover:text-[#7cb87c]"
+            >
+              DevCrowd
+            </a>
+            , Chile.
+          </span>
         </div>
       </div>
     </footer>

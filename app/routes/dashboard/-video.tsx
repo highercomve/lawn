@@ -375,8 +375,10 @@ export default function VideoPage() {
   const deletePendingRef = useRef(false);
   const muxRecoveryVideoIdRef = useRef<Id<"videos"> | null>(null);
   const playbackRetryTimeoutRef = useRef<number | null>(null);
-  const isPlayable = video?.status === "ready" && Boolean(video?.muxPlaybackId);
-  const muxPlaybackId = isPlayable ? (video?.muxPlaybackId ?? null) : null;
+  const bucketPlaybackId = video?.bucketPlayback ? "bucket:" + video.bucketPlayback.prefix : null;
+  const muxPlaybackId =
+    video?.status === "ready" ? (bucketPlaybackId ?? video.muxPlaybackId ?? null) : null;
+  const isPlayable = Boolean(muxPlaybackId);
   const muxPlaybackSource = selectMuxPlaybackSource({
     scopeKey: resolvedVideoId ?? "",
     playbackId: muxPlaybackId,
@@ -484,6 +486,11 @@ export default function VideoPage() {
   }, [resolvedVideoId]);
 
   useEffect(() => {
+    if (!resolvedVideoId || !bucketPlaybackId || bucketPlaybackId !== muxPlaybackId) return;
+    setPlaybackRequest({ videoId: resolvedVideoId, playbackId: bucketPlaybackId, attempt: 1 });
+  }, [resolvedVideoId, bucketPlaybackId, muxPlaybackId]);
+
+  useEffect(() => {
     if (video?.status !== "failed") return;
     setSourcePreference(null);
     setFailedOriginalVideoId(null);
@@ -573,7 +580,7 @@ export default function VideoPage() {
           videoId: resolvedVideoId,
           playbackId: request.playbackId,
           attempt: request.attempt,
-          message: "The 720p stream could not be loaded.",
+          message: "The review stream could not be loaded.",
         });
         if (
           muxRecoveryVideoIdRef.current === resolvedVideoId &&
@@ -723,7 +730,7 @@ export default function VideoPage() {
           videoId: resolvedVideoId,
           playbackId: muxPlaybackId,
           attempt: muxPlaybackSource.revision,
-          message: "The 720p stream could not be loaded.",
+          message: "The review stream could not be loaded.",
         });
         return;
       }
@@ -1442,9 +1449,10 @@ export default function VideoPage() {
                   {video.status === "uploading" && <p className="text-white/60">Uploading...</p>}
                   {video.status === "processing" && (
                     <p className="text-white/60">
-                      {isLoadingOriginalPlayback
-                        ? "Preparing original playback..."
-                        : "Processing video..."}
+                      {video.uploadError ??
+                        (isLoadingOriginalPlayback
+                          ? "Preparing original playback..."
+                          : "Processing video...")}
                     </p>
                   )}
                   {video.status === "failed" && (

@@ -1,6 +1,10 @@
 import { useState, useEffect } from "react";
 import { Link } from "@tanstack/react-router";
 import { MarketingFooter } from "@/components/MarketingFooter";
+import { PlanCards } from "@/components/PlanCards";
+import { FRAMEIO_PRO, PLANS, STARTING_PRICE_USD } from "@/lib/plans";
+
+const PRO_PLAN = PLANS[1];
 
 function HomeNavActions({ scrolled }: { scrolled: boolean }) {
   const startClassName = `inline-flex min-w-[76px] justify-center px-4 py-2 border-2 transition-colors ${scrolled ? "border-[#1a1a1a] hover:bg-[#1a1a1a] hover:text-[#f0f0e8]" : "border-[#f0f0e8] hover:bg-[#f0f0e8] hover:text-[#1a1a1a]"}`;
@@ -58,7 +62,7 @@ export default function Homepage() {
           <span
             className={`text-xl font-black tracking-tighter transition-opacity duration-200 ${scrolled ? "opacity-100" : "opacity-0"}`}
           >
-            lawn.
+            cutroom.
           </span>
         </div>
         <div className="flex items-center gap-6 text-sm font-bold tracking-wide uppercase">
@@ -78,7 +82,7 @@ export default function Homepage() {
       {/* Hero */}
       <section
         className="relative flex min-h-[85vh] flex-col justify-end overflow-x-clip border-b-2 border-[#1a1a1a] bg-cover bg-center bg-no-repeat px-6 pt-32 pb-32 text-[#f0f0e8] md:pb-24"
-        style={{ backgroundImage: `url('/grassy-bg.avif')` }}
+        style={{ backgroundImage: `url('/hero-bg.avif')` }}
       >
         {/* Lighter tint since text is now in highly contrasting blocks or heavily shadowed */}
         <div className="pointer-events-none absolute inset-0 bg-black/10" />
@@ -86,12 +90,12 @@ export default function Homepage() {
         <div className="relative z-10 mx-auto w-full max-w-7xl">
           {/* Massive Title with Brutalist Depth */}
           <h1
-            className="ml-[-0.5vw] text-[25vw] leading-[0.75] font-black tracking-tighter sm:text-[22vw]"
+            className="ml-[-0.5vw] text-[21vw] leading-[0.75] font-black tracking-tighter sm:text-[22vw]"
             style={{
               textShadow: "8px 8px 0 #1a1a1a, 0 20px 40px rgba(0,0,0,0.5)",
             }}
           >
-            lawn
+            cutroom
           </h1>
 
           <div className="mt-20 flex flex-col gap-12 md:mt-24 lg:flex-row lg:items-end lg:justify-between">
@@ -111,9 +115,11 @@ export default function Homepage() {
 
             <div className="mt-4 flex flex-col gap-6 pb-2 sm:flex-row lg:mt-0 lg:justify-end">
               <div className="self-start border-2 border-[#1a1a1a] bg-[#f0f0e8] px-6 py-4 text-[#1a1a1a] shadow-[6px_6px_0px_0px_var(--shadow-color)] sm:self-auto md:px-8 md:py-5 md:shadow-[8px_8px_0px_0px_var(--shadow-color)]">
-                <span className="block text-3xl leading-none font-black md:text-4xl">$5/mo</span>
+                <span className="block text-3xl leading-none font-black md:text-4xl">
+                  From ${STARTING_PRICE_USD}/mo
+                </span>
                 <span className="mt-1 block text-xs font-bold tracking-wider text-[#888] uppercase md:mt-2 md:text-sm">
-                  Unlimited seats
+                  Whole team. Unlimited members.
                 </span>
               </div>
               <Link
@@ -144,7 +150,7 @@ export default function Homepage() {
             {
               id: "03",
               title: "FLAT PRICING",
-              desc: "$5 covers the whole agency. Stop counting seats.",
+              desc: "One price covers the whole team. Stop counting seats.",
             },
             {
               id: "04",
@@ -235,9 +241,9 @@ export default function Homepage() {
                   <div className="mb-8 text-5xl font-black tracking-tighter">Frame.io</div>
 
                   <div className="mb-8">
-                    <div className="text-3xl font-black">$19</div>
+                    <div className="text-3xl font-black">${FRAMEIO_PRO.pricePerMemberUsd}</div>
                     <div className="text-sm font-bold tracking-wider text-[#888] uppercase">
-                      Per user / month
+                      Per member / month, up to {FRAMEIO_PRO.maxMembers}
                     </div>
                   </div>
 
@@ -267,13 +273,13 @@ export default function Homepage() {
                     THE SOLUTION
                   </div>
                   <div className="mb-8 text-5xl font-black tracking-tighter text-[#7cb87c]">
-                    lawn
+                    cutroom
                   </div>
 
                   <div className="mb-8">
-                    <div className="text-3xl font-black text-[#7cb87c]">$5</div>
+                    <div className="text-3xl font-black text-[#7cb87c]">${PRO_PLAN.priceUsd}</div>
                     <div className="text-sm font-bold tracking-wider text-[#888] uppercase">
-                      Flat total / month
+                      Flat / month, any team size ({PRO_PLAN.storage})
                     </div>
                   </div>
 
@@ -298,9 +304,11 @@ export default function Homepage() {
 
                   <div className="mt-12 border-t border-[#333] pt-6">
                     <span className="mb-1 block text-sm font-bold tracking-wider text-[#888] uppercase">
-                      Yearly savings (5 users)
+                      Yearly savings (team of 5 on Pro)
                     </span>
-                    <span className="text-4xl font-black text-[#7cb87c]">$1,080</span>
+                    <span className="text-4xl font-black text-[#7cb87c]">
+                      ${(FRAMEIO_PRO.pricePerMemberUsd * 5 - PRO_PLAN.priceUsd) * 12}
+                    </span>
                   </div>
                 </div>
               </div>
@@ -312,18 +320,9 @@ export default function Homepage() {
       {/* Quote */}
       <section className="border-b-2 border-[#1a1a1a] bg-[#2d5a2d] px-6 py-32 text-[#f0f0e8]">
         <div className="mx-auto max-w-5xl text-center">
-          <blockquote className="mb-8 text-4xl leading-tight font-black tracking-tighter uppercase md:text-6xl">
-            "I built lawn because I got tired of waiting for Frame.io to load. Video review should
-            be instant."
-          </blockquote>
-          <a
-            href="https://x.com/theo"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-block border-2 border-[#f0f0e8] px-6 py-3 font-bold tracking-wider uppercase transition-colors hover:bg-[#f0f0e8] hover:text-[#2d5a2d]"
-          >
-            — Theo
-          </a>
+          <p className="text-4xl leading-tight font-black tracking-tighter uppercase md:text-6xl">
+            No more waiting for Frame.io to load. Video review should be instant.
+          </p>
         </div>
       </section>
 
@@ -337,82 +336,7 @@ export default function Homepage() {
             PRICING.
           </h2>
 
-          <div className="flex flex-col items-center justify-center gap-8 md:flex-row">
-            {/* $5 Plan */}
-            <div className="flex w-full max-w-md flex-col border-2 border-[#1a1a1a] bg-[#f0f0e8] p-8 shadow-[8px_8px_0px_0px_var(--shadow-color)] transition-all hover:translate-x-2 hover:-translate-y-2 hover:shadow-[4px_4px_0px_0px_var(--shadow-color)]">
-              <div className="mb-2 text-xl font-bold tracking-widest text-[#888] uppercase">
-                Basic
-              </div>
-              <div className="mb-4 text-6xl font-black tracking-tighter">
-                $5<span className="text-2xl text-[#888]">/mo</span>
-              </div>
-              <p className="mb-8 text-lg font-medium text-[#1a1a1a]">
-                Unlimited everything, except storage.
-              </p>
-
-              <ul className="mb-8 flex-grow space-y-4 text-lg font-bold">
-                <li className="flex items-center gap-3">
-                  <span className="text-2xl text-[#2d5a2d]">✓</span> Unlimited seats
-                </li>
-                <li className="flex items-center gap-3">
-                  <span className="text-2xl text-[#2d5a2d]">✓</span> Unlimited projects
-                </li>
-                <li className="flex items-center gap-3">
-                  <span className="text-2xl text-[#2d5a2d]">✓</span> Unlimited clients
-                </li>
-                <li className="flex items-center gap-3">
-                  <span className="text-2xl text-[#2d5a2d]">✓</span> 100GB Storage
-                </li>
-              </ul>
-
-              <Link
-                to="/sign-up"
-                className="border-2 border-[#1a1a1a] bg-[#1a1a1a] py-4 text-center font-black text-[#f0f0e8] uppercase transition-colors hover:bg-[#2d5a2d]"
-              >
-                Get Basic
-              </Link>
-            </div>
-
-            {/* $25 Plan */}
-            <div className="flex w-full max-w-md transform flex-col border-2 border-[#1a1a1a] bg-[#1a1a1a] p-8 text-[#f0f0e8] shadow-[8px_8px_0px_0px_var(--shadow-color)] transition-all hover:translate-x-2 hover:-translate-y-6 hover:shadow-[4px_4px_0px_0px_var(--shadow-color)] md:-translate-y-4">
-              <div className="mb-2 flex items-start justify-between">
-                <div className="text-xl font-bold tracking-widest text-[#7cb87c] uppercase">
-                  Pro
-                </div>
-                <div className="-rotate-3 bg-[#2d5a2d] px-2 py-1 text-xs font-black tracking-wider uppercase">
-                  Big files
-                </div>
-              </div>
-              <div className="mb-4 text-6xl font-black tracking-tighter">
-                $25<span className="text-2xl text-[#888]">/mo</span>
-              </div>
-              <p className="mb-8 text-lg font-medium">
-                Literally the exact same thing but more space.
-              </p>
-
-              <ul className="mb-8 flex-grow space-y-4 text-lg font-bold">
-                <li className="flex items-center gap-3">
-                  <span className="text-2xl text-[#7cb87c]">✓</span> Unlimited seats
-                </li>
-                <li className="flex items-center gap-3">
-                  <span className="text-2xl text-[#7cb87c]">✓</span> Unlimited projects
-                </li>
-                <li className="flex items-center gap-3">
-                  <span className="text-2xl text-[#7cb87c]">✓</span> Unlimited clients
-                </li>
-                <li className="flex items-center gap-3">
-                  <span className="text-2xl text-[#7cb87c]">✓</span> 1TB Storage (Whoa)
-                </li>
-              </ul>
-
-              <Link
-                to="/sign-up"
-                className="border-2 border-[#f0f0e8] bg-[#f0f0e8] py-4 text-center font-black text-[#1a1a1a] uppercase transition-colors hover:bg-[#d8d8d0]"
-              >
-                Get Pro
-              </Link>
-            </div>
-          </div>
+          <PlanCards />
         </div>
       </section>
 
@@ -425,7 +349,8 @@ export default function Homepage() {
             NOW.
           </h2>
           <p className="mb-12 text-2xl font-medium text-[#888]">
-            Basic is $5/month. Pro is $25/month.
+            {PLANS.map((plan) => `${plan.name} $${plan.priceUsd}`).join(" · ")} per month. Whole
+            team included.
           </p>
           <Link
             to="/sign-up"
@@ -445,34 +370,19 @@ export default function Homepage() {
           __html: JSON.stringify({
             "@context": "https://schema.org",
             "@type": "SoftwareApplication",
-            name: "lawn",
+            name: "cutroom",
             description:
-              "Video review and collaboration for creative teams. Frame-accurate comments, unlimited seats, flat pricing.",
-            url: "https://lawn.video",
+              "Video review and collaboration for creative teams. Frame-accurate comments, unlimited members, one flat price for the whole team.",
+            url: "https://cutroom.devcrowd.it",
             applicationCategory: "MultimediaApplication",
             operatingSystem: "Web",
-            offers: [
-              {
-                "@type": "Offer",
-                name: "Basic",
-                price: "5.00",
-                priceCurrency: "USD",
-                description:
-                  "Unlimited seats, unlimited projects, unlimited clients, 100GB storage",
-              },
-              {
-                "@type": "Offer",
-                name: "Pro",
-                price: "25.00",
-                priceCurrency: "USD",
-                description: "Unlimited seats, unlimited projects, unlimited clients, 1TB storage",
-              },
-            ],
-            creator: {
-              "@type": "Person",
-              name: "Theo",
-              url: "https://x.com/theo",
-            },
+            offers: PLANS.map((plan) => ({
+              "@type": "Offer",
+              name: plan.name,
+              price: plan.priceUsd.toFixed(2),
+              priceCurrency: "USD",
+              description: `Unlimited members, unlimited projects, ${plan.storage} storage`,
+            })),
           }),
         }}
       />

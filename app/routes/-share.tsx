@@ -82,7 +82,12 @@ export default function SharePage() {
   }, [token]);
 
   const { shareInfo, videoData, comments } = useShareData({ token, grantToken });
-  const muxPlaybackId = grantToken ? (videoData?.video?.muxPlaybackId ?? null) : null;
+  const bucketPlaybackId =
+    grantToken && videoData?.video?.bucketPlayback
+      ? "bucket:" + videoData.video.bucketPlayback.prefix
+      : null;
+  const muxPlaybackId =
+    bucketPlaybackId ?? (grantToken ? videoData?.video?.muxPlaybackId : null) ?? null;
   const playbackSource = selectMuxPlaybackSource({
     scopeKey: token,
     playbackId: muxPlaybackId,
@@ -201,6 +206,11 @@ export default function SharePage() {
       };
     });
   }, [grantToken, muxPlaybackId, playbackSource?.revision, token]);
+
+  useEffect(() => {
+    if (!bucketPlaybackId) return;
+    setPlaybackRequest({ scopeKey: token, playbackId: bucketPlaybackId, revision: 1 });
+  }, [token, bucketPlaybackId]);
 
   const handlePlaybackIssue = useCallback(() => {
     if (!muxPlaybackId || !playbackSource || activePlaybackRequest) return;
@@ -343,7 +353,7 @@ export default function SharePage() {
           <CardContent>
             <Link to="/" preload="intent" className="block">
               <Button variant="outline" className="w-full">
-                Go to lawn
+                Go to cutroom
               </Button>
             </Link>
           </CardContent>
@@ -447,7 +457,7 @@ export default function SharePage() {
             to="/"
             className="flex items-center gap-2 text-sm font-bold text-[#888] hover:text-[#1a1a1a]"
           >
-            lawn
+            cutroom
           </Link>
           <Button
             variant="outline"
@@ -627,8 +637,13 @@ export default function SharePage() {
         <div className="mx-auto max-w-6xl text-center text-sm text-[#888]">
           Shared via{" "}
           <Link to="/" preload="intent" className="font-bold text-[#1a1a1a] hover:text-[#2d5a2d]">
-            lawn
+            cutroom
           </Link>
+          , a{" "}
+          <a href="https://devcrowd.it/" className="font-bold text-[#1a1a1a] hover:text-[#2d5a2d]">
+            DevCrowd
+          </a>{" "}
+          product
         </div>
       </footer>
     </div>

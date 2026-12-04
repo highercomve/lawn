@@ -14,7 +14,7 @@ import { prewarmTeam } from "./-team.data";
 import { DashboardHeader } from "@/components/DashboardHeader";
 import { useRegisterPaletteCommands, type PaletteCommand } from "@/lib/commandPalette";
 
-type BillingPlan = "basic" | "pro";
+type BillingPlan = "basic" | "pro" | "studio";
 
 const GIBIBYTE = 1024 ** 3;
 const TEBIBYTE = 1024 ** 4;
@@ -31,14 +31,20 @@ const BILLING_PLANS: Record<
 > = {
   basic: {
     label: "Basic",
-    monthlyPriceUsd: 5,
-    storageLimitBytes: 100 * GIBIBYTE,
+    monthlyPriceUsd: 9,
+    storageLimitBytes: 500 * GIBIBYTE,
     seats: "Unlimited",
   },
   pro: {
     label: "Pro",
     monthlyPriceUsd: 25,
-    storageLimitBytes: TEBIBYTE,
+    storageLimitBytes: 2 * TEBIBYTE,
+    seats: "Unlimited",
+  },
+  studio: {
+    label: "Studio",
+    monthlyPriceUsd: 99,
+    storageLimitBytes: 10 * TEBIBYTE,
     seats: "Unlimited",
   },
 };
@@ -46,10 +52,19 @@ const BILLING_PLANS: Record<
 const PLAN_RANK = {
   basic: 0,
   pro: 1,
+  studio: 2,
 } as const satisfies Record<BillingPlan, number>;
 
 function normalizeTeamPlan(plan: string): BillingPlan {
-  return plan === "pro" || plan === "team" ? "pro" : "basic";
+  switch (plan) {
+    case "studio":
+      return "studio";
+    case "pro":
+    case "team": // legacy name for Pro
+      return "pro";
+    default:
+      return "basic";
+  }
 }
 
 function formatBytes(bytes: number): string {
@@ -73,6 +88,7 @@ export default function TeamSettingsPage() {
   const deleteTeam = useMutation(api.teams.deleteTeam);
   const createSubscriptionCheckout = useAction(api.billing.createSubscriptionCheckout);
   const createCustomerPortalSession = useAction(api.billing.createCustomerPortalSession);
+  const requestRefund = useAction(api.refunds.requestRefund);
   const updateTeamSubscriptionPlan = useAction(api.billing.updateTeamSubscriptionPlan);
   const reconcileTeamSubscription = useAction(api.billing.reconcileTeamSubscription);
 
@@ -83,6 +99,7 @@ export default function TeamSettingsPage() {
   const [isCheckingOutPlan, setIsCheckingOutPlan] = useState<BillingPlan | null>(null);
   const [isChangingPlan, setIsChangingPlan] = useState<BillingPlan | null>(null);
   const [isOpeningPortal, setIsOpeningPortal] = useState(false);
+  const [isRefunding, setIsRefunding] = useState(false);
   const [billingError, setBillingError] = useState<string | null>(null);
   const [billingNotice, setBillingNotice] = useState<string | null>(null);
   const prewarmTeamIntentHandlers = useRoutePrewarmIntent(() => {
@@ -107,7 +124,7 @@ export default function TeamSettingsPage() {
 
     reconciledTeamIdRef.current = team._id;
     void reconcileTeamSubscription({ teamId: team._id }).catch((error) => {
-      console.warn("Stripe billing reconciliation failed", error);
+      console.warn("Billing reconciliation failed", error);
     });
   }, [reconcileTeamSubscription, team]);
 
@@ -157,8 +174,11 @@ export default function TeamSettingsPage() {
   const hasActiveSubscription = billing?.hasActiveSubscription ?? false;
   const subscriptionStatus = billing?.subscriptionStatus ?? "not_subscribed";
   const isTrialing = subscriptionStatus === "trialing";
-  const hasPortalAccess = isOwner && Boolean(billing?.stripeCustomerId);
-  const currentPlanLabel = hasActiveSubscription ? planConfig.label : "Unpaid";
+  const hasPortalAccess = isOwner && Boolean(billing?.hasBillingAccount);
+  const isComplimentary = billing?.isComplimentary ?? false;
+  const currentPlanLabel = hasActiveSubscription
+    ? `${planConfig.label}${isComplimentary ? " (complimentary)" : ""}`
+    : "Unpaid";
   const canDeleteTeam = isOwner && !hasActiveSubscription;
 
   const storageUsed = billing?.storageUsedBytes ?? 0;
@@ -221,7 +241,7 @@ export default function TeamSettingsPage() {
       });
 
       if (!session.url) {
-        throw new Error("Stripe checkout did not return a redirect URL.");
+        throw new Error("Checkout did not return a redirect URL.");
       }
 
       window.location.assign(session.url);
@@ -236,7 +256,7 @@ export default function TeamSettingsPage() {
   const handleChangePlan = async (targetPlan: BillingPlan) => {
     const targetConfig = BILLING_PLANS[targetPlan];
     const confirmed = confirm(
-      `Upgrade ${team.name} to ${targetConfig.label} for $${targetConfig.monthlyPriceUsd}/month? Stripe will prorate the current billing period.`,
+      `Upgrade ${team.name} to ${targetConfig.label} for $${targetConfig.monthlyPriceUsd}/month? You will be charged the prorated difference now.`,
     );
 
     if (!confirmed) return;
@@ -259,6 +279,34 @@ export default function TeamSettingsPage() {
     }
   };
 
+  const handleRequestRefund = async () => {
+    const confirmed = confirm(
+      `Refund your first payment for ${team.name}? The subscription ends now and uploads stop. Your videos stay viewable. This can only be done once per person.`,
+    );
+    if (!confirmed) return;
+    setBillingError(null);
+    setBillingNotice(null);
+    setIsRefunding(true);
+    try {
+      const result = await requestRefund({ teamId: team._id });
+      const amount = (result.amount / 100).toFixed(2);
+      setBillingNotice(
+        `Refunded ${amount} ${result.currency.toUpperCase()}. It reaches your card in 5–10 days.`,
+      );
+    } catch (error) {
+      const data = (error as { data?: unknown }).data;
+      setBillingError(
+        typeof data === "string"
+          ? data
+          : error instanceof Error
+            ? error.message
+            : "Unable to request a refund.",
+      );
+    } finally {
+      setIsRefunding(false);
+    }
+  };
+
   const handleOpenPortal = async () => {
     if (typeof window === "undefined") return;
     setBillingError(null);
@@ -275,8 +323,7 @@ export default function TeamSettingsPage() {
 
       window.location.assign(session.url);
     } catch (error) {
-      const message =
-        error instanceof Error ? error.message : "Unable to open Stripe billing portal.";
+      const message = error instanceof Error ? error.message : "Unable to open the billing portal.";
       setBillingError(message);
     } finally {
       setIsOpeningPortal(false);
@@ -386,20 +433,23 @@ export default function TeamSettingsPage() {
             </div>
           </div>
 
-          {/* ── Two-column: Plans + Members ── */}
-          <div className="grid grid-cols-1 gap-8 lg:grid-cols-5 lg:gap-12">
+          {/* ── Plans (full width), then Members ── */}
+          <div className="grid grid-cols-1 gap-12">
             {/* Plans column */}
-            <div id="billing" className="scroll-mt-6 lg:col-span-3">
+            <div id="billing" className="scroll-mt-6">
               <h2 className="mb-4 text-[10px] font-bold tracking-[0.2em] text-[#888] uppercase">
                 Plans
               </h2>
 
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
                 {(Object.keys(BILLING_PLANS) as BillingPlan[]).map((planId) => {
                   const config = BILLING_PLANS[planId];
                   const isCurrentPlan = planId === plan && hasActiveSubscription;
                   const isUpgradePlan =
-                    isOwner && hasActiveSubscription && PLAN_RANK[planId] > PLAN_RANK[plan];
+                    isOwner &&
+                    hasActiveSubscription &&
+                    !isComplimentary &&
+                    PLAN_RANK[planId] > PLAN_RANK[plan];
                   return (
                     <div
                       key={planId}
@@ -443,7 +493,7 @@ export default function TeamSettingsPage() {
                           <CreditCard className="mr-2 h-4 w-4" />
                           {isCheckingOutPlan === planId
                             ? "Redirecting..."
-                            : `Start ${config.label} Trial`}
+                            : `Start ${TEAM_TRIAL_DAYS}-day trial`}
                         </Button>
                       )}
                       {isUpgradePlan && (
@@ -476,6 +526,20 @@ export default function TeamSettingsPage() {
                 </Button>
               )}
 
+              {isOwner && hasActiveSubscription && !isComplimentary && (
+                <p className="mt-3 text-sm text-[#888]">
+                  14-day money-back guarantee on your first payment.{" "}
+                  <button
+                    type="button"
+                    className="font-bold text-[#1a1a1a] underline disabled:opacity-50"
+                    disabled={isRefunding}
+                    onClick={() => void handleRequestRefund()}
+                  >
+                    {isRefunding ? "Requesting refund..." : "Request a refund"}
+                  </button>
+                </p>
+              )}
+
               {billingError && (
                 <p className="mt-3 text-sm font-bold text-[#dc2626]">{billingError}</p>
               )}
@@ -492,7 +556,7 @@ export default function TeamSettingsPage() {
             </div>
 
             {/* Members column */}
-            <div id="members" className="scroll-mt-6 lg:col-span-2">
+            <div id="members" className="max-w-2xl scroll-mt-6">
               <div className="mb-4 flex items-center justify-between">
                 <h2 className="text-[10px] font-bold tracking-[0.2em] text-[#888] uppercase">
                   Members

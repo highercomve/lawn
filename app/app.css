@@ -1,3 +1,7 @@
+/* Clerk injects its component styles into the "clerk" layer (see
+   src/lib/clerk.tsx); listing it before utilities lets Tailwind classes in
+   Clerk's appearance override them. */
+@layer theme, base, clerk, components, utilities;
 @import "@fontsource-variable/geist";
 @import "@fontsource-variable/geist-mono";
 @import "tailwindcss";
