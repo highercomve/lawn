@@ -78,7 +78,7 @@ export default function PricingPage() {
             Still reading?
           </h2>
           <p className="mb-12 text-xl font-medium text-[#888]">
-            Just try it. No credit card. No commitment.
+            Just try it. {TRIAL_DAYS} days free, cancel anytime.
           </p>
           <Link
             to="/sign-up"

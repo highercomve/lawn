@@ -180,7 +180,7 @@ export default function ForVideoEditors() {
             START EDITING FASTER.
           </h2>
           <p className="mb-12 max-w-xl text-xl font-medium text-[#888]">
-            Free trial, no credit card. Set up your first review in under a minute.
+            7-day free trial, cancel anytime. Set up your first review in under a minute.
           </p>
           <Link
             to="/sign-up"

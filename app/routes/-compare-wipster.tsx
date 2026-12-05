@@ -323,7 +323,7 @@ export default function CompareWipster() {
             START FREE TRIAL
           </Link>
           <p className="mt-6 text-sm text-[var(--foreground-muted)]">
-            No credit card required. No per-seat gotchas.
+            7-day free trial, cancel anytime. No per-seat gotchas.
             <br />
             Just video review that doesn't require a spreadsheet to budget.
           </p>
