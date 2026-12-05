@@ -143,15 +143,29 @@ export const createForPublic = mutation({
   },
 });
 
+const GUEST_NAME_MAX = 60;
+const COMMENT_TEXT_MAX = 5000;
+
+// Share-link viewers can comment without an account: signed-in viewers comment
+// as themselves, everyone else gives a name.
 export const createForShareGrant = mutation({
   args: {
     grantToken: v.string(),
     text: v.string(),
     timestampSeconds: v.number(),
     parentId: v.optional(v.id("comments")),
+    guestName: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const user = await requireUser(ctx);
+    const user = await ctx.auth.getUserIdentity();
+    const text = args.text.trim();
+    if (!text) throw new Error("Comment is empty");
+    if (text.length > COMMENT_TEXT_MAX) throw new Error("Comment is too long");
+
+    const guestName = args.guestName?.trim().replace(/\s+/g, " ") ?? "";
+    if (!user && !guestName) throw new Error("Add your name to comment");
+    if (!user && guestName.length > GUEST_NAME_MAX) throw new Error("Name is too long");
+
     const resolved = await resolveActiveShareGrant(ctx, args.grantToken);
 
     if (!resolved) {
@@ -170,12 +184,18 @@ export const createForShareGrant = mutation({
       }
     }
 
+    const author = user
+      ? {
+          userClerkId: user.subject,
+          userName: identityName(user),
+          userAvatarUrl: identityAvatarUrl(user),
+        }
+      : { userClerkId: `guest:${resolved.grant._id}`, userName: guestName, isGuest: true };
+
     return await ctx.db.insert("comments", {
       videoId: video._id,
-      userClerkId: user.subject,
-      userName: identityName(user),
-      userAvatarUrl: identityAvatarUrl(user),
-      text: args.text,
+      ...author,
+      text,
       timestampSeconds: args.timestampSeconds,
       parentId: args.parentId,
       resolved: false,

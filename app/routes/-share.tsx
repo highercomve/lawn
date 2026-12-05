@@ -36,6 +36,8 @@ type GrantRequest = {
   requestId: number;
 };
 
+const GUEST_NAME_KEY = "cutroom:guest-name";
+
 export default function SharePage() {
   const params = useParams({ strict: false });
   const token = params.token as string;
@@ -67,6 +69,7 @@ export default function SharePage() {
   );
   const [currentTime, setCurrentTime] = useState(0);
   const [commentText, setCommentText] = useState("");
+  const [guestName, setGuestName] = useState("");
   const [isSubmittingComment, setIsSubmittingComment] = useState(false);
   const [commentError, setCommentError] = useState<string | null>(null);
   const [isDownloading, setIsDownloading] = useState(false);
@@ -80,6 +83,15 @@ export default function SharePage() {
     setIsDownloading(false);
     setDownloadError(null);
   }, [token]);
+
+  // Remember a guest reviewer's name on this device so they type it once.
+  useEffect(() => {
+    try {
+      setGuestName(window.localStorage.getItem(GUEST_NAME_KEY) ?? "");
+    } catch {
+      // Storage can be unavailable (private mode); the field just starts empty.
+    }
+  }, []);
 
   const { shareInfo, videoData, comments } = useShareData({ token, grantToken });
   const bucketPlaybackId =
@@ -287,7 +299,12 @@ export default function SharePage() {
 
   const handleSubmitComment = async (event: React.FormEvent) => {
     event.preventDefault();
+    const name = guestName.trim();
     if (!grantToken || !commentText.trim() || isSubmittingComment) return;
+    if (!user && !name) {
+      setCommentError("Add your name so the team knows who left the note.");
+      return;
+    }
 
     setIsSubmittingComment(true);
     setCommentError(null);
@@ -296,10 +313,18 @@ export default function SharePage() {
         grantToken,
         text: commentText.trim(),
         timestampSeconds: currentTime,
+        ...(user ? {} : { guestName: name }),
       });
       setCommentText("");
+      if (!user) {
+        try {
+          window.localStorage.setItem(GUEST_NAME_KEY, name);
+        } catch {
+          // Not remembering the name is fine.
+        }
+      }
     } catch {
-      setCommentError("Failed to post comment.");
+      setCommentError("Couldn't post your comment. Try again.");
     } finally {
       setIsSubmittingComment(false);
     }
@@ -546,35 +571,46 @@ export default function SharePage() {
             <span className="font-mono text-xs text-[#888]">{formatTimestamp(currentTime)}</span>
           </div>
 
-          {isUserLoaded && user ? (
+          {isUserLoaded ? (
             <form onSubmit={handleSubmitComment} className="space-y-2">
               <div className="flex items-center gap-2 text-xs text-[#666]">
                 <Clock className="h-3.5 w-3.5" />
                 Comment at {formatTimestamp(currentTime)}
               </div>
+              {!user ? (
+                <Input
+                  value={guestName}
+                  onChange={(event) => setGuestName(event.target.value)}
+                  placeholder="Your name"
+                  aria-label="Your name"
+                  autoComplete="name"
+                  maxLength={60}
+                />
+              ) : null}
               <Textarea
                 value={commentText}
                 onChange={(event) => setCommentText(event.target.value)}
                 placeholder="Leave a comment..."
+                aria-label={`Comment at ${formatTimestamp(currentTime)}`}
                 className="min-h-[90px]"
               />
               {commentError ? <p className="text-xs text-[#dc2626]">{commentError}</p> : null}
-              <Button type="submit" disabled={!commentText.trim() || isSubmittingComment}>
-                <MessageSquare className="mr-1.5 h-4 w-4" />
-                {isSubmittingComment ? "Posting..." : "Post comment"}
-              </Button>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <Button type="submit" disabled={!commentText.trim() || isSubmittingComment}>
+                  <MessageSquare className="mr-1.5 h-4 w-4" />
+                  {isSubmittingComment ? "Posting..." : "Post comment"}
+                </Button>
+                {!user ? (
+                  <a
+                    href={`/sign-in?redirect_url=${encodeURIComponent(`/share/${token}`)}`}
+                    className="text-xs text-[#666] underline underline-offset-2 hover:text-[#1a1a1a]"
+                  >
+                    No account needed. Have one? Sign in
+                  </a>
+                ) : null}
+              </div>
             </form>
-          ) : (
-            <a
-              href={`/sign-in?redirect_url=${encodeURIComponent(`/share/${token}`)}`}
-              className="inline-flex"
-            >
-              <Button>
-                <MessageSquare className="mr-1.5 h-4 w-4" />
-                Sign in to comment
-              </Button>
-            </a>
-          )}
+          ) : null}
 
           {comments === undefined ? (
             <p className="text-sm text-[#888]">Loading comments...</p>

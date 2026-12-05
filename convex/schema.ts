@@ -219,6 +219,9 @@ export default defineSchema({
     timestampSeconds: v.number(),
     parentId: v.optional(v.id("comments")),
     resolved: v.boolean(),
+    // Set when a share-link viewer commented without signing in. userClerkId is
+    // then "guest:<share grant id>", not a Clerk user.
+    isGuest: v.optional(v.boolean()),
   })
     .index("by_video", ["videoId"])
     .index("by_video_and_timestamp", ["videoId", "timestampSeconds"])
