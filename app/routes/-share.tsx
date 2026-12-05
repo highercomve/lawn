@@ -677,7 +677,7 @@ export default function SharePage() {
           </Link>
           , a{" "}
           <a href="https://devcrowd.it/" className="font-bold text-[#1a1a1a] hover:text-[#2d5a2d]">
-            DevCrowd
+            DevCrowdIT
           </a>{" "}
           product
         </div>

@@ -219,7 +219,7 @@ export default function Homepage() {
                 href="https://devcrowd.it/"
                 className="text-[#1a1a1a] underline underline-offset-2"
               >
-                DevCrowd
+                DevCrowdIT
               </a>
             </p>
           </div>
@@ -267,7 +267,7 @@ export default function Homepage() {
       <section className="border-b-2 border-[#1a1a1a] bg-[#1a1a1a] text-[#f0f0e8]">
         <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-8 md:flex-row md:items-center md:justify-between md:px-10 md:py-10">
           <p className="max-w-3xl text-base leading-relaxed md:text-lg">
-            <strong className="font-black">Built and run by DevCrowd.</strong> Questions go to a
+            <strong className="font-black">Built and run by DevCrowdIT.</strong> Questions go to a
             real person at{" "}
             <a
               href="mailto:support@devcrowd.it"
@@ -281,7 +281,7 @@ export default function Homepage() {
             href="https://devcrowd.it/"
             className="shrink-0 text-sm font-bold tracking-widest text-[#7cb87c] uppercase underline underline-offset-4"
           >
-            About DevCrowd →
+            About DevCrowdIT →
           </a>
         </div>
       </section>

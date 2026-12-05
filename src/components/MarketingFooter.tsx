@@ -92,7 +92,7 @@ export function MarketingFooter() {
                   href="https://devcrowd.it/"
                   className="inline-block py-2.5 transition-colors hover:text-[#7cb87c]"
                 >
-                  About DevCrowd
+                  About DevCrowdIT
                 </a>
               </li>
               <li>
@@ -126,7 +126,7 @@ export function MarketingFooter() {
               href="https://devcrowd.it/"
               className="text-[#f0f0e8] underline hover:text-[#7cb87c]"
             >
-              DevCrowd
+              DevCrowdIT
             </a>
             .
           </span>
