@@ -194,18 +194,21 @@ export default function Homepage() {
               >
                 {TRIAL_CTA} →
               </Link>
-              <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm font-bold whitespace-nowrap">
+              <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm font-bold whitespace-nowrap sm:gap-x-5">
                 <a
                   href={SAMPLE_REVIEW_PATH}
                   className="py-1 text-[#2d5a2d] underline underline-offset-4"
                 >
-                  Try a sample review →
+                  <span className="sm:hidden">Sample review →</span>
+                  <span className="hidden sm:inline">Try a sample review →</span>
                 </a>
                 <a href="#pricing" className="py-1 underline underline-offset-4">
-                  See pricing
+                  <span className="sm:hidden">Pricing</span>
+                  <span className="hidden sm:inline">See pricing</span>
                 </a>
                 <a href="#compare" className="py-1 underline underline-offset-4">
-                  Compare with Frame.io
+                  <span className="sm:hidden">vs Frame.io</span>
+                  <span className="hidden sm:inline">Compare with Frame.io</span>
                 </a>
               </div>
             </div>
