@@ -23,8 +23,8 @@ export const PLANS: readonly MarketingPlan[] = [
     name: "Pro",
     priceUsd: 25,
     storage: "2 TB",
-    tagline: "The whole team, the whole project.",
-    badge: "Most teams",
+    tagline: "Four times the room of Basic, for teams with several active projects.",
+    badge: "Recommended",
   },
   {
     id: "studio",

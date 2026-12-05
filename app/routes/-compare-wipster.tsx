@@ -12,12 +12,6 @@ const comparisonRows = [
     note: "Your accountant will love you.",
   },
   {
-    feature: "Open source",
-    wipster: "No",
-    cutroom: "Yes",
-    note: "You can literally read our code.",
-  },
-  {
     feature: "Speed",
     wipster: "Solid, no complaints",
     cutroom: "Instant Mux playback",
@@ -79,8 +73,7 @@ export default function CompareWipster() {
             </p>
             <p className="mt-6 max-w-lg text-lg font-medium text-[var(--foreground-muted)]">
               Wipster is a solid tool with real approval workflows and a proper feature set. cutroom
-              is smaller, cheaper, and open source. We do less for less money, and that's the whole
-              pitch.
+              is smaller and cheaper. We do less for less money, and that's the whole pitch.
             </p>
           </div>
         </div>
@@ -196,21 +189,6 @@ export default function CompareWipster() {
               );
             })}
           </div>
-
-          {/* Open source callout */}
-          <div className="mt-16 border-2 border-[var(--accent)] bg-[var(--accent)] p-8 text-[var(--foreground-inverse)] shadow-[8px_8px_0px_0px_var(--shadow-color)]">
-            <p className="mb-3 text-sm font-bold tracking-widest text-[var(--accent-light)] uppercase">
-              THE OPEN SOURCE THING
-            </p>
-            <p className="mb-3 text-xl leading-tight font-black tracking-tight uppercase md:text-2xl">
-              You can literally read our code.
-            </p>
-            <p className="max-w-2xl text-base font-medium opacity-90">
-              cutroom is fully open source. Every line. The elegant parts and the parts where we
-              left a TODO from three months ago. No black box. No trust required. Just code you can
-              read, fork, and judge silently.
-            </p>
-          </div>
         </div>
       </section>
 
@@ -316,15 +294,6 @@ export default function CompareWipster() {
                       check your email" nonsense
                     </span>
                   </li>
-                  <li className="flex items-start gap-3">
-                    <span className="mt-0.5 shrink-0 text-lg font-black text-[var(--accent-light)]">
-                      --
-                    </span>
-                    <span className="font-medium">
-                      You value open source and want to know exactly what software you're trusting
-                      with your work
-                    </span>
-                  </li>
                 </ul>
                 <p className="mt-6 border-t border-[#333] pt-4 text-sm text-[var(--foreground-muted)]">
                   We do less than Wipster. Proudly. Upload, share, comment. Go home. That's 90% of
@@ -345,7 +314,7 @@ export default function CompareWipster() {
             NOW.
           </h2>
           <p className="mb-12 max-w-md text-xl font-medium text-[var(--foreground-muted)] md:text-2xl">
-            From $9/month. Unlimited members. Open source. No per-user nonsense.
+            From $9/month. Unlimited members. No per-user nonsense.
           </p>
           <Link
             to="/sign-up"

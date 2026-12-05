@@ -59,10 +59,6 @@ export default function PricingPage() {
                 q: "How does this compare to Frame.io?",
                 a: `Frame.io Pro is $${FRAMEIO_PRO.pricePerMemberUsd} per member per month, up to ${FRAMEIO_PRO.maxMembers} members, so a team of 5 pays $${FRAMEIO_PRO.pricePerMemberUsd * 5} a month. Here the whole team is $${PLANS[1].priceUsd} on Pro, and you never pay per person.`,
               },
-              {
-                q: "Is cutroom really open source?",
-                a: "Fully. Read the code, fork it, or run it on your own server.",
-              },
             ].map((item, i) => (
               <div key={i} className="py-8">
                 <h3 className="mb-3 text-xl font-black tracking-tight uppercase md:text-2xl">

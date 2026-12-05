@@ -27,12 +27,6 @@ const comparisonRows = [
     note: "We obsess over this so you don't wait.",
   },
   {
-    feature: "Open source",
-    frameio: "No",
-    cutroom: "Yes",
-    note: "Read our code. Judge us.",
-  },
-  {
     feature: "Sharing",
     frameio: "Account required",
     cutroom: "Just a link",

@@ -14,7 +14,7 @@ export const Route = createRootRoute({
       {
         name: "description",
         content:
-          "Video review and collaboration for creative teams. Frame-accurate comments, unlimited members, one flat team price from $9/month. The open source Frame.io alternative.",
+          "Video review and collaboration for creative teams. Frame-accurate comments, unlimited members, one flat team price from $9/month. Clients review without an account.",
       },
       { property: "og:site_name", content: "cutroom" },
     ],

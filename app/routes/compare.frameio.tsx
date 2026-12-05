@@ -7,7 +7,7 @@ export const Route = createFileRoute("/compare/frameio")({
     seoHead({
       title: "cutroom vs Frame.io — the cheaper, faster alternative",
       description:
-        "Compare cutroom and Frame.io. One flat price for the whole team vs per-member billing. Unlimited members, instant playback, open source. See why teams are switching.",
+        "Compare cutroom and Frame.io. One flat price for the whole team vs per-member billing. Unlimited members and instant playback. See why teams are switching.",
       path: "/compare/frameio",
       ogImage: "/og/compare-frameio.png",
     }),
