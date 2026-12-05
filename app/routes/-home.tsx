@@ -11,6 +11,8 @@ const FRAMEIO_TEAM_MONTHLY = FRAMEIO_PRO.pricePerMemberUsd * TEAM_SIZE;
 const YEARLY_SAVINGS = (FRAMEIO_TEAM_MONTHLY - BASIC_PLAN.priceUsd) * 12;
 
 const TRIAL_CTA = `Start ${TRIAL_DAYS}-day free trial`;
+// A real share link on a demo project: visitors play the client and can leave a note.
+const SAMPLE_REVIEW_PATH = "/share/pzhCuafv60k3YSNJiCXasJ3DrEIlLudk";
 const REASSURANCE = `${TRIAL_DAYS}\u2011day free trial · 14\u2011day money\u2011back guarantee · cancel anytime`;
 
 const primaryButton =
@@ -192,7 +194,13 @@ export default function Homepage() {
               >
                 {TRIAL_CTA} →
               </Link>
-              <div className="flex gap-5 text-sm font-bold whitespace-nowrap">
+              <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm font-bold whitespace-nowrap">
+                <a
+                  href={SAMPLE_REVIEW_PATH}
+                  className="py-1 text-[#2d5a2d] underline underline-offset-4"
+                >
+                  Try a sample review →
+                </a>
                 <a href="#pricing" className="py-1 underline underline-offset-4">
                   See pricing
                 </a>
