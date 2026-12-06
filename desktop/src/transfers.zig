@@ -174,6 +174,16 @@ pub const Job = struct {
         job.errors.append(a, text) catch {};
     }
 
+    /// What a prepare step learned: the totals and where a download goes. The
+    /// page reads these from other threads, so they change under the lock.
+    fn setPlan(job: *Job, total_bytes: u64, files_total: u32, destination: ?[]const u8) void {
+        job.mgr.mutex.lockUncancelable(job.mgr.io);
+        defer job.mgr.mutex.unlock(job.mgr.io);
+        job.total_bytes = total_bytes;
+        job.files_total = files_total;
+        if (destination) |d| job.destination = d;
+    }
+
     fn setMessage(job: *Job, comptime fmt: []const u8, args: anytype) void {
         job.mgr.mutex.lockUncancelable(job.mgr.io);
         defer job.mgr.mutex.unlock(job.mgr.io);
@@ -343,7 +353,7 @@ pub const Manager = struct {
             .size = req.size,
         };
         const job = try m.publish(arena, .video, try a.dupe(u8, req.filename), .{ .video = spec });
-        job.total_bytes = req.size;
+        job.setPlan(req.size, 0, null);
         return m.begin(job);
     }
 
@@ -851,8 +861,7 @@ pub const Manager = struct {
 
         spec.scan = scan;
         spec.state = state;
-        job.total_bytes = scan.total_bytes;
-        job.files_total = @intCast(files.len);
+        job.setPlan(scan.total_bytes, @intCast(files.len), null);
         if (scan.empty > 0 or scan.unsupported > 0) {
             job.note("Skipped {d} empty and {d} unsupported items (links, devices, names that aren't valid text).", .{ scan.empty, scan.unsupported });
         }
@@ -1033,9 +1042,7 @@ pub const Manager = struct {
         var total: u64 = 0;
         for (plan.files) |f| total += f.size;
         const where = if (created.name.len == 0) spec.dest else std.fs.path.join(a, &.{ spec.dest, created.name }) catch created.name;
-        job.destination = job.dupe(where) catch null;
-        job.total_bytes = total;
-        job.files_total = @intCast(plan.files.len);
+        job.setPlan(total, @intCast(plan.files.len), job.dupe(where) catch null);
         spec.plan = plan;
         plan_owned = false;
         spec.root_dir = root;
@@ -1280,7 +1287,7 @@ pub const Manager = struct {
             spec.single_url = job.dupe(url) catch return job.fail(oom_text, .{});
             spec.multipart = false;
             job.loaded.store(0, .release);
-            job.files_total = 1;
+            job.setPlan(spec.size, 1, null);
             m.enqueue(job, &.{.{ .file = 0 }}) catch job.fail(oom_text, .{});
             return;
         }
@@ -1302,7 +1309,6 @@ pub const Manager = struct {
             }
         };
         const pending = multipart.pendingParts(m.gpa, @intCast(part_count), done.items) catch return job.fail(oom_text, .{});
-        errdefer m.gpa.free(pending);
         const tasks = m.gpa.alloc(What, pending.len) catch {
             m.gpa.free(pending);
             return job.fail(oom_text, .{});
@@ -1334,7 +1340,7 @@ pub const Manager = struct {
         spec.multipart = true;
         spec.part_bytes = part_bytes;
         spec.part_count = @intCast(part_count);
-        job.files_total = spec.part_count;
+        job.setPlan(spec.size, spec.part_count, null);
         job.files_done.store(@intCast(done.items.len), .release);
         job.loaded.store(@intCast(multipart.uploadedBytes(spec.size, part_bytes, done.items)), .release);
         spec.parts_left.store(@intCast(pending.len), .release);
