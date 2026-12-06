@@ -20,8 +20,9 @@ export default tseslint.config(js.configs.recommended, ...tseslint.configs.recom
         patterns: [
           {
             group: ["*/_generated/server"],
-            importNames: ["mutation", "internalMutation"],
-            message: "Import mutation builders from convex/functions.ts so search triggers run.",
+            importNames: ["mutation", "internalMutation", "action"],
+            message:
+              "Import mutation and action builders from convex/functions.ts so search triggers run and API keys stay inside their scopes.",
           },
         ],
       },

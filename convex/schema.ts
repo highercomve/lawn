@@ -265,6 +265,27 @@ export default defineSchema({
     .index("by_refresh_token_hash", ["refreshTokenHash"])
     .index("by_user", ["userClerkId"]),
 
+  // A personal API key for AI agents (MCP, docs/mcp.md). The key is shown once
+  // at creation and stored only as a SHA-256 hash. An agent trades it for
+  // short-lived access tokens limited to `scopes` (agentHttp.ts).
+  apiKeys: defineTable({
+    userClerkId: v.string(),
+    userName: v.string(),
+    userEmail: v.string(),
+    userPictureUrl: v.optional(v.string()),
+    name: v.string(),
+    scopes: v.array(
+      v.union(v.literal("comments:read"), v.literal("comments:write"), v.literal("versions:write")),
+    ),
+    keyHash: v.string(),
+    // The first characters of the key, for telling keys apart in the list.
+    prefix: v.string(),
+    lastUsedAt: v.optional(v.number()),
+    revokedAt: v.optional(v.number()),
+  })
+    .index("by_key_hash", ["keyHash"])
+    .index("by_user", ["userClerkId"]),
+
   shareLinks: defineTable({
     videoId: v.id("videos"),
     token: v.string(),

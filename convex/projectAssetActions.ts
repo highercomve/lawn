@@ -11,7 +11,8 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { action, internalAction } from "./_generated/server";
+import { internalAction } from "./_generated/server";
+import { action } from "./functions";
 import { BUCKET_NAME, getS3Client } from "./s3";
 import { deleteAllVersionsOf, retryLater } from "./bucketCleanup";
 

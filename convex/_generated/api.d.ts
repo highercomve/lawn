@@ -8,6 +8,10 @@
  * @module
  */
 
+import type * as accessTokens from "../accessTokens.js";
+import type * as agentHttp from "../agentHttp.js";
+import type * as agentScopes from "../agentScopes.js";
+import type * as apiKeys from "../apiKeys.js";
 import type * as auth from "../auth.js";
 import type * as billing from "../billing.js";
 import type * as billingHelpers from "../billingHelpers.js";
@@ -45,6 +49,7 @@ import type * as videoPipeline_mux from "../videoPipeline/mux.js";
 import type * as videoPresence from "../videoPresence.js";
 import type * as videos from "../videos.js";
 import type * as workspace from "../workspace.js";
+import type * as zzDebug from "../zzDebug.js";
 
 import type {
   ApiFromModules,
@@ -53,6 +58,10 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  accessTokens: typeof accessTokens;
+  agentHttp: typeof agentHttp;
+  agentScopes: typeof agentScopes;
+  apiKeys: typeof apiKeys;
   auth: typeof auth;
   billing: typeof billing;
   billingHelpers: typeof billingHelpers;
@@ -90,6 +99,7 @@ declare const fullApi: ApiFromModules<{
   videoPresence: typeof videoPresence;
   videos: typeof videos;
   workspace: typeof workspace;
+  zzDebug: typeof zzDebug;
 }>;
 
 /**

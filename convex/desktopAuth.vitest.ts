@@ -136,7 +136,11 @@ test("a desktop app signs in with a code approved on the website", async () => {
 test("a desktop token can't approve another device", async () => {
   const t = convexTest(schema, modules);
   const link = await startLink(t);
-  const desktop = t.withIdentity({ ...CLERK, issuer: `${ORIGIN}/http/desktop` });
+  const desktop = t.withIdentity({
+    ...CLERK,
+    issuer: `${ORIGIN}/http/desktop`,
+    sid: "session1",
+  });
   await expect(
     desktop.mutation(api.desktopAuth.approveLink, { userCode: link.userCode }),
   ).rejects.toThrow(/website/);
