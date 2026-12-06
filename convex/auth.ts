@@ -1,6 +1,9 @@
 import { ConvexError } from "convex/values";
+import type { Auth } from "convex/server";
 import { QueryCtx, MutationCtx, ActionCtx } from "./_generated/server";
 import { Id } from "./_generated/dataModel";
+import { desktopIssuer } from "./accessTokens";
+import { agentAccess } from "./agentScopes";
 
 type ClerkIdentity = NonNullable<Awaited<ReturnType<QueryCtx["auth"]["getUserIdentity"]>>>;
 
@@ -48,6 +51,23 @@ export async function requireUser(ctx: QueryCtx | MutationCtx) {
   const user = await getUser(ctx);
   if (!user) {
     throw new Error("Not authenticated");
+  }
+  return user;
+}
+
+/**
+ * Like requireUser, but refuses tokens Cutroom signed itself (desktop sessions
+ * and agent API keys). Managing those credentials must happen on the website,
+ * so a stolen token can't mint more of them.
+ */
+export async function requireWebsiteUser(ctx: { auth: Auth }, what: string) {
+  const user = await ctx.auth.getUserIdentity();
+  if (!user) {
+    throw new Error("Not authenticated");
+  }
+  const issuer = desktopIssuer();
+  if ((issuer && user.issuer === issuer) || agentAccess(user)) {
+    throw new ConvexError(`Manage ${what} from the website.`);
   }
   return user;
 }

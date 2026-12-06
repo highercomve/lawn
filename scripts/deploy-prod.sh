@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 #
-# Deploy cutroom to a single server running Docker: builds the web image on
-# THIS machine, pushes it over SSH, starts the stack (Convex backend, web,
-# Caddy) and deploys the Convex functions through an SSH tunnel.
+# Deploy cutroom to a single server running Docker: builds the web and MCP
+# server images on THIS machine, pushes them over SSH, starts the stack (Convex
+# backend, web, MCP server, Caddy) and deploys the Convex functions through an
+# SSH tunnel.
 #
-#   scripts/deploy-prod.sh [deploy]   everything (server stack, functions, web)
+#   scripts/deploy-prod.sh [deploy]   everything (server stack, functions, web, mcp)
 #   scripts/deploy-prod.sh web        rebuild + push the web app only
+#   scripts/deploy-prod.sh mcp        rebuild + push the MCP server only
 #   scripts/deploy-prod.sh convex     push env vars + Convex functions only
 #   scripts/deploy-prod.sh dashboard  open the Convex dashboard via SSH tunnel
 #   scripts/deploy-prod.sh teams      list teams and their billing state
@@ -76,12 +78,17 @@ wait_for_server() {
   die "server not ready (cloud-init still running or Docker missing)."
 }
 
+# The image tags the server's stack currently runs (empty before the first deploy).
+remote_env() {
+  remote "grep -E '^$1=' $REMOTE_DIR/.env 2>/dev/null | cut -d= -f2- || true" 2>/dev/null || true
+}
+
 upload_stack() {
-  local web_image="$1"
+  local web_image="$1" mcp_image="$2"
   remote "mkdir -p $REMOTE_DIR"
   scp "${SSH_OPTS[@]}" -q deploy/docker-compose.prod.yml "$DEPLOY_HOST:$REMOTE_DIR/docker-compose.yml"
   scp "${SSH_OPTS[@]}" -q deploy/Caddyfile "$DEPLOY_HOST:$REMOTE_DIR/Caddyfile"
-  printf 'APP_DOMAIN=%s\nWEB_IMAGE=%s\n' "$APP_DOMAIN" "$web_image" \
+  printf 'APP_DOMAIN=%s\nWEB_IMAGE=%s\nMCP_IMAGE=%s\n' "$APP_DOMAIN" "$web_image" "$mcp_image" \
     | remote "umask 077 && cat > $REMOTE_DIR/.env"
 }
 
@@ -101,13 +108,25 @@ build_and_push_web() {
   WEB_IMAGE="$image"
 }
 
+build_and_push_mcp() {
+  local tag image
+  tag="$(git rev-parse --short HEAD)"
+  git diff --quiet HEAD -- mcp 2>/dev/null || tag="$tag-$(date +%Y%m%d%H%M%S)"
+  image="cutroom-mcp:$tag"
+  log "building $image..."
+  docker build --platform linux/amd64 -t "$image" mcp >/dev/null
+  log "pushing $image to $DEPLOY_HOST..."
+  docker save "$image" | gzip | remote 'gunzip | docker load' >/dev/null
+  MCP_IMAGE="$image"
+}
+
 start_stack() {
   log "starting the stack on the server..."
   remote_compose up -d --remove-orphans --wait convex-backend >/dev/null
   remote_compose up -d --remove-orphans >/dev/null
   # A running Caddy doesn't notice an updated Caddyfile on its own.
   remote_compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile >/dev/null 2>&1 || true
-  remote 'docker image prune -f >/dev/null; docker images "cutroom-web" --format "{{.Tag}}" | tail -n +4 | xargs -r -I{} docker rmi "cutroom-web:{}" >/dev/null 2>&1 || true'
+  remote 'docker image prune -f >/dev/null; for repo in cutroom-web cutroom-mcp; do docker images "$repo" --format "{{.Tag}}" | tail -n +4 | xargs -r -I{} docker rmi "$repo:{}" >/dev/null 2>&1 || true; done'
 }
 
 ensure_admin_key() {
@@ -166,6 +185,7 @@ summary() {
     App      https://$APP_DOMAIN
     API      https://$APP_DOMAIN/api
     Webhooks https://$APP_DOMAIN/http/polar/events, /http/webhooks/mux
+    MCP      https://$APP_DOMAIN/mcp  (API keys: Settings > API keys)
 
   DNS: an A record for $APP_DOMAIN must point to the server.
   HTTPS certificates are issued on the first request after DNS resolves.
@@ -176,14 +196,25 @@ case "${1:-deploy}" in
   deploy)
     wait_for_server
     build_and_push_web
-    upload_stack "$WEB_IMAGE"
+    build_and_push_mcp
+    upload_stack "$WEB_IMAGE" "$MCP_IMAGE"
     start_stack
     deploy_convex
     summary
     ;;
   web)
     build_and_push_web
-    upload_stack "$WEB_IMAGE"
+    # Keep the MCP server image the stack already runs (build it on the first deploy that needs it).
+    MCP_IMAGE="$(remote_env MCP_IMAGE)"
+    [ -n "$MCP_IMAGE" ] || build_and_push_mcp
+    upload_stack "$WEB_IMAGE" "$MCP_IMAGE"
+    start_stack
+    ;;
+  mcp)
+    build_and_push_mcp
+    WEB_IMAGE="$(remote_env WEB_IMAGE)"
+    [ -n "$WEB_IMAGE" ] || die "the web app isn't deployed yet. Run: scripts/deploy-prod.sh"
+    upload_stack "$WEB_IMAGE" "$MCP_IMAGE"
     start_stack
     ;;
   convex)
@@ -211,5 +242,5 @@ case "${1:-deploy}" in
     ;;
   logs) remote_compose logs -f --tail 100 ;;
   ssh) ssh "${SSH_OPTS[@]}" "$DEPLOY_HOST" ;;
-  *) die "unknown command '$1' (use: deploy, web, convex, dashboard, teams, comp, logs, ssh)" ;;
+  *) die "unknown command '$1' (use: deploy, web, mcp, convex, dashboard, teams, comp, logs, ssh)" ;;
 esac

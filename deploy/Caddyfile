@@ -2,7 +2,8 @@
 # (Let's Encrypt) once the DNS record for APP_DOMAIN points at this server.
 #
 #   /api/*    Convex client API (WebSocket sync, queries, mutations)
-#   /http/*   Convex HTTP actions (Polar/Mux webhooks, desktop app API)
+#   /http/*   Convex HTTP actions (Polar/Mux webhooks, desktop and agent APIs)
+#   /mcp      MCP server for AI agents (/mcp/* too, for the OAuth routes to come)
 #   anything else: the web app
 
 {$APP_DOMAIN} {
@@ -11,6 +12,11 @@
 	@convex path /api/* /http/*
 	handle @convex {
 		reverse_proxy convex-backend:3210
+	}
+
+	@mcp path /mcp /mcp/*
+	handle @mcp {
+		reverse_proxy mcp:3000
 	}
 
 	handle {

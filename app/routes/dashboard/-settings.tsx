@@ -12,6 +12,7 @@ import { useRoutePrewarmIntent } from "@/lib/useRoutePrewarmIntent";
 import { useSettingsData } from "./-settings.data";
 import { prewarmTeam } from "./-team.data";
 import { DashboardHeader } from "@/components/DashboardHeader";
+import { ApiKeysSection } from "@/components/ApiKeysSection";
 import { DesktopAppsSection } from "@/components/DesktopAppsSection";
 import { useRegisterPaletteCommands, type PaletteCommand } from "@/lib/commandPalette";
 
@@ -599,6 +600,7 @@ export default function TeamSettingsPage() {
               </div>
             </div>
             <DesktopAppsSection />
+            <ApiKeysSection />
           </div>
 
           {/* ── Danger zone ── */}

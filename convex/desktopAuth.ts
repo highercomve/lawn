@@ -5,7 +5,7 @@
 import { ConvexError, v } from "convex/values";
 import { internalMutation, mutation } from "./functions";
 import { query, type MutationCtx, type QueryCtx } from "./_generated/server";
-import { identityAvatarUrl, identityEmail, identityName, requireUser } from "./auth";
+import { identityAvatarUrl, identityEmail, identityName, requireWebsiteUser } from "./auth";
 
 export const LINK_TTL_MS = 10 * 60 * 1000;
 // A session that hasn't asked for a token in this long has to sign in again.
@@ -15,27 +15,10 @@ export const SESSION_IDLE_MS = 90 * 24 * 60 * 60 * 1000;
 const LAST_USED_RESOLUTION_MS = 5 * 60 * 1000;
 const MAX_DEVICE_NAME = 80;
 
-/** The issuer of desktop access tokens, so website-only actions can refuse them. */
-export function desktopIssuer() {
-  const origin = process.env.DESKTOP_APP_ORIGIN;
-  return origin ? `${origin.replace(/\/$/, "")}/http/desktop` : undefined;
-}
-
 /** Normalizes what a person types: "abcd efgh", "ABCD-EFGH" → "ABCD-EFGH". */
 export function normalizeUserCode(input: string) {
   const compact = input.toUpperCase().replace(/[^A-Z0-9]/g, "");
   return compact.length === 8 ? `${compact.slice(0, 4)}-${compact.slice(4)}` : compact;
-}
-
-// Approving a device or managing sessions must happen on the website, never
-// with a desktop token: a stolen desktop token must not mint more sessions.
-async function requireWebsiteUser(ctx: QueryCtx | MutationCtx) {
-  const user = await requireUser(ctx);
-  const issuer = desktopIssuer();
-  if (issuer && user.issuer === issuer) {
-    throw new ConvexError("Manage desktop apps from the website.");
-  }
-  return user;
 }
 
 async function findRequestByUserCode(ctx: QueryCtx | MutationCtx, userCode: string) {
@@ -71,7 +54,7 @@ export const createLinkRequest = internalMutation({
 export const getLinkRequest = query({
   args: { userCode: v.string() },
   handler: async (ctx, args) => {
-    await requireWebsiteUser(ctx);
+    await requireWebsiteUser(ctx, "desktop apps");
     const request = await findRequestByUserCode(ctx, args.userCode);
     if (!request) return null;
     const expired = request.expiresAt <= Date.now();
@@ -85,7 +68,7 @@ export const getLinkRequest = query({
 export const approveLink = mutation({
   args: { userCode: v.string() },
   handler: async (ctx, args) => {
-    const user = await requireWebsiteUser(ctx);
+    const user = await requireWebsiteUser(ctx, "desktop apps");
     const request = await findRequestByUserCode(ctx, args.userCode);
     if (!request || request.status !== "pending") {
       throw new ConvexError("That code isn't waiting for approval. Check it and try again.");
@@ -107,7 +90,7 @@ export const approveLink = mutation({
 export const denyLink = mutation({
   args: { userCode: v.string() },
   handler: async (ctx, args) => {
-    await requireWebsiteUser(ctx);
+    await requireWebsiteUser(ctx, "desktop apps");
     const request = await findRequestByUserCode(ctx, args.userCode);
     if (request && request.status === "pending") {
       await ctx.db.patch(request._id, { status: "denied" });
@@ -195,7 +178,7 @@ export const revokeByRefreshToken = internalMutation({
 export const listSessions = query({
   args: {},
   handler: async (ctx) => {
-    const user = await requireWebsiteUser(ctx);
+    const user = await requireWebsiteUser(ctx, "desktop apps");
     const sessions = await ctx.db
       .query("desktopSessions")
       .withIndex("by_user", (q) => q.eq("userClerkId", user.subject))
@@ -216,7 +199,7 @@ export const listSessions = query({
 export const revokeSession = mutation({
   args: { sessionId: v.id("desktopSessions") },
   handler: async (ctx, args) => {
-    const user = await requireWebsiteUser(ctx);
+    const user = await requireWebsiteUser(ctx, "desktop apps");
     const session = await ctx.db.get(args.sessionId);
     if (!session || session.userClerkId !== user.subject) {
       throw new ConvexError("Desktop app not found");

@@ -8,6 +8,10 @@
  * @module
  */
 
+import type * as accessTokens from "../accessTokens.js";
+import type * as agentHttp from "../agentHttp.js";
+import type * as agentScopes from "../agentScopes.js";
+import type * as apiKeys from "../apiKeys.js";
 import type * as auth from "../auth.js";
 import type * as billing from "../billing.js";
 import type * as billingHelpers from "../billingHelpers.js";
@@ -53,6 +57,10 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  accessTokens: typeof accessTokens;
+  agentHttp: typeof agentHttp;
+  agentScopes: typeof agentScopes;
+  apiKeys: typeof apiKeys;
   auth: typeof auth;
   billing: typeof billing;
   billingHelpers: typeof billingHelpers;

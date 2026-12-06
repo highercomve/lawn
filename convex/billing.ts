@@ -8,8 +8,8 @@ import {
 import { v } from "convex/values";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { action, internalQuery, query, type ActionCtx } from "./_generated/server";
-import { internalMutation } from "./functions";
+import { internalQuery, query, type ActionCtx } from "./_generated/server";
+import { action, internalMutation } from "./functions";
 import { getIdentity, requireTeamAccess } from "./auth";
 import {
   getPolarProductIdForPlan,

@@ -8,7 +8,8 @@ import {
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { ConvexError, v } from "convex/values";
-import { action, ActionCtx, internalAction } from "./_generated/server";
+import { ActionCtx, internalAction } from "./_generated/server";
+import { action, agentReadAction } from "./functions";
 import { api, internal } from "./_generated/api";
 import { Doc, Id } from "./_generated/dataModel";
 import {
@@ -1164,7 +1165,7 @@ export const sweepMuxAssetStatuses = internalAction({
   },
 });
 
-export const getPlaybackSession = action({
+export const getPlaybackSession = agentReadAction({
   args: { videoId: v.id("videos") },
   returns: v.object({
     url: v.string(),
@@ -1183,7 +1184,7 @@ export const getPlaybackSession = action({
   },
 });
 
-export const getPlaybackUrl = action({
+export const getPlaybackUrl = agentReadAction({
   args: { videoId: v.id("videos") },
   returns: v.object({
     url: v.string(),
@@ -1205,7 +1206,7 @@ export const getPlaybackUrl = action({
   },
 });
 
-export const getOriginalPlaybackUrl = action({
+export const getOriginalPlaybackUrl = agentReadAction({
   args: { videoId: v.id("videos") },
   returns: v.object({
     url: v.string(),
@@ -1269,7 +1270,7 @@ export const getSharedPlaybackSession = action({
   },
 });
 
-export const getDownloadUrl = action({
+export const getDownloadUrl = agentReadAction({
   args: { videoId: v.id("videos") },
   returns: v.object({
     url: v.string(),

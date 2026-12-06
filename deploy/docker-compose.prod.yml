@@ -1,11 +1,12 @@
-# Production stack for one server: the Convex backend, the web app (built
-# locally and pushed by scripts/deploy-prod.sh) and Caddy for HTTPS.
-# Video storage is an external S3-compatible bucket (Backblaze B2...), so
-# there's no storage service here.
+# Production stack for one server: the Convex backend, the web app and the MCP
+# server (both images are built locally and pushed by scripts/deploy-prod.sh)
+# and Caddy for HTTPS. Video storage is an external S3-compatible bucket
+# (Backblaze B2...), so there's no storage service here.
 #
 #   https://$APP_DOMAIN          web app
 #   https://$APP_DOMAIN/api/...  Convex API (WebSocket)
-#   https://$APP_DOMAIN/http/... Convex HTTP actions (webhooks, desktop API)
+#   https://$APP_DOMAIN/http/... Convex HTTP actions (webhooks, desktop and agent APIs)
+#   https://$APP_DOMAIN/mcp      MCP server for AI agents (Streamable HTTP)
 #
 # The Convex dashboard only starts with `--profile dashboard` and listens on
 # the server's localhost; reach it through an SSH tunnel (deploy-prod.sh dashboard).
@@ -39,6 +40,32 @@ services:
     image: ${WEB_IMAGE:?set WEB_IMAGE}
     restart: unless-stopped
 
+  # MCP server for AI agents (docs/mcp.md): reads reviews and cuts frames out of
+  # videos with ffmpeg. It only talks to the Convex backend, with the user's
+  # own short-lived token, and has no secrets of its own.
+  mcp:
+    image: ${MCP_IMAGE:?set MCP_IMAGE}
+    restart: unless-stopped
+    environment:
+      - CONVEX_URL=http://convex-backend:3210
+      - PUBLIC_URL=https://${APP_DOMAIN}
+    depends_on:
+      convex-backend:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 768m
+    pids_limit: 200
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/health"]
+      interval: 10s
+      start_period: 5s
+
   caddy:
     image: caddy:2.11-alpine
     restart: unless-stopped
@@ -54,6 +81,7 @@ services:
       - caddy-config:/config
     depends_on:
       - web
+      - mcp
       - convex-backend
 
   convex-dashboard:
