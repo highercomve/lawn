@@ -326,7 +326,7 @@ function Generator() {
           }`}
         >
           <p className="text-lg leading-tight font-black tracking-tight">
-            {roundsPhrase(inputs.rounds)} for a {type.label.toLowerCase()}.
+            {capitalize(roundsPhrase(inputs.rounds))} for a {type.label.toLowerCase()}.
           </p>
           <p className="mt-2 text-sm font-medium">
             {outside === "above"
@@ -370,6 +370,8 @@ const typicalRows = PROJECT_TYPES.map((type) => ({
   range: typicalRangeText(type),
   note: type.note,
 }));
+
+const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 export default function RevisionRoundsTool() {
   return (
