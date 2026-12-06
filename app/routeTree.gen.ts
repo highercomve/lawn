@@ -21,6 +21,8 @@ import { Route as DashboardIndexRouteImport } from './routes/dashboard/index'
 import { Route as DashboardTeamSlugRouteImport } from './routes/dashboard/$teamSlug'
 import { Route as ForAgenciesRouteImport } from './routes/for.agencies'
 import { Route as ForVideoEditorsRouteImport } from './routes/for.video-editors'
+import { Route as GuidesFrameioAlternativeDavinciResolveRouteImport } from './routes/guides.frameio-alternative-davinci-resolve'
+import { Route as GuidesSendVideoToClientForReviewRouteImport } from './routes/guides.send-video-to-client-for-review'
 import { Route as InviteTokenRouteImport } from './routes/invite.$token'
 import { Route as ShareTokenRouteImport } from './routes/share.$token'
 import { Route as SignInSplatRouteImport } from './routes/sign-in.$'
@@ -96,6 +98,18 @@ const ForVideoEditorsRoute = ForVideoEditorsRouteImport.update({
   path: '/for/video-editors',
   getParentRoute: () => rootRouteImport,
 } as any)
+const GuidesFrameioAlternativeDavinciResolveRoute =
+  GuidesFrameioAlternativeDavinciResolveRouteImport.update({
+    id: '/guides/frameio-alternative-davinci-resolve',
+    path: '/guides/frameio-alternative-davinci-resolve',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const GuidesSendVideoToClientForReviewRoute =
+  GuidesSendVideoToClientForReviewRouteImport.update({
+    id: '/guides/send-video-to-client-for-review',
+    path: '/guides/send-video-to-client-for-review',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const InviteTokenRoute = InviteTokenRouteImport.update({
   id: '/invite/$token',
   path: '/invite/$token',
@@ -187,6 +201,8 @@ export interface FileRoutesByFullPath {
   '/dashboard/$teamSlug': typeof DashboardTeamSlugRouteWithChildren
   '/for/agencies': typeof ForAgenciesRoute
   '/for/video-editors': typeof ForVideoEditorsRoute
+  '/guides/frameio-alternative-davinci-resolve': typeof GuidesFrameioAlternativeDavinciResolveRoute
+  '/guides/send-video-to-client-for-review': typeof GuidesSendVideoToClientForReviewRoute
   '/invite/$token': typeof InviteTokenRoute
   '/share/$token': typeof ShareTokenRoute
   '/sign-in/$': typeof SignInSplatRoute
@@ -213,6 +229,8 @@ export interface FileRoutesByTo {
   '/compare/wipster': typeof CompareWipsterRoute
   '/for/agencies': typeof ForAgenciesRoute
   '/for/video-editors': typeof ForVideoEditorsRoute
+  '/guides/frameio-alternative-davinci-resolve': typeof GuidesFrameioAlternativeDavinciResolveRoute
+  '/guides/send-video-to-client-for-review': typeof GuidesSendVideoToClientForReviewRoute
   '/invite/$token': typeof InviteTokenRoute
   '/share/$token': typeof ShareTokenRoute
   '/sign-in/$': typeof SignInSplatRoute
@@ -240,6 +258,8 @@ export interface FileRoutesById {
   '/dashboard/$teamSlug': typeof DashboardTeamSlugRouteWithChildren
   '/for/agencies': typeof ForAgenciesRoute
   '/for/video-editors': typeof ForVideoEditorsRoute
+  '/guides/frameio-alternative-davinci-resolve': typeof GuidesFrameioAlternativeDavinciResolveRoute
+  '/guides/send-video-to-client-for-review': typeof GuidesSendVideoToClientForReviewRoute
   '/invite/$token': typeof InviteTokenRoute
   '/share/$token': typeof ShareTokenRoute
   '/sign-in/$': typeof SignInSplatRoute
@@ -270,6 +290,8 @@ export interface FileRouteTypes {
     | '/dashboard/$teamSlug'
     | '/for/agencies'
     | '/for/video-editors'
+    | '/guides/frameio-alternative-davinci-resolve'
+    | '/guides/send-video-to-client-for-review'
     | '/invite/$token'
     | '/share/$token'
     | '/sign-in/$'
@@ -296,6 +318,8 @@ export interface FileRouteTypes {
     | '/compare/wipster'
     | '/for/agencies'
     | '/for/video-editors'
+    | '/guides/frameio-alternative-davinci-resolve'
+    | '/guides/send-video-to-client-for-review'
     | '/invite/$token'
     | '/share/$token'
     | '/sign-in/$'
@@ -322,6 +346,8 @@ export interface FileRouteTypes {
     | '/dashboard/$teamSlug'
     | '/for/agencies'
     | '/for/video-editors'
+    | '/guides/frameio-alternative-davinci-resolve'
+    | '/guides/send-video-to-client-for-review'
     | '/invite/$token'
     | '/share/$token'
     | '/sign-in/$'
@@ -350,6 +376,8 @@ export interface RootRouteChildren {
   CompareWipsterRoute: typeof CompareWipsterRoute
   ForAgenciesRoute: typeof ForAgenciesRoute
   ForVideoEditorsRoute: typeof ForVideoEditorsRoute
+  GuidesFrameioAlternativeDavinciResolveRoute: typeof GuidesFrameioAlternativeDavinciResolveRoute
+  GuidesSendVideoToClientForReviewRoute: typeof GuidesSendVideoToClientForReviewRoute
   InviteTokenRoute: typeof InviteTokenRoute
   ShareTokenRoute: typeof ShareTokenRoute
   ToolsFrameioCostCalculatorRoute: typeof ToolsFrameioCostCalculatorRoute
@@ -440,6 +468,20 @@ declare module '@tanstack/react-router' {
       path: '/for/video-editors'
       fullPath: '/for/video-editors'
       preLoaderRoute: typeof ForVideoEditorsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/guides/frameio-alternative-davinci-resolve': {
+      id: '/guides/frameio-alternative-davinci-resolve'
+      path: '/guides/frameio-alternative-davinci-resolve'
+      fullPath: '/guides/frameio-alternative-davinci-resolve'
+      preLoaderRoute: typeof GuidesFrameioAlternativeDavinciResolveRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/guides/send-video-to-client-for-review': {
+      id: '/guides/send-video-to-client-for-review'
+      path: '/guides/send-video-to-client-for-review'
+      fullPath: '/guides/send-video-to-client-for-review'
+      preLoaderRoute: typeof GuidesSendVideoToClientForReviewRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/invite/$token': {
@@ -643,6 +685,9 @@ const rootRouteChildren: RootRouteChildren = {
   CompareWipsterRoute: CompareWipsterRoute,
   ForAgenciesRoute: ForAgenciesRoute,
   ForVideoEditorsRoute: ForVideoEditorsRoute,
+  GuidesFrameioAlternativeDavinciResolveRoute:
+    GuidesFrameioAlternativeDavinciResolveRoute,
+  GuidesSendVideoToClientForReviewRoute: GuidesSendVideoToClientForReviewRoute,
   InviteTokenRoute: InviteTokenRoute,
   ShareTokenRoute: ShareTokenRoute,
   ToolsFrameioCostCalculatorRoute: ToolsFrameioCostCalculatorRoute,

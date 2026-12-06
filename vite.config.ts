@@ -42,6 +42,8 @@ export default defineConfig({
         { path: "/for/agencies" },
         { path: "/pricing" },
         { path: "/tools/frameio-cost-calculator" },
+        { path: "/guides/send-video-to-client-for-review" },
+        { path: "/guides/frameio-alternative-davinci-resolve" },
       ],
     }),
     viteReact(),

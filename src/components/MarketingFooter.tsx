@@ -4,7 +4,7 @@ export function MarketingFooter() {
   return (
     <footer className="border-t-2 border-[#1a1a1a] bg-[#1a1a1a] py-16 text-[#f0f0e8]">
       <div className="mx-auto max-w-7xl px-4 md:px-10">
-        <div className="mb-16 grid grid-cols-2 gap-12 md:grid-cols-4">
+        <div className="mb-16 grid grid-cols-2 gap-12 md:grid-cols-3 lg:grid-cols-5">
           <div>
             <h3 className="mb-4 text-sm font-black tracking-widest text-[#888] uppercase">
               Product
@@ -63,6 +63,29 @@ export function MarketingFooter() {
                   className="inline-block py-2.5 transition-colors hover:text-[#7cb87c]"
                 >
                   Frame.io cost calculator
+                </Link>
+              </li>
+            </ul>
+          </div>
+          <div>
+            <h3 className="mb-4 text-sm font-black tracking-widest text-[#888] uppercase">
+              Guides
+            </h3>
+            <ul className="space-y-1 text-sm font-bold">
+              <li>
+                <Link
+                  to="/guides/send-video-to-client-for-review"
+                  className="inline-block py-2.5 transition-colors hover:text-[#7cb87c]"
+                >
+                  Send a video to a client
+                </Link>
+              </li>
+              <li>
+                <Link
+                  to="/guides/frameio-alternative-davinci-resolve"
+                  className="inline-block py-2.5 transition-colors hover:text-[#7cb87c]"
+                >
+                  Frame.io alternative for Resolve
                 </Link>
               </li>
             </ul>
