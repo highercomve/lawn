@@ -19,7 +19,11 @@ import {
   requiredSetting,
   type BucketPlayback,
 } from "./videoPipeline/external";
-import { bucketPlaybackSession, loadBucketMedia } from "./videoPipeline/bucketDelivery";
+import {
+  bucketPlaybackSession,
+  bucketPosterUrl,
+  loadBucketMedia,
+} from "./videoPipeline/bucketDelivery";
 import { muxProcessor, muxDelivery } from "./videoPipeline/mux";
 import { BUCKET_NAME, getS3Client } from "./s3";
 import {
@@ -904,6 +908,7 @@ export const pollExternalJob = internalAction({
           attempt,
           output: result.output,
           duration: result.duration,
+          thumbnailUrl: bucketPosterUrl(result.output.posterKey),
         });
         return;
       }
@@ -920,6 +925,21 @@ export const pollExternalJob = internalAction({
       attempt,
       remaining: Math.max(0, remaining - 1),
     });
+  },
+});
+
+// One-off: give bucket-processed videos that predate stored posters a thumbnail.
+export const backfillBucketThumbnails = internalAction({
+  args: {},
+  handler: async (ctx): Promise<number> => {
+    const missing = await ctx.runQuery(internal.videos.listBucketVideosWithoutThumbnail, {});
+    for (const { videoId, posterKey } of missing) {
+      await ctx.runMutation(internal.videos.setBucketThumbnail, {
+        videoId,
+        thumbnailUrl: bucketPosterUrl(posterKey),
+      });
+    }
+    return missing.length;
   },
 });
 

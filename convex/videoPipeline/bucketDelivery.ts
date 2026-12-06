@@ -13,6 +13,29 @@ function signature(value: string) {
   return createHmac("sha256", requiredSetting("REVIEW_MEDIA_SIGNING_KEY")).update(value).digest();
 }
 
+// Thumbnails are stored on the video, so their links can't expire like playback
+// sessions do. A poster link is signed for one image key only, under its own
+// "poster." domain, so it can never be used to fetch the playlist or segments.
+const posterRoute = "/review-media/poster/";
+const posterPattern = /^\/review-media\/poster\/([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]{43})$/;
+const posterSignature = (payload: string) => signature("poster." + payload);
+
+export function bucketPosterUrl(posterKey: string) {
+  const siteUrl = requiredSetting("CONVEX_SITE_URL").replace(/\/$/, "");
+  const payload = Buffer.from(posterKey, "utf8").toString("base64url");
+  return `${siteUrl}${posterRoute}${payload}.${posterSignature(payload).toString("base64url")}`;
+}
+
+function authorizedPoster(path: string) {
+  const match = posterPattern.exec(path);
+  if (!match) return null;
+  const [, payload, mac] = match;
+  const provided = Buffer.from(mac, "base64url");
+  if (provided.length !== 32 || !timingSafeEqual(provided, posterSignature(payload))) return null;
+  const key = Buffer.from(payload, "base64url").toString("utf8");
+  return key.startsWith("review-output/") && key.endsWith(".jpg") ? key : null;
+}
+
 function encodePath(key: string) {
   return key.split("/").map(encodeURIComponent).join("/");
 }
@@ -56,6 +79,15 @@ function authorizedMedia(path: string) {
 }
 
 export async function loadBucketMedia(path: string) {
+  if (path.startsWith(posterRoute)) {
+    const posterKey = authorizedPoster(path);
+    if (!posterKey) return { status: 403 };
+    const command = new GetObjectCommand({ Bucket: BUCKET_NAME, Key: posterKey });
+    return {
+      status: 307,
+      location: await getSignedUrl(getS3Client(), command, { expiresIn: 3600 }),
+    };
+  }
   const media = authorizedMedia(path);
   if (!media) return { status: 403 };
   const { key, prefix, token, exp } = media;

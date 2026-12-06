@@ -1347,8 +1347,9 @@ export const publishExternalJob = internalMutation({
     output: v.optional(
       v.object({ prefix: v.string(), playlistKey: v.string(), posterKey: v.string() }),
     ),
+    thumbnailUrl: v.optional(v.string()),
   },
-  handler: async (ctx, { videoId, attempt, duration, output }) => {
+  handler: async (ctx, { videoId, attempt, duration, output, thumbnailUrl }) => {
     const video = await ctx.db.get(videoId);
     if (video?.status !== "processing" || video.externalProcessing?.attempt !== attempt) return;
     await ctx.db.patch(
@@ -1358,6 +1359,7 @@ export const publishExternalJob = internalMutation({
             status: "ready",
             bucketPlayback: output,
             duration,
+            thumbnailUrl,
             uploadError: undefined,
           }
         : {
@@ -1365,6 +1367,27 @@ export const publishExternalJob = internalMutation({
             uploadError: "Video processing failed. Retry without re-uploading.",
           },
     );
+  },
+});
+
+// Videos processed before posters were stored as thumbnails.
+export const listBucketVideosWithoutThumbnail = internalQuery({
+  args: {},
+  handler: async (ctx) => {
+    const videos = await ctx.db.query("videos").take(2000);
+    return videos.flatMap((video) =>
+      video.status === "ready" && video.bucketPlayback && !video.thumbnailUrl
+        ? [{ videoId: video._id, posterKey: video.bucketPlayback.posterKey }]
+        : [],
+    );
+  },
+});
+
+export const setBucketThumbnail = internalMutation({
+  args: { videoId: v.id("videos"), thumbnailUrl: v.string() },
+  handler: async (ctx, { videoId, thumbnailUrl }) => {
+    const video = await ctx.db.get(videoId);
+    if (video?.bucketPlayback && !video.thumbnailUrl) await ctx.db.patch(videoId, { thumbnailUrl });
   },
 });
 

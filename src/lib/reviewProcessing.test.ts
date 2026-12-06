@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { bucketPlaybackSession, loadBucketMedia } from "../../convex/videoPipeline/bucketDelivery";
+import {
+  bucketPlaybackSession,
+  bucketPosterUrl,
+  loadBucketMedia,
+} from "../../convex/videoPipeline/bucketDelivery";
 import { externalProcessors } from "../../convex/videoPipeline/external";
 
 test("external processors publish HLS and a poster inside the attempt's output folder", async () => {
@@ -108,5 +112,50 @@ test("bucket media rejects tampered tokens and encoded path traversal before acc
     else process.env.CONVEX_SITE_URL = site;
     if (key === undefined) delete process.env.REVIEW_MEDIA_SIGNING_KEY;
     else process.env.REVIEW_MEDIA_SIGNING_KEY = key;
+  }
+});
+
+test("a stored poster link opens only its poster, without expiring", async () => {
+  const saved = Object.fromEntries(
+    ["CONVEX_SITE_URL", "REVIEW_MEDIA_SIGNING_KEY", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY"].map(
+      (name) => [name, process.env[name]],
+    ),
+  );
+  process.env.CONVEX_SITE_URL = "https://app.example.test";
+  process.env.REVIEW_MEDIA_SIGNING_KEY = "test-signing-key";
+  process.env.S3_ACCESS_KEY_ID = "test-access-key";
+  process.env.S3_SECRET_ACCESS_KEY = "test-secret-key";
+  try {
+    const prefix = "review-output/video/attempt/";
+    const path = new URL(bucketPosterUrl(prefix + "poster.jpg")).pathname;
+    assert.match(path, /^\/review-media\/poster\//);
+
+    const ok = await loadBucketMedia(path);
+    assert.equal(ok.status, 307);
+    assert.match(String("location" in ok ? ok.location : ""), /poster\.jpg/);
+
+    // Tampered signature.
+    const tampered = path.replace(
+      /\.([A-Za-z0-9_-])/,
+      (_m, c: string) => "." + (c === "a" ? "b" : "a"),
+    );
+    assert.deepEqual(await loadBucketMedia(tampered), { status: 403 });
+
+    // A valid playback token can't be replayed as a poster link, and a poster
+    // link can't be pointed at the playlist.
+    const { url } = bucketPlaybackSession({
+      prefix,
+      playlistKey: prefix + "master.m3u8",
+      posterKey: prefix + "poster.jpg",
+    });
+    const token = new URL(url).pathname.split("/")[2];
+    assert.deepEqual(await loadBucketMedia("/review-media/poster/" + token), { status: 403 });
+    const playlistAsPoster = new URL(bucketPosterUrl(prefix + "master.m3u8")).pathname;
+    assert.deepEqual(await loadBucketMedia(playlistAsPoster), { status: 403 });
+  } finally {
+    for (const [name, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
   }
 });

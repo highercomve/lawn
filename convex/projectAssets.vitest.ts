@@ -99,10 +99,16 @@ test("processing is claimed once and older attempts cannot publish over a new pr
   };
   await t.mutation(internal.videos.publishExternalJob, { videoId, attempt: "one", output });
   expect(await t.run((ctx) => ctx.db.get(videoId))).toMatchObject({ status: "processing" });
-  await t.mutation(internal.videos.publishExternalJob, { videoId, attempt: "two", output });
+  await t.mutation(internal.videos.publishExternalJob, {
+    videoId,
+    attempt: "two",
+    output,
+    thumbnailUrl: "https://app.example.test/review-media/poster/abc.def",
+  });
   expect(await t.run((ctx) => ctx.db.get(videoId))).toMatchObject({
     status: "ready",
     bucketPlayback: output,
+    thumbnailUrl: "https://app.example.test/review-media/poster/abc.def",
     s3Key: "originals/edited.mp4",
   });
 });
