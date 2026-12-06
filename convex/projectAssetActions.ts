@@ -13,6 +13,7 @@ import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { action, internalAction } from "./_generated/server";
 import { BUCKET_NAME, getS3Client } from "./s3";
+import { deleteAllVersionsOf, retryLater } from "./bucketCleanup";
 
 // HEAD requests carry no error body, so the SDK reports "UnknownError".
 // Turn storage refusals into something a person can act on.
@@ -134,8 +135,22 @@ export const downloadUrls = action({
 });
 
 export const deleteObject = internalAction({
-  args: { key: v.string() },
-  handler: async (_ctx, { key }) => {
-    await getS3Client().send(new DeleteObjectCommand({ Bucket: BUCKET_NAME, Key: key }));
+  args: { key: v.string(), attempt: v.optional(v.number()) },
+  handler: async (ctx, { key, attempt = 0 }) => {
+    try {
+      await deleteAllVersionsOf(key);
+    } catch (error) {
+      await retryLater(
+        ctx,
+        attempt,
+        (delay, next) =>
+          ctx.scheduler.runAfter(delay, internal.projectAssetActions.deleteObject, {
+            key,
+            attempt: next,
+          }),
+        error,
+        `delete asset file ${key}`,
+      );
+    }
   },
 });

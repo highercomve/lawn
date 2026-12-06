@@ -2,10 +2,8 @@
 
 import {
   DeleteObjectCommand,
-  DeleteObjectsCommand,
   GetObjectCommand,
   HeadObjectCommand,
-  ListObjectVersionsCommand,
   PutObjectCommand,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
@@ -27,6 +25,7 @@ import {
   loadBucketMedia,
 } from "./videoPipeline/bucketDelivery";
 import { muxProcessor, muxDelivery } from "./videoPipeline/mux";
+import { deleteAllVersionsUnder, retryLater } from "./bucketCleanup";
 import { BUCKET_NAME, getS3Client } from "./s3";
 import {
   abortMultipartUploadSession,
@@ -930,52 +929,32 @@ export const pollExternalJob = internalAction({
   },
 });
 
-// Backblaze keeps earlier versions of a file after a plain delete, so remove every
-// version and delete marker under the prefix to actually free the storage.
-async function deleteAllVersionsUnder(prefix: string) {
-  const s3 = getS3Client();
-  let removed = 0;
-  let keyMarker: string | undefined;
-  let versionIdMarker: string | undefined;
-  for (;;) {
-    const page = await s3.send(
-      new ListObjectVersionsCommand({
-        Bucket: BUCKET_NAME,
-        Prefix: prefix,
-        KeyMarker: keyMarker,
-        VersionIdMarker: versionIdMarker,
-        MaxKeys: 1000,
-      }),
-    );
-    const objects = [...(page.Versions ?? []), ...(page.DeleteMarkers ?? [])]
-      .filter((entry) => entry.Key?.startsWith(prefix))
-      .map((entry) => ({ Key: entry.Key!, VersionId: entry.VersionId }));
-    if (objects.length) {
-      await s3.send(
-        new DeleteObjectsCommand({
-          Bucket: BUCKET_NAME,
-          Delete: { Objects: objects, Quiet: true },
-        }),
-      );
-      removed += objects.length;
-    }
-    if (!page.IsTruncated) return removed;
-    keyMarker = page.NextKeyMarker;
-    versionIdMarker = page.NextVersionIdMarker;
-  }
-}
-
 // Removes a deleted video's files: the original upload and everything processed
 // for it. Every key is namespaced by the video id, so nothing else is touched.
 export const deleteVideoFiles = internalAction({
-  args: { videoId: v.id("videos") },
-  handler: async (ctx, { videoId }): Promise<number> => {
+  args: { videoId: v.id("videos"), attempt: v.optional(v.number()) },
+  handler: async (ctx, { videoId, attempt = 0 }): Promise<number> => {
     if (await ctx.runQuery(internal.videos.videoExists, { videoId })) return 0;
-    let removed = 0;
-    for (const prefix of [`videos/${videoId}/`, `review-output/${videoId}/`]) {
-      removed += await deleteAllVersionsUnder(prefix);
+    try {
+      let removed = 0;
+      for (const prefix of [`videos/${videoId}/`, `review-output/${videoId}/`]) {
+        removed += await deleteAllVersionsUnder(prefix);
+      }
+      return removed;
+    } catch (error) {
+      await retryLater(
+        ctx,
+        attempt,
+        (delay, next) =>
+          ctx.scheduler.runAfter(delay, internal.videoActions.deleteVideoFiles, {
+            videoId,
+            attempt: next,
+          }),
+        error,
+        `delete the files of video ${videoId}`,
+      );
+      return 0;
     }
-    return removed;
   },
 });
 

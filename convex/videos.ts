@@ -1380,6 +1380,19 @@ export const publishExternalJob = internalMutation({
   },
 });
 
+// Of the given strings, the ones that are ids of existing videos.
+export const existingVideoIds = internalQuery({
+  args: { ids: v.array(v.string()) },
+  handler: async (ctx, { ids }) => {
+    const live: string[] = [];
+    for (const id of ids) {
+      const videoId = ctx.db.normalizeId("videos", id);
+      if (videoId && (await ctx.db.get(videoId))) live.push(id);
+    }
+    return live;
+  },
+});
+
 export const videoExists = internalQuery({
   args: { videoId: v.id("videos") },
   handler: async (ctx, { videoId }) => (await ctx.db.get(videoId)) !== null,

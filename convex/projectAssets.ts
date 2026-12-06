@@ -408,3 +408,19 @@ export const remove = mutation({
     await ctx.scheduler.runAfter(0, internal.projectAssetActions.deleteObject, { key: asset.key });
   },
 });
+
+// Bucket keys this project's assets use, including staged uploads in progress.
+export const storageKeysForProject = internalQuery({
+  args: { projectId: v.id("projects") },
+  handler: async (ctx, { projectId }) => {
+    const keys: string[] = [];
+    for (const ready of [true, false]) {
+      const assets = await ctx.db
+        .query("projectAssets")
+        .withIndex("by_project", (q) => q.eq("projectId", projectId).eq("ready", ready))
+        .collect();
+      for (const asset of assets) keys.push(asset.key, asset.key + ".incoming");
+    }
+    return keys;
+  },
+});
