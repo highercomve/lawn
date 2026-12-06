@@ -54,3 +54,6 @@ next-env.d.ts
 # Playwright artifacts
 /test-results/
 /playwright-report/
+
+# Agent worktrees
+/.claude/worktrees/
