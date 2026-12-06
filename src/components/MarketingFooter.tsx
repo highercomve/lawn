@@ -4,7 +4,7 @@ export function MarketingFooter() {
   return (
     <footer className="border-t-2 border-[#1a1a1a] bg-[#1a1a1a] py-16 text-[#f0f0e8]">
       <div className="mx-auto max-w-7xl px-4 md:px-10">
-        <div className="mb-16 grid grid-cols-2 gap-12 md:grid-cols-4">
+        <div className="mb-16 grid grid-cols-2 gap-12 md:grid-cols-5">
           <div>
             <h3 className="mb-4 text-sm font-black tracking-widest text-[#888] uppercase">
               Product
@@ -57,12 +57,35 @@ export function MarketingFooter() {
                   cutroom vs Wipster
                 </Link>
               </li>
+            </ul>
+          </div>
+          <div>
+            <h3 className="mb-4 text-sm font-black tracking-widest text-[#888] uppercase">
+              Free tools
+            </h3>
+            <ul className="space-y-1 text-sm font-bold">
               <li>
                 <Link
                   to="/tools/frameio-cost-calculator"
                   className="inline-block py-2.5 transition-colors hover:text-[#7cb87c]"
                 >
                   Frame.io cost calculator
+                </Link>
+              </li>
+              <li>
+                <Link
+                  to="/tools/video-revision-rounds"
+                  className="inline-block py-2.5 transition-colors hover:text-[#7cb87c]"
+                >
+                  Revision rounds clause
+                </Link>
+              </li>
+              <li>
+                <Link
+                  to="/templates/video-client-feedback-email"
+                  className="inline-block py-2.5 transition-colors hover:text-[#7cb87c]"
+                >
+                  Client feedback emails
                 </Link>
               </li>
             </ul>

@@ -25,7 +25,9 @@ import { Route as InviteTokenRouteImport } from './routes/invite.$token'
 import { Route as ShareTokenRouteImport } from './routes/share.$token'
 import { Route as SignInSplatRouteImport } from './routes/sign-in.$'
 import { Route as SignUpSplatRouteImport } from './routes/sign-up.$'
+import { Route as TemplatesVideoClientFeedbackEmailRouteImport } from './routes/templates.video-client-feedback-email'
 import { Route as ToolsFrameioCostCalculatorRouteImport } from './routes/tools.frameio-cost-calculator'
+import { Route as ToolsVideoRevisionRoundsRouteImport } from './routes/tools.video-revision-rounds'
 import { Route as WatchPublicIdRouteImport } from './routes/watch.$publicId'
 import { Route as DashboardTeamSlugIndexRouteImport } from './routes/dashboard/$teamSlug.index'
 import { Route as DashboardTeamSlugProjectIdRouteImport } from './routes/dashboard/$teamSlug.$projectId'
@@ -116,10 +118,22 @@ const SignUpSplatRoute = SignUpSplatRouteImport.update({
   path: '/$',
   getParentRoute: () => SignUpRoute,
 } as any)
+const TemplatesVideoClientFeedbackEmailRoute =
+  TemplatesVideoClientFeedbackEmailRouteImport.update({
+    id: '/templates/video-client-feedback-email',
+    path: '/templates/video-client-feedback-email',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ToolsFrameioCostCalculatorRoute =
   ToolsFrameioCostCalculatorRouteImport.update({
     id: '/tools/frameio-cost-calculator',
     path: '/tools/frameio-cost-calculator',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ToolsVideoRevisionRoundsRoute =
+  ToolsVideoRevisionRoundsRouteImport.update({
+    id: '/tools/video-revision-rounds',
+    path: '/tools/video-revision-rounds',
     getParentRoute: () => rootRouteImport,
   } as any)
 const WatchPublicIdRoute = WatchPublicIdRouteImport.update({
@@ -191,7 +205,9 @@ export interface FileRoutesByFullPath {
   '/share/$token': typeof ShareTokenRoute
   '/sign-in/$': typeof SignInSplatRoute
   '/sign-up/$': typeof SignUpSplatRoute
+  '/templates/video-client-feedback-email': typeof TemplatesVideoClientFeedbackEmailRoute
   '/tools/frameio-cost-calculator': typeof ToolsFrameioCostCalculatorRoute
+  '/tools/video-revision-rounds': typeof ToolsVideoRevisionRoundsRoute
   '/watch/$publicId': typeof WatchPublicIdRoute
   '/dashboard/': typeof DashboardIndexRoute
   '/dashboard/$teamSlug/$projectId': typeof DashboardTeamSlugProjectIdRouteWithChildren
@@ -217,7 +233,9 @@ export interface FileRoutesByTo {
   '/share/$token': typeof ShareTokenRoute
   '/sign-in/$': typeof SignInSplatRoute
   '/sign-up/$': typeof SignUpSplatRoute
+  '/templates/video-client-feedback-email': typeof TemplatesVideoClientFeedbackEmailRoute
   '/tools/frameio-cost-calculator': typeof ToolsFrameioCostCalculatorRoute
+  '/tools/video-revision-rounds': typeof ToolsVideoRevisionRoundsRoute
   '/watch/$publicId': typeof WatchPublicIdRoute
   '/dashboard': typeof DashboardIndexRoute
   '/dashboard/$teamSlug/settings': typeof DashboardTeamSlugSettingsRoute
@@ -244,7 +262,9 @@ export interface FileRoutesById {
   '/share/$token': typeof ShareTokenRoute
   '/sign-in/$': typeof SignInSplatRoute
   '/sign-up/$': typeof SignUpSplatRoute
+  '/templates/video-client-feedback-email': typeof TemplatesVideoClientFeedbackEmailRoute
   '/tools/frameio-cost-calculator': typeof ToolsFrameioCostCalculatorRoute
+  '/tools/video-revision-rounds': typeof ToolsVideoRevisionRoundsRoute
   '/watch/$publicId': typeof WatchPublicIdRoute
   '/dashboard/': typeof DashboardIndexRoute
   '/dashboard/$teamSlug/$projectId': typeof DashboardTeamSlugProjectIdRouteWithChildren
@@ -274,7 +294,9 @@ export interface FileRouteTypes {
     | '/share/$token'
     | '/sign-in/$'
     | '/sign-up/$'
+    | '/templates/video-client-feedback-email'
     | '/tools/frameio-cost-calculator'
+    | '/tools/video-revision-rounds'
     | '/watch/$publicId'
     | '/dashboard/'
     | '/dashboard/$teamSlug/$projectId'
@@ -300,7 +322,9 @@ export interface FileRouteTypes {
     | '/share/$token'
     | '/sign-in/$'
     | '/sign-up/$'
+    | '/templates/video-client-feedback-email'
     | '/tools/frameio-cost-calculator'
+    | '/tools/video-revision-rounds'
     | '/watch/$publicId'
     | '/dashboard'
     | '/dashboard/$teamSlug/settings'
@@ -326,7 +350,9 @@ export interface FileRouteTypes {
     | '/share/$token'
     | '/sign-in/$'
     | '/sign-up/$'
+    | '/templates/video-client-feedback-email'
     | '/tools/frameio-cost-calculator'
+    | '/tools/video-revision-rounds'
     | '/watch/$publicId'
     | '/dashboard/'
     | '/dashboard/$teamSlug/$projectId'
@@ -352,7 +378,9 @@ export interface RootRouteChildren {
   ForVideoEditorsRoute: typeof ForVideoEditorsRoute
   InviteTokenRoute: typeof InviteTokenRoute
   ShareTokenRoute: typeof ShareTokenRoute
+  TemplatesVideoClientFeedbackEmailRoute: typeof TemplatesVideoClientFeedbackEmailRoute
   ToolsFrameioCostCalculatorRoute: typeof ToolsFrameioCostCalculatorRoute
+  ToolsVideoRevisionRoundsRoute: typeof ToolsVideoRevisionRoundsRoute
   WatchPublicIdRoute: typeof WatchPublicIdRoute
 }
 
@@ -470,11 +498,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SignUpSplatRouteImport
       parentRoute: typeof SignUpRoute
     }
+    '/templates/video-client-feedback-email': {
+      id: '/templates/video-client-feedback-email'
+      path: '/templates/video-client-feedback-email'
+      fullPath: '/templates/video-client-feedback-email'
+      preLoaderRoute: typeof TemplatesVideoClientFeedbackEmailRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/tools/frameio-cost-calculator': {
       id: '/tools/frameio-cost-calculator'
       path: '/tools/frameio-cost-calculator'
       fullPath: '/tools/frameio-cost-calculator'
       preLoaderRoute: typeof ToolsFrameioCostCalculatorRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tools/video-revision-rounds': {
+      id: '/tools/video-revision-rounds'
+      path: '/tools/video-revision-rounds'
+      fullPath: '/tools/video-revision-rounds'
+      preLoaderRoute: typeof ToolsVideoRevisionRoundsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/watch/$publicId': {
@@ -645,7 +687,10 @@ const rootRouteChildren: RootRouteChildren = {
   ForVideoEditorsRoute: ForVideoEditorsRoute,
   InviteTokenRoute: InviteTokenRoute,
   ShareTokenRoute: ShareTokenRoute,
+  TemplatesVideoClientFeedbackEmailRoute:
+    TemplatesVideoClientFeedbackEmailRoute,
   ToolsFrameioCostCalculatorRoute: ToolsFrameioCostCalculatorRoute,
+  ToolsVideoRevisionRoundsRoute: ToolsVideoRevisionRoundsRoute,
   WatchPublicIdRoute: WatchPublicIdRoute,
 }
 export const routeTree = rootRouteImport
