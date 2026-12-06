@@ -52,13 +52,15 @@ export default function SharePage() {
     shareToken: string;
     grantToken: string;
   } | null>(null);
-  const grantToken = accessGrant?.shareToken === token ? accessGrant.grantToken : null;
+  const grantToken =
+    accessGrant != null && accessGrant.shareToken === token ? accessGrant.grantToken : null;
   const [hasAttemptedAutoGrant, setHasAttemptedAutoGrant] = useState(false);
   const [grantError, setGrantError] = useState<{
     shareToken: string;
     message: string;
   } | null>(null);
-  const activeGrantError = grantError?.shareToken === token ? grantError.message : null;
+  const activeGrantError =
+    grantError != null && grantError.shareToken === token ? grantError.message : null;
   const [passwordInput, setPasswordInput] = useState("");
   const [passwordError, setPasswordError] = useState(false);
   const [grantRequest, setGrantRequest] = useState<GrantRequest | null>(null);
@@ -77,7 +79,7 @@ export default function SharePage() {
   const playerRef = useRef<VideoPlayerHandle | null>(null);
   const grantRequestIdRef = useRef(0);
   const activeGrantRequestRef = useRef<GrantRequest | null>(null);
-  const isRequestingGrant = grantRequest?.shareToken === token;
+  const isRequestingGrant = grantRequest != null && grantRequest.shareToken === token;
 
   useEffect(() => {
     setIsDownloading(false);
@@ -106,11 +108,15 @@ export default function SharePage() {
     recovery: playbackRecovery,
   });
   const activePlaybackRequest =
-    playbackRequest?.scopeKey === token && playbackRequest.playbackId === muxPlaybackId
+    playbackRequest != null &&
+    playbackRequest.scopeKey === token &&
+    playbackRequest.playbackId === muxPlaybackId
       ? playbackRequest
       : null;
   const activePlaybackError =
-    playbackRecoveryError?.scopeKey === token && playbackRecoveryError.playbackId === muxPlaybackId
+    playbackRecoveryError != null &&
+    playbackRecoveryError.scopeKey === token &&
+    playbackRecoveryError.playbackId === muxPlaybackId
       ? playbackRecoveryError.message
       : null;
   const isLoadingPlayback = activePlaybackRequest !== null;
@@ -208,7 +214,7 @@ export default function SharePage() {
     if (!grantToken || !muxPlaybackId) return;
     setPlaybackRecoveryError(null);
     setPlaybackRequest((request) => {
-      if (request?.scopeKey === token && request.playbackId === muxPlaybackId) {
+      if (request != null && request.scopeKey === token && request.playbackId === muxPlaybackId) {
         return request;
       }
       return {
@@ -263,7 +269,8 @@ export default function SharePage() {
       .finally(() => {
         if (cancelled) return;
         setPlaybackRequest((current) =>
-          current?.scopeKey === request.scopeKey &&
+          current != null &&
+          current.scopeKey === request.scopeKey &&
           current.playbackId === request.playbackId &&
           current.revision === request.revision
             ? null

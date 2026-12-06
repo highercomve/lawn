@@ -83,11 +83,14 @@ export default function WatchPage() {
     recovery: playbackRecovery,
   });
   const activePlaybackRequest =
-    playbackRequest?.scopeKey === publicId && playbackRequest.playbackId === muxPlaybackId
+    playbackRequest != null &&
+    playbackRequest.scopeKey === publicId &&
+    playbackRequest.playbackId === muxPlaybackId
       ? playbackRequest
       : null;
   const activePlaybackError =
-    playbackRecoveryError?.scopeKey === publicId &&
+    playbackRecoveryError != null &&
+    playbackRecoveryError.scopeKey === publicId &&
     playbackRecoveryError.playbackId === muxPlaybackId
       ? playbackRecoveryError.message
       : null;
@@ -102,7 +105,11 @@ export default function WatchPage() {
     if (!muxPlaybackId) return;
     setPlaybackRecoveryError(null);
     setPlaybackRequest((request) => {
-      if (request?.scopeKey === publicId && request.playbackId === muxPlaybackId) {
+      if (
+        request != null &&
+        request.scopeKey === publicId &&
+        request.playbackId === muxPlaybackId
+      ) {
         return request;
       }
       return {
@@ -157,7 +164,8 @@ export default function WatchPage() {
       .finally(() => {
         if (cancelled) return;
         setPlaybackRequest((current) =>
-          current?.scopeKey === request.scopeKey &&
+          current != null &&
+          current.scopeKey === request.scopeKey &&
           current.playbackId === request.playbackId &&
           current.revision === request.revision
             ? null
