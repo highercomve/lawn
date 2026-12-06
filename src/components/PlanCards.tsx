@@ -6,6 +6,7 @@ const INCLUDED = [
   "Unlimited projects",
   "Reviewers need no account",
   "Password and expiring share links",
+  "A drive for each project's footage and files",
 ];
 
 export function PlanCards() {

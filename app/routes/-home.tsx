@@ -133,6 +133,56 @@ function ReviewPreview() {
   );
 }
 
+const DRIVE_ROWS = [
+  { depth: 0, name: "Spring spot", kind: "folder", meta: "" },
+  { depth: 1, name: "Footage", kind: "folder", meta: "48 files" },
+  { depth: 2, name: "A-cam", kind: "folder", meta: "31 files" },
+  { depth: 2, name: "B-cam", kind: "folder", meta: "17 files" },
+  { depth: 1, name: "Logos", kind: "folder", meta: "6 files" },
+  { depth: 1, name: "Music", kind: "folder", meta: "2 files" },
+  { depth: 1, name: "client-brief.pdf", kind: "file", meta: "2.1 MB" },
+] as const;
+
+// A drawn preview of a project's Assets drive, in the same style as the hero.
+function DrivePreview() {
+  return (
+    <figure
+      aria-label="Example: a project's Assets drive with folders for footage, logos and music"
+      className="border-2 border-[#1a1a1a] bg-white shadow-[8px_8px_0px_0px_var(--shadow-color)] md:shadow-[12px_12px_0px_0px_var(--shadow-color)]"
+    >
+      <div className="flex items-center justify-between border-b-2 border-[#1a1a1a] px-3.5 py-2.5 text-xs font-bold">
+        <span>Assets / Spring spot</span>
+        <span className="font-semibold text-[#5c5c56]">57 files</span>
+      </div>
+      <ul className="py-1.5 text-[13px]">
+        {DRIVE_ROWS.map((row) => (
+          <li
+            key={row.name}
+            className="flex items-center justify-between gap-3 px-3.5 py-2"
+            style={{ paddingLeft: `${14 + row.depth * 22}px` }}
+          >
+            <span className="flex min-w-0 items-center gap-2.5">
+              <span
+                aria-hidden="true"
+                className={
+                  row.kind === "folder"
+                    ? "h-3 w-4 shrink-0 border-2 border-[#1a1a1a] bg-[#7cb87c]"
+                    : "h-4 w-3 shrink-0 border-2 border-[#1a1a1a] bg-[#f0f0e8]"
+                }
+              />
+              <span className="truncate font-bold">{row.name}</span>
+            </span>
+            <span className="shrink-0 text-xs text-[#5c5c56]">{row.meta}</span>
+          </li>
+        ))}
+      </ul>
+      <div className="border-t-2 border-dashed border-[#7cb87c] bg-[#f0f0e8] px-3.5 py-3 text-xs font-bold text-[#2d5a2d]">
+        Drop a folder here. Its structure stays.
+      </div>
+    </figure>
+  );
+}
+
 function SectionTitle({ children }: { children: React.ReactNode }) {
   return (
     <h2 className="mb-12 text-4xl leading-none font-black tracking-tighter uppercase md:mb-16 md:text-6xl">
@@ -323,6 +373,40 @@ export default function Homepage() {
               </li>
             ))}
           </ol>
+        </div>
+      </section>
+
+      {/* Project assets drive */}
+      <section className="border-b-2 border-[#1a1a1a] bg-[#f0f0e8] py-16 md:py-28">
+        <div className="mx-auto grid max-w-7xl grid-cols-1 items-center gap-10 px-4 md:px-10 lg:grid-cols-[1fr_1.1fr] lg:gap-16">
+          <div>
+            <p className="text-xs font-extrabold tracking-[0.14em] text-[#2d5a2d] uppercase md:text-[13px]">
+              Project assets
+            </p>
+            <h2 className="mt-4 text-4xl leading-none font-black tracking-tighter uppercase md:text-6xl">
+              The footage lives next to the cut.
+            </h2>
+            <p className="mt-6 max-w-[34em] text-base leading-relaxed md:text-lg">
+              Every project has its own drive for raw footage, logos, music and anything else the
+              edit needs. Your team finds it all in the same place the review happens.
+            </p>
+            <ul className="mt-6 space-y-2.5 text-base font-bold">
+              {[
+                "Drop in whole folders. The structure stays.",
+                "Create, rename and move folders like a drive.",
+                "Download files, or whole folders in Chrome and Edge.",
+                "Uses your plan's storage. No extra fees.",
+              ].map((item) => (
+                <li key={item} className="flex items-start gap-3">
+                  <span aria-hidden="true" className="text-[#2d5a2d]">
+                    ✓
+                  </span>
+                  {item}
+                </li>
+              ))}
+            </ul>
+          </div>
+          <DrivePreview />
         </div>
       </section>
 
