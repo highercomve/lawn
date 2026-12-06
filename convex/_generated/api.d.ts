@@ -49,7 +49,6 @@ import type * as videoPipeline_mux from "../videoPipeline/mux.js";
 import type * as videoPresence from "../videoPresence.js";
 import type * as videos from "../videos.js";
 import type * as workspace from "../workspace.js";
-import type * as zzDebug from "../zzDebug.js";
 
 import type {
   ApiFromModules,
@@ -99,7 +98,6 @@ declare const fullApi: ApiFromModules<{
   videoPresence: typeof videoPresence;
   videos: typeof videos;
   workspace: typeof workspace;
-  zzDebug: typeof zzDebug;
 }>;
 
 /**
