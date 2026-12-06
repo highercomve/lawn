@@ -258,6 +258,7 @@ export async function deleteVideoAndDependents(
 
   await rewireStackBeforeDelete(ctx, video);
   await ctx.db.delete(videoId);
+  await scheduleVideoFileCleanup(ctx, videoId);
   deleted++;
 
   return deleted;
@@ -267,6 +268,12 @@ export async function deleteVideoAndDependents(
  * Deletes up to `maxDocuments` records belonging to a video. The video itself
  * is removed only after its comments, share links, and access grants are gone.
  */
+// Deleting a video record also deletes its files from the bucket, once the
+// deletion has committed.
+async function scheduleVideoFileCleanup(ctx: MutationCtx, videoId: Id<"videos">) {
+  await ctx.scheduler.runAfter(0, internal.videoActions.deleteVideoFiles, { videoId });
+}
+
 export async function deleteVideoAndDependentsBatch(
   ctx: MutationCtx,
   videoId: Id<"videos">,
@@ -317,6 +324,7 @@ export async function deleteVideoAndDependentsBatch(
 
   await rewireStackBeforeDelete(ctx, video);
   await ctx.db.delete(videoId);
+  await scheduleVideoFileCleanup(ctx, videoId);
   return { deleted: deleted + 1, done: true };
 }
 
@@ -391,6 +399,7 @@ async function deleteVersionAndRenumberStack(ctx: MutationCtx, video: Doc<"video
   }
 
   await ctx.db.delete(video._id);
+  await scheduleVideoFileCleanup(ctx, video._id);
   return replacementVideoId;
 }
 
@@ -769,6 +778,7 @@ export const getByPublicId = query({
         thumbnailUrl: video.thumbnailUrl,
         muxAssetId: video.muxAssetId,
         muxPlaybackId: video.muxPlaybackId,
+        bucketPlayback: video.bucketPlayback,
         contentType: video.contentType,
         s3Key: video.s3Key,
       },
@@ -869,6 +879,7 @@ export const getByShareGrant = query({
         thumbnailUrl: video.thumbnailUrl,
         muxAssetId: video.muxAssetId,
         muxPlaybackId: video.muxPlaybackId,
+        bucketPlayback: video.bucketPlayback,
         contentType: video.contentType,
         s3Key: video.s3Key,
       },
@@ -981,6 +992,7 @@ async function loadStackForDelete(ctx: MutationCtx, videoId: Id<"videos">) {
 async function deleteStackVersions(ctx: MutationCtx, versionIds: Id<"videos">[]) {
   for (const versionId of versionIds) {
     await ctx.db.delete(versionId);
+    await scheduleVideoFileCleanup(ctx, versionId);
     await ctx.scheduler.runAfter(0, internal.videos.continueVideoDelete, { videoId: versionId });
   }
 }
@@ -1176,6 +1188,8 @@ export const setUploadInfo = internalMutation({
       muxUploadId: undefined,
       muxAssetId: undefined,
       muxPlaybackId: undefined,
+      externalProcessing: undefined,
+      bucketPlayback: undefined,
       muxAssetStatus: "preparing",
       thumbnailUrl: undefined,
       duration: undefined,
@@ -1266,11 +1280,21 @@ export const reconcileUploadedObjectMetadata = internalMutation({
 export const markAsProcessing = internalMutation({
   args: {
     videoId: v.id("videos"),
+    external: v.optional(
+      v.object({
+        provider: v.union(v.literal("coconut"), v.literal("chunkify")),
+        attempt: v.string(),
+      }),
+    ),
   },
   handler: async (ctx, args) => {
+    const video = await ctx.db.get(args.videoId);
+    if (!video || (video.status !== "uploading" && video.status !== "failed")) return false;
     await ctx.db.patch(args.videoId, {
       status: "processing",
-      muxAssetStatus: "preparing",
+      externalProcessing: args.external,
+      muxAssetId: undefined,
+      muxAssetStatus: args.external ? undefined : "preparing",
       uploadError: undefined,
       s3MultipartUploadId: undefined,
       s3MultipartPartSizeBytes: undefined,
@@ -1278,6 +1302,120 @@ export const markAsProcessing = internalMutation({
       uploadUpdatedAt: Date.now(),
       muxLastPolledAt: Date.now(),
     });
+    return true;
+  },
+});
+
+export const setExternalJob = internalMutation({
+  args: { videoId: v.id("videos"), attempt: v.string(), jobId: v.string() },
+  handler: async (ctx, { videoId, attempt, jobId }) => {
+    const video = await ctx.db.get(videoId);
+    if (video?.status !== "processing" || video.externalProcessing?.attempt !== attempt) return;
+    await ctx.db.patch(videoId, {
+      externalProcessing: { ...video.externalProcessing, jobId },
+      uploadError: undefined,
+    });
+    await ctx.scheduler.runAfter(15_000, internal.videoActions.pollExternalJob, {
+      videoId,
+      attempt,
+      remaining: 480,
+    });
+  },
+});
+
+export const flagUnconfirmedExternalJob = internalMutation({
+  args: { videoId: v.id("videos"), attempt: v.string() },
+  handler: async (ctx, { videoId, attempt }) => {
+    const video = await ctx.db.get(videoId);
+    if (
+      video?.status !== "processing" ||
+      video.externalProcessing?.attempt !== attempt ||
+      video.externalProcessing.jobId
+    )
+      return;
+    await ctx.db.patch(videoId, {
+      uploadError: "The processor did not confirm submission. Contact support to recover the job.",
+    });
+  },
+});
+
+export const getExternalJob = internalQuery({
+  args: { videoId: v.id("videos"), attempt: v.string() },
+  handler: async (ctx, { videoId, attempt }) => {
+    const video = await ctx.db.get(videoId);
+    if (video?.status !== "processing" || video.externalProcessing?.attempt !== attempt)
+      return null;
+    return video.externalProcessing;
+  },
+});
+
+export const publishExternalJob = internalMutation({
+  args: {
+    videoId: v.id("videos"),
+    attempt: v.string(),
+    duration: v.optional(v.number()),
+    output: v.optional(
+      v.object({ prefix: v.string(), playlistKey: v.string(), posterKey: v.string() }),
+    ),
+    thumbnailUrl: v.optional(v.string()),
+  },
+  handler: async (ctx, { videoId, attempt, duration, output, thumbnailUrl }) => {
+    const video = await ctx.db.get(videoId);
+    if (video?.status !== "processing" || video.externalProcessing?.attempt !== attempt) return;
+    await ctx.db.patch(
+      videoId,
+      output
+        ? {
+            status: "ready",
+            bucketPlayback: output,
+            duration,
+            thumbnailUrl,
+            uploadError: undefined,
+          }
+        : {
+            status: "failed",
+            uploadError: "Video processing failed. Retry without re-uploading.",
+          },
+    );
+  },
+});
+
+// Of the given strings, the ones that are ids of existing videos.
+export const existingVideoIds = internalQuery({
+  args: { ids: v.array(v.string()) },
+  handler: async (ctx, { ids }) => {
+    const live: string[] = [];
+    for (const id of ids) {
+      const videoId = ctx.db.normalizeId("videos", id);
+      if (videoId && (await ctx.db.get(videoId))) live.push(id);
+    }
+    return live;
+  },
+});
+
+export const videoExists = internalQuery({
+  args: { videoId: v.id("videos") },
+  handler: async (ctx, { videoId }) => (await ctx.db.get(videoId)) !== null,
+});
+
+// Videos processed before posters were stored as thumbnails.
+export const listBucketVideosWithoutThumbnail = internalQuery({
+  args: {},
+  handler: async (ctx) => {
+    const videos = await ctx.db.query("videos").take(2000);
+    return videos.flatMap((video) =>
+      video.status === "ready" && video.bucketPlayback && !video.thumbnailUrl
+        ? [{ videoId: video._id, posterKey: video.bucketPlayback.posterKey }]
+        : [],
+    );
+  },
+});
+
+export const setBucketThumbnail = internalMutation({
+  args: { videoId: v.id("videos"), thumbnailUrl: v.string() },
+  handler: async (ctx, { videoId, thumbnailUrl }) => {
+    const video = await ctx.db.get(videoId);
+    if (video?.bucketPlayback && !video.thumbnailUrl) await ctx.db.patch(videoId, { thumbnailUrl });
   },
 });
 

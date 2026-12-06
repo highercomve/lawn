@@ -10,6 +10,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { triggerDownload } from "@/lib/download";
 import { formatDuration, formatTimestamp, formatRelativeTime } from "@/lib/utils";
+import { SAMPLE_REVIEW_TOKEN } from "@/lib/sampleReview";
+import { TRIAL_DAYS } from "@/lib/plans";
 import { useVideoPresence } from "@/lib/useVideoPresence";
 import { VideoWatchers } from "@/components/presence/VideoWatchers";
 import { CommentText } from "@/components/comments/CommentText";
@@ -36,6 +38,10 @@ type GrantRequest = {
   requestId: number;
 };
 
+const GUEST_NAME_KEY = "cutroom:guest-name";
+
+type ShareComment = NonNullable<ReturnType<typeof useShareData>["comments"]>[number];
+
 export default function SharePage() {
   const params = useParams({ strict: false });
   const token = params.token as string;
@@ -50,13 +56,15 @@ export default function SharePage() {
     shareToken: string;
     grantToken: string;
   } | null>(null);
-  const grantToken = accessGrant?.shareToken === token ? accessGrant.grantToken : null;
+  const grantToken =
+    accessGrant != null && accessGrant.shareToken === token ? accessGrant.grantToken : null;
   const [hasAttemptedAutoGrant, setHasAttemptedAutoGrant] = useState(false);
   const [grantError, setGrantError] = useState<{
     shareToken: string;
     message: string;
   } | null>(null);
-  const activeGrantError = grantError?.shareToken === token ? grantError.message : null;
+  const activeGrantError =
+    grantError != null && grantError.shareToken === token ? grantError.message : null;
   const [passwordInput, setPasswordInput] = useState("");
   const [passwordError, setPasswordError] = useState(false);
   const [grantRequest, setGrantRequest] = useState<GrantRequest | null>(null);
@@ -67,6 +75,10 @@ export default function SharePage() {
   );
   const [currentTime, setCurrentTime] = useState(0);
   const [commentText, setCommentText] = useState("");
+  const [guestName, setGuestName] = useState("");
+  const isSample = token === SAMPLE_REVIEW_TOKEN;
+  // Notes left on the sample review stay on this screen (see sampleReview.ts).
+  const [sampleNotes, setSampleNotes] = useState<ShareComment[]>([]);
   const [isSubmittingComment, setIsSubmittingComment] = useState(false);
   const [commentError, setCommentError] = useState<string | null>(null);
   const [isDownloading, setIsDownloading] = useState(false);
@@ -74,26 +86,44 @@ export default function SharePage() {
   const playerRef = useRef<VideoPlayerHandle | null>(null);
   const grantRequestIdRef = useRef(0);
   const activeGrantRequestRef = useRef<GrantRequest | null>(null);
-  const isRequestingGrant = grantRequest?.shareToken === token;
+  const isRequestingGrant = grantRequest != null && grantRequest.shareToken === token;
 
   useEffect(() => {
     setIsDownloading(false);
     setDownloadError(null);
   }, [token]);
 
+  // Remember a guest reviewer's name on this device so they type it once.
+  useEffect(() => {
+    try {
+      setGuestName(window.localStorage.getItem(GUEST_NAME_KEY) ?? "");
+    } catch {
+      // Storage can be unavailable (private mode); the field just starts empty.
+    }
+  }, []);
+
   const { shareInfo, videoData, comments } = useShareData({ token, grantToken });
-  const muxPlaybackId = grantToken ? (videoData?.video?.muxPlaybackId ?? null) : null;
+  const bucketPlaybackId =
+    grantToken && videoData?.video?.bucketPlayback
+      ? "bucket:" + videoData.video.bucketPlayback.prefix
+      : null;
+  const muxPlaybackId =
+    bucketPlaybackId ?? (grantToken ? videoData?.video?.muxPlaybackId : null) ?? null;
   const playbackSource = selectMuxPlaybackSource({
     scopeKey: token,
     playbackId: muxPlaybackId,
     recovery: playbackRecovery,
   });
   const activePlaybackRequest =
-    playbackRequest?.scopeKey === token && playbackRequest.playbackId === muxPlaybackId
+    playbackRequest != null &&
+    playbackRequest.scopeKey === token &&
+    playbackRequest.playbackId === muxPlaybackId
       ? playbackRequest
       : null;
   const activePlaybackError =
-    playbackRecoveryError?.scopeKey === token && playbackRecoveryError.playbackId === muxPlaybackId
+    playbackRecoveryError != null &&
+    playbackRecoveryError.scopeKey === token &&
+    playbackRecoveryError.playbackId === muxPlaybackId
       ? playbackRecoveryError.message
       : null;
   const isLoadingPlayback = activePlaybackRequest !== null;
@@ -191,7 +221,7 @@ export default function SharePage() {
     if (!grantToken || !muxPlaybackId) return;
     setPlaybackRecoveryError(null);
     setPlaybackRequest((request) => {
-      if (request?.scopeKey === token && request.playbackId === muxPlaybackId) {
+      if (request != null && request.scopeKey === token && request.playbackId === muxPlaybackId) {
         return request;
       }
       return {
@@ -201,6 +231,11 @@ export default function SharePage() {
       };
     });
   }, [grantToken, muxPlaybackId, playbackSource?.revision, token]);
+
+  useEffect(() => {
+    if (!bucketPlaybackId) return;
+    setPlaybackRequest({ scopeKey: token, playbackId: bucketPlaybackId, revision: 1 });
+  }, [token, bucketPlaybackId]);
 
   const handlePlaybackIssue = useCallback(() => {
     if (!muxPlaybackId || !playbackSource || activePlaybackRequest) return;
@@ -241,7 +276,8 @@ export default function SharePage() {
       .finally(() => {
         if (cancelled) return;
         setPlaybackRequest((current) =>
-          current?.scopeKey === request.scopeKey &&
+          current != null &&
+          current.scopeKey === request.scopeKey &&
           current.playbackId === request.playbackId &&
           current.revision === request.revision
             ? null
@@ -254,11 +290,18 @@ export default function SharePage() {
     };
   }, [activePlaybackRequest, getPlaybackSession, grantToken]);
 
+  const shownComments = useMemo((): ShareComment[] | undefined => {
+    if (comments === undefined) return undefined;
+    if (!sampleNotes.length) return comments;
+    return [...comments, ...sampleNotes].sort((a, b) => a.timestampSeconds - b.timestampSeconds);
+  }, [comments, sampleNotes]);
+
   const flattenedComments = useMemo(() => {
-    if (!comments) return [] as Array<{ _id: string; timestampSeconds: number; resolved: boolean }>;
+    if (!shownComments)
+      return [] as Array<{ _id: string; timestampSeconds: number; resolved: boolean }>;
 
     const markers: Array<{ _id: string; timestampSeconds: number; resolved: boolean }> = [];
-    for (const comment of comments) {
+    for (const comment of shownComments) {
       markers.push({
         _id: comment._id,
         timestampSeconds: comment.timestampSeconds,
@@ -273,11 +316,36 @@ export default function SharePage() {
       }
     }
     return markers;
-  }, [comments]);
+  }, [shownComments]);
 
   const handleSubmitComment = async (event: React.FormEvent) => {
     event.preventDefault();
+    const name = guestName.trim();
     if (!grantToken || !commentText.trim() || isSubmittingComment) return;
+    if (!user && !name) {
+      setCommentError("Add your name so the team knows who left the note.");
+      return;
+    }
+
+    if (isSample) {
+      setSampleNotes((notes) => [
+        ...notes,
+        {
+          _id: `sample-${notes.length}`,
+          _creationTime: Date.now(),
+          userName: user ? (user.fullName ?? "You") : name,
+          text: commentText.trim(),
+          timestampSeconds: currentTime,
+          resolved: false,
+          replies: [],
+          parentId: "",
+          userAvatarUrl: "",
+        },
+      ]);
+      setCommentText("");
+      setCommentError(null);
+      return;
+    }
 
     setIsSubmittingComment(true);
     setCommentError(null);
@@ -286,10 +354,18 @@ export default function SharePage() {
         grantToken,
         text: commentText.trim(),
         timestampSeconds: currentTime,
+        ...(user ? {} : { guestName: name }),
       });
       setCommentText("");
+      if (!user) {
+        try {
+          window.localStorage.setItem(GUEST_NAME_KEY, name);
+        } catch {
+          // Not remembering the name is fine.
+        }
+      }
     } catch {
-      setCommentError("Failed to post comment.");
+      setCommentError("Couldn't post your comment. Try again.");
     } finally {
       setIsSubmittingComment(false);
     }
@@ -343,7 +419,7 @@ export default function SharePage() {
           <CardContent>
             <Link to="/" preload="intent" className="block">
               <Button variant="outline" className="w-full">
-                Go to lawn
+                Go to cutroom
               </Button>
             </Link>
           </CardContent>
@@ -445,9 +521,12 @@ export default function SharePage() {
           <Link
             preload="intent"
             to="/"
-            className="flex items-center gap-2 text-sm font-bold text-[#888] hover:text-[#1a1a1a]"
+            aria-label="cutroom home"
+            className="flex items-center gap-1.5 text-xl font-black tracking-tighter text-[#1a1a1a]"
           >
-            lawn
+            cut
+            <span aria-hidden="true" className="inline-block h-5 w-1 bg-[#7cb87c]" />
+            room.
           </Link>
           <Button
             variant="outline"
@@ -460,6 +539,23 @@ export default function SharePage() {
           </Button>
         </div>
       </header>
+
+      {isSample ? (
+        <div className="border-b-2 border-[#1a1a1a] bg-[#1a1a1a] px-6 py-4 text-[#f0f0e8]">
+          <div className="mx-auto flex max-w-6xl flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-sm leading-relaxed md:text-base">
+              <strong className="font-black text-[#7cb87c]">Sample review.</strong> You&apos;re the
+              client: pick a moment and leave a note. No account needed.
+            </p>
+            <Link
+              to="/sign-up"
+              className="inline-flex shrink-0 items-center justify-center border-2 border-[#f0f0e8] bg-[#2d5a2d] px-4 py-2.5 text-xs font-black tracking-wider whitespace-nowrap text-[#f0f0e8] uppercase hover:bg-[#3a6a3a]"
+            >
+              Start {TRIAL_DAYS}-day free trial →
+            </Link>
+          </div>
+        </div>
+      ) : null}
 
       <main className="mx-auto max-w-6xl space-y-6 p-6">
         {downloadError ? (
@@ -476,7 +572,11 @@ export default function SharePage() {
           {video.description && <p className="mt-1 text-[#888]">{video.description}</p>}
           <div className="mt-2 flex items-center gap-4 text-sm text-[#888]">
             {video.duration && <span className="font-mono">{formatDuration(video.duration)}</span>}
-            {comments && <span>{comments.length} threads</span>}
+            {shownComments && (
+              <span>
+                {shownComments.length} {shownComments.length === 1 ? "comment" : "comments"}
+              </span>
+            )}
             <VideoWatchers watchers={watchers} className="ml-auto" />
           </div>
         </div>
@@ -510,7 +610,7 @@ export default function SharePage() {
               />
             </>
           ) : (
-            <div className="relative aspect-video overflow-hidden rounded-xl border border-zinc-800/80 bg-black shadow-[0_10px_40px_rgba(0,0,0,0.45)]">
+            <div className="relative aspect-video overflow-hidden bg-black">
               {video.thumbnailUrl?.startsWith("http") ? (
                 <img
                   src={video.thumbnailUrl}
@@ -536,43 +636,60 @@ export default function SharePage() {
             <span className="font-mono text-xs text-[#888]">{formatTimestamp(currentTime)}</span>
           </div>
 
-          {isUserLoaded && user ? (
+          {isUserLoaded ? (
             <form onSubmit={handleSubmitComment} className="space-y-2">
               <div className="flex items-center gap-2 text-xs text-[#666]">
                 <Clock className="h-3.5 w-3.5" />
                 Comment at {formatTimestamp(currentTime)}
               </div>
+              {!user ? (
+                <Input
+                  value={guestName}
+                  onChange={(event) => setGuestName(event.target.value)}
+                  placeholder="Your name"
+                  aria-label="Your name"
+                  autoComplete="name"
+                  maxLength={60}
+                />
+              ) : null}
               <Textarea
                 value={commentText}
                 onChange={(event) => setCommentText(event.target.value)}
                 placeholder="Leave a comment..."
+                aria-label={`Comment at ${formatTimestamp(currentTime)}`}
                 className="min-h-[90px]"
               />
               {commentError ? <p className="text-xs text-[#dc2626]">{commentError}</p> : null}
-              <Button type="submit" disabled={!commentText.trim() || isSubmittingComment}>
-                <MessageSquare className="mr-1.5 h-4 w-4" />
-                {isSubmittingComment ? "Posting..." : "Post comment"}
-              </Button>
+              {isSample && sampleNotes.length > 0 ? (
+                <p className="text-xs text-[#2d5a2d]">
+                  This is a sample, so your note stays on your screen. On a real review, the team
+                  sees it right away, on this exact frame.
+                </p>
+              ) : null}
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <Button type="submit" disabled={!commentText.trim() || isSubmittingComment}>
+                  <MessageSquare className="mr-1.5 h-4 w-4" />
+                  {isSubmittingComment ? "Posting..." : "Post comment"}
+                </Button>
+                {!user ? (
+                  <a
+                    href={`/sign-in?redirect_url=${encodeURIComponent(`/share/${token}`)}`}
+                    className="text-xs text-[#666] underline underline-offset-2 hover:text-[#1a1a1a]"
+                  >
+                    No account needed. Have one? Sign in
+                  </a>
+                ) : null}
+              </div>
             </form>
-          ) : (
-            <a
-              href={`/sign-in?redirect_url=${encodeURIComponent(`/share/${token}`)}`}
-              className="inline-flex"
-            >
-              <Button>
-                <MessageSquare className="mr-1.5 h-4 w-4" />
-                Sign in to comment
-              </Button>
-            </a>
-          )}
+          ) : null}
 
-          {comments === undefined ? (
+          {shownComments === undefined ? (
             <p className="text-sm text-[#888]">Loading comments...</p>
-          ) : comments.length === 0 ? (
+          ) : shownComments.length === 0 ? (
             <p className="text-sm text-[#888]">No comments yet.</p>
           ) : (
             <div className="space-y-3">
-              {comments.map((comment) => (
+              {shownComments.map((comment) => (
                 <article key={comment._id} className="border-2 border-[#1a1a1a] bg-[#f0f0e8] p-3">
                   <div className="flex items-center justify-between gap-2">
                     <div className="text-sm font-bold text-[#1a1a1a]">{comment.userName}</div>
@@ -589,9 +706,11 @@ export default function SharePage() {
                   <p className="mt-1 text-sm break-words whitespace-pre-wrap text-[#1a1a1a]">
                     <CommentText text={comment.text} />
                   </p>
-                  <p className="mt-1 text-[11px] text-[#888]">
-                    {formatRelativeTime(comment._creationTime)}
-                  </p>
+                  {isSample ? null : (
+                    <p className="mt-1 text-[11px] text-[#888]">
+                      {formatRelativeTime(comment._creationTime)}
+                    </p>
+                  )}
 
                   {comment.replies.length > 0 ? (
                     <div className="mt-3 ml-4 space-y-2 border-l-2 border-[#1a1a1a] pl-3">
@@ -627,8 +746,13 @@ export default function SharePage() {
         <div className="mx-auto max-w-6xl text-center text-sm text-[#888]">
           Shared via{" "}
           <Link to="/" preload="intent" className="font-bold text-[#1a1a1a] hover:text-[#2d5a2d]">
-            lawn
+            cutroom
           </Link>
+          , a{" "}
+          <a href="https://devcrowd.it/" className="font-bold text-[#1a1a1a] hover:text-[#2d5a2d]">
+            DevCrowdIT
+          </a>{" "}
+          product
         </div>
       </footer>
     </div>

@@ -34,8 +34,8 @@ test("awaits the native Clipboard API before reporting success", async () => {
   });
   setGlobal("document", undefined);
 
-  assert.equal(await copyTextToClipboard("https://lawn.video/watch/one"), true);
-  assert.equal(written, "https://lawn.video/watch/one");
+  assert.equal(await copyTextToClipboard("https://cutroom.devcrowd.it/watch/one"), true);
+  assert.equal(written, "https://cutroom.devcrowd.it/watch/one");
 });
 
 test("falls back to execCommand when the native Clipboard API rejects", async () => {

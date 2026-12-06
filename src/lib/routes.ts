@@ -14,6 +14,11 @@ export function projectPath(teamSlug: string, projectId: string) {
   return `/dashboard/${teamSlug}/${projectId}`;
 }
 
+export function projectAssetsPath(teamSlug: string, projectId: string, folderId?: string) {
+  const root = `/dashboard/${teamSlug}/${projectId}/assets`;
+  return folderId ? `${root}/${folderId}` : root;
+}
+
 export function videoPath(teamSlug: string, projectId: string, videoId: string) {
   return `/dashboard/${teamSlug}/${projectId}/${videoId}`;
 }

@@ -1,0 +1,14 @@
+node_modules
+dist
+.convex
+.env*
+!.env.example
+.git
+.vercel
+.conductor
+.claude
+.agents
+test-results
+playwright-report
+coverage
+*.tsbuildinfo

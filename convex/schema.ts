@@ -12,19 +12,58 @@ const searchEntryFields = {
 };
 
 export default defineSchema({
+  projectAssets: defineTable({
+    projectId: v.id("projects"),
+    // Missing means the root of the project's Assets.
+    folderId: v.optional(v.id("projectAssetFolders")),
+    owner: v.string(),
+    filename: v.string(),
+    size: v.number(),
+    key: v.string(),
+    ready: v.boolean(),
+  })
+    .index("by_project", ["projectId", "ready"])
+    .index("by_folder_name", ["projectId", "folderId", "ready", "filename"]),
+  projectAssetFolders: defineTable({
+    projectId: v.id("projects"),
+    // Missing means a top-level folder.
+    parentId: v.optional(v.id("projectAssetFolders")),
+    name: v.string(),
+    createdBy: v.string(),
+  }).index("by_parent", ["projectId", "parentId", "name"]),
   teams: defineTable({
     name: v.string(),
     slug: v.string(),
     ownerClerkId: v.string(),
-    plan: v.union(v.literal("basic"), v.literal("pro"), v.literal("free"), v.literal("team")),
+    plan: v.union(
+      v.literal("basic"),
+      v.literal("pro"),
+      v.literal("studio"),
+      v.literal("free"),
+      v.literal("team"),
+    ),
+    // Deprecated: Stripe billing from before the move to Polar. Kept optional
+    // so existing rows still validate; nothing reads them anymore.
     stripeCustomerId: v.optional(v.string()),
     stripeSubscriptionId: v.optional(v.string()),
     stripePriceId: v.optional(v.string()),
+    // Polar billing, kept in sync by the Polar webhook (see polarBilling.ts).
+    // The team's _id is the Polar customer's external ID.
+    polarCustomerId: v.optional(v.string()),
+    polarSubscriptionId: v.optional(v.string()),
+    polarProductId: v.optional(v.string()),
+    // Unix seconds.
+    billingPeriodEnd: v.optional(v.number()),
+    billingCancelAtPeriodEnd: v.optional(v.boolean()),
     billingStatus: v.optional(v.string()),
+    // Complimentary plan set by an operator (billing:setTeamCompPlan, admin key
+    // only). While set, the team has this plan and counts as subscribed without
+    // paying; Polar syncing never touches it.
+    compPlan: v.optional(v.union(v.literal("basic"), v.literal("pro"), v.literal("studio"))),
+    compNote: v.optional(v.string()),
   })
     .index("by_slug", ["slug"])
-    .index("by_stripe_customer_id", ["stripeCustomerId"])
-    .index("by_stripe_subscription_id", ["stripeSubscriptionId"]),
+    .index("by_polar_subscription_id", ["polarSubscriptionId"]),
 
   teamMembers: defineTable({
     teamId: v.id("teams"),
@@ -80,6 +119,20 @@ export default defineSchema({
     // version switcher is hidden. Unset/true means viewers can browse versions.
     // Kept consistent across every version in a stack (see setPublicVersionBrowsing).
     allowPublicVersionBrowsing: v.optional(v.boolean()),
+    externalProcessing: v.optional(
+      v.object({
+        provider: v.union(v.literal("coconut"), v.literal("chunkify")),
+        attempt: v.string(),
+        jobId: v.optional(v.string()),
+      }),
+    ),
+    bucketPlayback: v.optional(
+      v.object({
+        prefix: v.string(),
+        playlistKey: v.string(),
+        posterKey: v.string(),
+      }),
+    ),
     // Mux video references
     muxUploadId: v.optional(v.string()),
     muxAssetId: v.optional(v.string()),
@@ -133,6 +186,24 @@ export default defineSchema({
     .index("by_status_and_upload_updated_at", ["status", "uploadUpdatedAt"])
     .index("by_status_and_mux_last_polled_at", ["status", "muxLastPolledAt"]),
 
+  // 14-day money-back guarantee (convex/refunds.ts). A pending or completed
+  // row blocks any further refund for the same user, team or email.
+  refundRequests: defineTable({
+    teamId: v.id("teams"),
+    userClerkId: v.string(),
+    emailKey: v.string(),
+    status: v.union(v.literal("pending"), v.literal("completed"), v.literal("failed")),
+    polarOrderId: v.optional(v.string()),
+    amount: v.optional(v.number()),
+    currency: v.optional(v.string()),
+    reason: v.optional(v.string()),
+    error: v.optional(v.string()),
+    createdAt: v.number(),
+  })
+    .index("by_user_clerk_id", ["userClerkId"])
+    .index("by_team_id", ["teamId"])
+    .index("by_email_key", ["emailKey"]),
+
   cronLocks: defineTable({
     name: v.string(),
     owner: v.string(),
@@ -148,6 +219,9 @@ export default defineSchema({
     timestampSeconds: v.number(),
     parentId: v.optional(v.id("comments")),
     resolved: v.boolean(),
+    // Set when a share-link viewer commented without signing in. userClerkId is
+    // then "guest:<share grant id>", not a Clerk user.
+    isGuest: v.optional(v.boolean()),
   })
     .index("by_video", ["videoId"])
     .index("by_video_and_timestamp", ["videoId", "timestampSeconds"])

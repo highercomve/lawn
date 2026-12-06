@@ -12,14 +12,14 @@
 #      CONVEX_DEPLOYMENT=dev:... value that .env.local was copied in with.
 #   2. Seeds the deployment's environment variables (a fresh local backend
 #      starts with NONE), which is required for `convex dev` to push functions:
-#        - Stripe / Clerk / Chunkify / Autumn secrets found in .env.local
+#        - Polar / Clerk / Chunkify / Autumn secrets found in .env.local
 #        - CLERK_JWT_ISSUER_DOMAIN, derived from VITE_CLERK_PUBLISHABLE_KEY
 #          (push-blocking, and not stored in .env.local)
 #
 # Secrets that live ONLY in the Convex cloud dashboard (not in .env.local) are
 # read at runtime, so the push still succeeds without them. To use the matching
 # feature locally, add them to .env.convex.local (git-ignored, auto-seeded):
-#   - RAILWAY_* : S3-compatible storage (video file uploads)
+#   - S3_*      : S3-compatible storage (video file uploads)
 #   - MUX_*     : Mux video encoding / playback
 #
 set -uo pipefail
@@ -64,7 +64,7 @@ echo "convex-local-setup: seeding deployment environment variables..."
 seed="$(mktemp)"
 trap 'rm -f "$seed"' EXIT
 # Backend runtime secrets only; drop client (VITE_) and selection (CONVEX_) vars.
-grep -hE '^(STRIPE_|CLERK_|CHUNKIFY_|AUTUMN_|RAILWAY_|MUX_)' .env.local .env.convex.local 2>/dev/null \
+grep -hE '^(POLAR_|CLERK_|CHUNKIFY_|COCONUT_|VIDEO_PROCESSOR=|REVIEW_MEDIA_SIGNING_KEY=|AUTUMN_|S3_|RAILWAY_|MUX_)' .env.local .env.convex.local 2>/dev/null \
   | grep -vE '^VITE_' > "$seed" || true
 # Derive CLERK_JWT_ISSUER_DOMAIN from the Clerk publishable key when not provided.
 # A Clerk pk_(test|live)_ key base64-encodes "<frontend-api-host>$"; the JWT

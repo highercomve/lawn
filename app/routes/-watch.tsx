@@ -73,18 +73,24 @@ export default function WatchPage() {
   const [mobileCommentsOpen, setMobileCommentsOpen] = useState(false);
   const [sidebarCollapsed, toggleSidebarCollapsed] = useSidebarCollapsed();
   const playerRef = useRef<VideoPlayerHandle | null>(null);
-  const muxPlaybackId = videoData?.video?.muxPlaybackId ?? null;
+  const bucketPlaybackId = videoData?.video?.bucketPlayback
+    ? "bucket:" + videoData.video.bucketPlayback.prefix
+    : null;
+  const muxPlaybackId = bucketPlaybackId ?? videoData?.video?.muxPlaybackId ?? null;
   const playbackSource = selectMuxPlaybackSource({
     scopeKey: publicId,
     playbackId: muxPlaybackId,
     recovery: playbackRecovery,
   });
   const activePlaybackRequest =
-    playbackRequest?.scopeKey === publicId && playbackRequest.playbackId === muxPlaybackId
+    playbackRequest != null &&
+    playbackRequest.scopeKey === publicId &&
+    playbackRequest.playbackId === muxPlaybackId
       ? playbackRequest
       : null;
   const activePlaybackError =
-    playbackRecoveryError?.scopeKey === publicId &&
+    playbackRecoveryError != null &&
+    playbackRecoveryError.scopeKey === publicId &&
     playbackRecoveryError.playbackId === muxPlaybackId
       ? playbackRecoveryError.message
       : null;
@@ -99,7 +105,11 @@ export default function WatchPage() {
     if (!muxPlaybackId) return;
     setPlaybackRecoveryError(null);
     setPlaybackRequest((request) => {
-      if (request?.scopeKey === publicId && request.playbackId === muxPlaybackId) {
+      if (
+        request != null &&
+        request.scopeKey === publicId &&
+        request.playbackId === muxPlaybackId
+      ) {
         return request;
       }
       return {
@@ -109,6 +119,11 @@ export default function WatchPage() {
       };
     });
   }, [muxPlaybackId, playbackSource?.revision, publicId]);
+
+  useEffect(() => {
+    if (!bucketPlaybackId) return;
+    setPlaybackRequest({ scopeKey: publicId, playbackId: bucketPlaybackId, revision: 1 });
+  }, [publicId, bucketPlaybackId]);
 
   const handlePlaybackIssue = useCallback(() => {
     if (!muxPlaybackId || !playbackSource || activePlaybackRequest) return;
@@ -149,7 +164,8 @@ export default function WatchPage() {
       .finally(() => {
         if (cancelled) return;
         setPlaybackRequest((current) =>
-          current?.scopeKey === request.scopeKey &&
+          current != null &&
+          current.scopeKey === request.scopeKey &&
           current.playbackId === request.playbackId &&
           current.revision === request.revision
             ? null
@@ -269,7 +285,7 @@ export default function WatchPage() {
           <CardContent>
             <Link to="/" preload="intent" className="block">
               <Button variant="outline" className="w-full">
-                Go to lawn
+                Go to cutroom
               </Button>
             </Link>
           </CardContent>
@@ -290,7 +306,7 @@ export default function WatchPage() {
             to="/"
             className="flex items-center gap-2 text-sm font-bold text-[#888] hover:text-[#1a1a1a]"
           >
-            lawn
+            cutroom
           </Link>
           <div className="h-4 w-[2px] bg-[#1a1a1a]/20" />
           <h1 className="max-w-[150px] truncate text-base font-black sm:max-w-[300px]">

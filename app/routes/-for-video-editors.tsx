@@ -6,13 +6,13 @@ const painPoints = [
     id: "01",
     title: "CLIENTS DON'T KNOW TIMECODES",
     description:
-      'Your client says "around the middle somewhere, you know, after the thing." With lawn, they click on the video and their comment lands on that exact frame. No timecode math. No guessing.',
+      'Your client says "around the middle somewhere, you know, after the thing." With cutroom, they click on the video and their comment lands on that exact frame. No timecode math. No guessing.',
   },
   {
     id: "02",
     title: "UPLOAD, WAIT, TRANSCODE, WAIT",
     description:
-      "You just exported a 12GB ProRes and now you need to wait 20 minutes for it to process. lawn uses Mux-powered playback — upload your file, get a link, share it. Seconds, not minutes.",
+      "You just exported a 12GB ProRes and now you need to wait 20 minutes for it to process. cutroom uses Mux-powered playback — upload your file, get a link, share it. Seconds, not minutes.",
   },
   {
     id: "03",
@@ -24,7 +24,7 @@ const painPoints = [
     id: "04",
     title: "10 REVIEWERS = 10 SEATS = $$$",
     description:
-      "The director, the producer, the client, the client's wife, the intern who somehow has opinions — they all need access. lawn is $5/month flat. Invite literally everyone.",
+      "The director, the producer, the client, the client's wife, the intern who somehow has opinions — they all need access. cutroom is one flat price for the whole team, from $9/month. Invite literally everyone.",
   },
 ];
 
@@ -63,7 +63,7 @@ export default function ForVideoEditors() {
           </h1>
           <p className="mb-12 max-w-3xl text-xl font-medium text-[#888] md:text-2xl">
             Your client said "make it pop" on a 47-minute timeline. You deserve a review tool that
-            at least tells you where they meant. lawn gives you frame-accurate feedback, instant
+            at least tells you where they meant. cutroom gives you frame-accurate feedback, instant
             playback, and a workflow that doesn't fight your NLE.
           </p>
           <div className="flex flex-col gap-4 sm:flex-row">
@@ -74,7 +74,7 @@ export default function ForVideoEditors() {
               START FREE TRIAL
             </Link>
             <div className="flex items-center gap-3 px-4">
-              <span className="text-2xl font-black">$5/mo</span>
+              <span className="text-2xl font-black">From $9/mo</span>
               <span className="text-sm font-bold tracking-wider text-[#888] uppercase">
                 flat, not per seat
               </span>
@@ -90,7 +90,7 @@ export default function ForVideoEditors() {
             THE PAIN IS REAL.
           </h2>
           <p className="mx-auto mb-16 max-w-2xl text-center text-lg font-medium text-[#888]">
-            Every editor knows these problems. We built lawn to fix them.
+            Every editor knows these problems. We built cutroom to fix them.
           </p>
 
           <div className="grid grid-cols-1 gap-8 md:grid-cols-2">
@@ -157,14 +157,14 @@ export default function ForVideoEditors() {
       <section className="border-b-2 border-[#1a1a1a] bg-[#2d5a2d] px-6 py-24 text-[#f0f0e8] md:py-32">
         <div className="mx-auto max-w-5xl text-center">
           <h2 className="mb-8 text-6xl leading-[0.85] font-black tracking-tighter uppercase md:text-8xl lg:text-9xl">
-            $5/MONTH.
+            ONE PRICE.
             <br />
             <span className="text-[#7cb87c]">NOT PER USER.</span>
             <br />
-            TOTAL.
+            FROM $9.
           </h2>
           <p className="mx-auto mb-4 max-w-2xl text-xl font-medium text-[#f0f0e8]/80 md:text-2xl">
-            Unlimited seats. Unlimited projects. Unlimited reviewers. Your entire team, your
+            Unlimited members. Unlimited projects. Unlimited reviewers. Your entire team, your
             clients, your client's clients — everyone gets access for one flat price.
           </p>
           <p className="text-lg font-bold text-[#7cb87c]">
@@ -180,7 +180,7 @@ export default function ForVideoEditors() {
             START EDITING FASTER.
           </h2>
           <p className="mb-12 max-w-xl text-xl font-medium text-[#888]">
-            Free trial, no credit card. Set up your first review in under a minute.
+            7-day free trial, cancel anytime. Set up your first review in under a minute.
           </p>
           <Link
             to="/sign-up"

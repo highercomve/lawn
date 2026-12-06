@@ -159,7 +159,7 @@ export function DashboardHeader({
           )}
           {...prewarmHomeIntentHandlers}
         >
-          lawn.
+          cutroom.
         </Link>
         {first && (
           <BreadcrumbSegment
@@ -193,9 +193,9 @@ export function DashboardHeader({
         <UserButton
           appearance={{
             variables: {
-              colorText: "#1a1a1a",
-              colorTextSecondary: "#888",
-              colorBackground: "#f0f0e8",
+              colorForeground: "var(--foreground)",
+              colorMutedForeground: "var(--foreground-muted)",
+              colorBackground: "var(--background)",
             },
             elements: {
               avatarBox: "w-8 h-8 rounded-none border-2 border-[#1a1a1a]",

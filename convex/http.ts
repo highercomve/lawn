@@ -1,66 +1,57 @@
-import { registerRoutes } from "@convex-dev/stripe";
+import { webhooks } from "@polar-sh/sdk/2026-10";
 import { httpRouter } from "convex/server";
 import { httpAction } from "./_generated/server";
-import type Stripe from "stripe";
-import { components, internal } from "./_generated/api";
+import { internal } from "./_generated/api";
+import { subscriptionSyncData } from "./polarClient";
 
 const http = httpRouter();
 
-function getSubscriptionPriceId(subscription: Stripe.Subscription): string | undefined {
-  return subscription.items.data[0]?.price?.id;
-}
+// Polar billing webhook. Configure it in Polar with the URL
+// https://<convex site>/polar/events and the subscription.* events.
+http.route({
+  path: "/polar/events",
+  method: "POST",
+  handler: httpAction(async (ctx, request) => {
+    const secret = process.env.POLAR_WEBHOOK_SECRET;
+    if (!secret) {
+      console.error("POLAR_WEBHOOK_SECRET is not configured");
+      return new Response("Webhook not configured", { status: 500 });
+    }
 
-function getSubscriptionOrgId(subscription: Stripe.Subscription): string | undefined {
-  const orgId = subscription.metadata.orgId;
-  return typeof orgId === "string" && orgId.length > 0 ? orgId : undefined;
-}
+    const rawBody = await request.text();
+    let event;
+    try {
+      event = await webhooks.validateEvent(
+        rawBody,
+        {
+          "webhook-id": request.headers.get("webhook-id") ?? "",
+          "webhook-timestamp": request.headers.get("webhook-timestamp") ?? "",
+          "webhook-signature": request.headers.get("webhook-signature") ?? "",
+        },
+        secret,
+      );
+    } catch (error) {
+      if (error instanceof webhooks.PolarWebhookVerificationError) {
+        return new Response("Invalid signature", { status: 403 });
+      }
+      if (error instanceof webhooks.PolarWebhookUnknownTypeError) {
+        // Event types this API version doesn't know about: acknowledge them.
+        return new Response("Ignored", { status: 202 });
+      }
+      console.error("Polar webhook rejected", error);
+      return new Response("Invalid payload", { status: 400 });
+    }
 
-registerRoutes(http, components.stripe, {
-  webhookPath: "/stripe/webhook",
-  events: {
-    "customer.subscription.created": async (
-      ctx,
-      event: Stripe.Event & { type: "customer.subscription.created" },
-    ) => {
-      const subscription = event.data.object as Stripe.Subscription;
-      await ctx.runMutation(internal.billing.syncTeamSubscriptionFromWebhook, {
-        orgId: getSubscriptionOrgId(subscription),
-        stripeCustomerId:
-          typeof subscription.customer === "string" ? subscription.customer : undefined,
-        stripeSubscriptionId: subscription.id,
-        stripePriceId: getSubscriptionPriceId(subscription),
-        status: subscription.status,
-      });
-    },
-    "customer.subscription.updated": async (
-      ctx,
-      event: Stripe.Event & { type: "customer.subscription.updated" },
-    ) => {
-      const subscription = event.data.object as Stripe.Subscription;
-      await ctx.runMutation(internal.billing.syncTeamSubscriptionFromWebhook, {
-        orgId: getSubscriptionOrgId(subscription),
-        stripeCustomerId:
-          typeof subscription.customer === "string" ? subscription.customer : undefined,
-        stripeSubscriptionId: subscription.id,
-        stripePriceId: getSubscriptionPriceId(subscription),
-        status: subscription.status,
-      });
-    },
-    "customer.subscription.deleted": async (
-      ctx,
-      event: Stripe.Event & { type: "customer.subscription.deleted" },
-    ) => {
-      const subscription = event.data.object as Stripe.Subscription;
-      await ctx.runMutation(internal.billing.syncTeamSubscriptionFromWebhook, {
-        orgId: getSubscriptionOrgId(subscription),
-        stripeCustomerId:
-          typeof subscription.customer === "string" ? subscription.customer : undefined,
-        stripeSubscriptionId: subscription.id,
-        stripePriceId: getSubscriptionPriceId(subscription),
-        status: subscription.status,
-      });
-    },
-  },
+    if (event.type.startsWith("subscription.")) {
+      const subscription = (event as Extract<typeof event, { type: "subscription.updated" }>).data;
+      await ctx.runMutation(
+        internal.billing.syncTeamSubscriptionFromPolar,
+        subscriptionSyncData(subscription),
+      );
+    }
+
+    return new Response("OK", { status: 202 });
+  }),
 });
 
 http.route({
@@ -91,6 +82,39 @@ http.route({
   handler: httpAction(async () => {
     return new Response("OK", { status: 200 });
   }),
+});
+
+http.route({
+  pathPrefix: "/review-media/",
+  method: "GET",
+  handler: httpAction(async (ctx, request) => {
+    const headers = new Headers({
+      "Access-Control-Allow-Origin": "*",
+      "Cache-Control": "private, no-store",
+      "Referrer-Policy": "no-referrer",
+    });
+    try {
+      // Self-hosted Convex serves HTTP actions under a prefix (/http), so
+      // match from the route segment rather than the start of the path.
+      const pathname = new URL(request.url).pathname;
+      const start = pathname.indexOf("/review-media/");
+      const media = await ctx.runAction(internal.videoActions.getBucketMedia, {
+        path: start >= 0 ? pathname.slice(start) : pathname,
+      });
+      if (media.location) headers.set("Location", media.location);
+      if (media.body) headers.set("Content-Type", "application/vnd.apple.mpegurl");
+      return new Response(media.body, { status: media.status, headers });
+    } catch {
+      return new Response(null, { status: 404, headers });
+    }
+  }),
+});
+
+// Status is verified by polling Coconut's authenticated Jobs API.
+http.route({
+  path: "/coconut/events",
+  method: "POST",
+  handler: httpAction(async () => new Response(null, { status: 204 })),
 });
 
 export default http;

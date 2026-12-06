@@ -1,6 +1,7 @@
 import { ConvexError, v } from "convex/values";
+import { internal } from "./_generated/api";
 import { query } from "./_generated/server";
-import { internalMutation, mutation } from "./functions";
+import { mutation } from "./functions";
 import {
   getUser,
   identityAvatarUrl,
@@ -421,7 +422,7 @@ export const deleteTeam = mutation({
   handler: async (ctx, args) => {
     await requireTeamAccess(ctx, args.teamId, "owner");
     const subscriptionState = await getTeamSubscriptionState(ctx, args.teamId);
-    if (subscriptionState.hasActiveSubscription) {
+    if (subscriptionState.hasPaidSubscription) {
       throw new Error(
         "Cannot delete a team with an active subscription. Cancel billing first in team settings.",
       );
@@ -462,23 +463,28 @@ export const deleteTeam = mutation({
         await deleteVideoAndDependents(ctx, video._id);
       }
 
+      const assets = await ctx.db
+        .query("projectAssets")
+        .withIndex("by_project", (q) => q.eq("projectId", project._id))
+        .collect();
+      for (const asset of assets) {
+        await ctx.db.delete(asset._id);
+        if (asset.ready) {
+          await ctx.scheduler.runAfter(0, internal.projectAssetActions.deleteObject, {
+            key: asset.key,
+          });
+        }
+      }
+
+      const assetFolders = await ctx.db
+        .query("projectAssetFolders")
+        .withIndex("by_parent", (q) => q.eq("projectId", project._id))
+        .collect();
+      for (const folder of assetFolders) await ctx.db.delete(folder._id);
+
       await ctx.db.delete(project._id);
     }
 
     await ctx.db.delete(args.teamId);
-  },
-});
-
-export const linkStripeCustomer = internalMutation({
-  args: {
-    teamId: v.id("teams"),
-    stripeCustomerId: v.string(),
-  },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    await ctx.db.patch(args.teamId, {
-      stripeCustomerId: args.stripeCustomerId,
-    });
-    return null;
   },
 });

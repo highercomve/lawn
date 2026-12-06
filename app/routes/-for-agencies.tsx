@@ -4,9 +4,9 @@ import { MarketingLayout } from "@/components/MarketingLayout";
 const painPoints = [
   {
     id: "01",
-    title: "ADDING A FREELANCER SHOULDN'T COST $19/MO",
+    title: "ADDING A FREELANCER SHOULDN'T COST $15/MO",
     description:
-      'You hired them for a two-week project. Why are you paying a monthly seat fee? lawn is $5/month total. Unlimited seats. Add your whole roster — full-timers, freelancers, that one intern who\'s "really good at Premiere."',
+      'You hired them for a two-week project. Why are you paying a monthly seat fee? cutroom is one flat price for the whole team. Unlimited members. Add your whole roster — full-timers, freelancers, that one intern who\'s "really good at Premiere."',
   },
   {
     id: "02",
@@ -30,25 +30,25 @@ const painPoints = [
 
 const comparisons = [
   {
-    size: "5-PERSON TEAM",
-    competitor: "$95",
-    lawn: "$5",
-    saved: "$1,080",
+    size: "3-PERSON TEAM",
+    competitor: "$45",
+    cutroom: "$25",
+    saved: "$240",
     commentary: "That's a lot of coffee.",
   },
   {
-    size: "10-PERSON TEAM",
-    competitor: "$190",
-    lawn: "$5",
-    saved: "$2,220",
+    size: "5-PERSON TEAM",
+    competitor: "$75",
+    cutroom: "$25",
+    saved: "$600",
     commentary: "A nice camera lens, actually.",
   },
   {
-    size: "15 + FREELANCERS",
-    competitor: "$285+",
-    lawn: "$5",
-    saved: "$3,360+",
-    commentary: "Almost enough for one more freelancer.",
+    size: "6 + FREELANCERS",
+    competitor: "Pro stops at 5",
+    cutroom: "$25",
+    saved: "Every seat",
+    commentary: "Frame.io Pro caps at 5 members. We never cap.",
   },
 ];
 
@@ -78,8 +78,8 @@ export default function ForAgencies() {
               wasn't built for you. It was built to charge you more.
             </p>
             <p className="mt-4 text-lg font-medium text-[#888]">
-              lawn is video review for creative teams. Unlimited seats. $5/month. The whole agency,
-              not per editor.
+              cutroom is video review for creative teams. Unlimited members, from $9/month. The
+              whole agency, not per editor.
             </p>
           </div>
           <div className="mt-12 flex flex-col gap-4 sm:flex-row">
@@ -90,9 +90,9 @@ export default function ForAgencies() {
               START YOUR TEAM
             </Link>
             <div className="border-2 border-[#1a1a1a] bg-[#f0f0e8] px-8 py-5 shadow-[8px_8px_0px_0px_var(--shadow-color)]">
-              <span className="block text-3xl leading-none font-black">$5/mo</span>
+              <span className="block text-3xl leading-none font-black">From $9/mo</span>
               <span className="mt-1 block text-xs font-bold tracking-wider text-[#888] uppercase">
-                Unlimited seats. Seriously.
+                Unlimited members. Seriously.
               </span>
             </div>
           </div>
@@ -146,8 +146,8 @@ export default function ForAgencies() {
                 MATH.
               </h2>
               <p className="max-w-sm text-xl font-medium text-[#888]">
-                Frame.io charges $19/user/month. lawn charges $5/month total. Here's what that looks
-                like at agency scale.
+                Frame.io Pro is $15 per member per month, up to 5 members. cutroom Pro is $25 a
+                month for the whole team. Here's what that looks like at agency scale.
               </p>
             </div>
 
@@ -175,13 +175,15 @@ export default function ForAgencies() {
                           FRAME.IO
                         </span>
                         <span className="text-3xl font-black text-[#dc2626]">{row.competitor}</span>
-                        <span className="text-sm font-bold text-[#888]">/mo</span>
+                        {row.competitor.startsWith("$") && (
+                          <span className="text-sm font-bold text-[#888]">/mo</span>
+                        )}
                       </div>
                       <div className="flex-1 border-b-2 border-[#1a1a1a] bg-[#f0f0e8] p-6 sm:border-r-2 sm:border-b-0 md:p-8">
                         <span className="mb-1 block text-xs font-bold tracking-widest text-[#888]">
-                          LAWN
+                          CUTROOM
                         </span>
-                        <span className="text-3xl font-black text-[#2d5a2d]">{row.lawn}</span>
+                        <span className="text-3xl font-black text-[#2d5a2d]">{row.cutroom}</span>
                         <span className="text-sm font-bold text-[#888]">/mo</span>
                       </div>
                       <div className="flex-1 bg-[#f0f0e8] p-6 md:p-8">
@@ -199,7 +201,7 @@ export default function ForAgencies() {
               <div className="border-2 border-[#1a1a1a] bg-[#1a1a1a] p-6 text-[#f0f0e8] md:p-8">
                 <p className="text-lg font-bold">
                   <span className="text-[#7cb87c]">The pattern:</span> They charge more as you grow.
-                  We don't. Your 50th seat costs the same as your first — $0 extra.
+                  We don't. Your 50th member costs the same as your first — $0 extra.
                 </p>
               </div>
             </div>
@@ -216,7 +218,7 @@ export default function ForAgencies() {
             TEAM.
           </h2>
           <p className="mb-4 max-w-lg text-xl font-medium md:text-2xl">
-            $5/month. Unlimited seats. Unlimited projects. No per-user pricing. Ever.
+            From $9/month. Unlimited members. Unlimited projects. No per-user pricing. Ever.
           </p>
           <p className="mb-12 text-lg font-medium text-[#f0f0e8]/60">
             Set up takes about 2 minutes. Your first freelancer will thank you.

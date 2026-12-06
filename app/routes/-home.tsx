@@ -1,29 +1,196 @@
-import { useState, useEffect } from "react";
 import { Link } from "@tanstack/react-router";
 import { MarketingFooter } from "@/components/MarketingFooter";
+import { PlanCards } from "@/components/PlanCards";
+import { FRAMEIO_PRO, PLANS, STARTING_PRICE_USD, TRIAL_DAYS } from "@/lib/plans";
+import { SAMPLE_REVIEW_PATH } from "@/lib/sampleReview";
 
-function HomeNavActions({ scrolled }: { scrolled: boolean }) {
-  const startClassName = `inline-flex min-w-[76px] justify-center px-4 py-2 border-2 transition-colors ${scrolled ? "border-[#1a1a1a] hover:bg-[#1a1a1a] hover:text-[#f0f0e8]" : "border-[#f0f0e8] hover:bg-[#f0f0e8] hover:text-[#1a1a1a]"}`;
+const BASIC_PLAN = PLANS[0];
+const PRO_PLAN = PLANS[1];
+const STUDIO_PLAN = PLANS[PLANS.length - 1];
+const TEAM_SIZE = 5;
+const FRAMEIO_TEAM_MONTHLY = FRAMEIO_PRO.pricePerMemberUsd * TEAM_SIZE;
+const YEARLY_SAVINGS = (FRAMEIO_TEAM_MONTHLY - BASIC_PLAN.priceUsd) * 12;
 
+const TRIAL_CTA = `Start ${TRIAL_DAYS}-day free trial`;
+const REASSURANCE = `${TRIAL_DAYS}\u2011day free trial · 14\u2011day money\u2011back guarantee · cancel anytime`;
+
+const primaryButton =
+  "inline-flex items-center justify-center gap-2 border-2 border-[#1a1a1a] bg-[#2d5a2d] font-black tracking-wider text-[#f0f0e8] uppercase transition-colors hover:bg-[#3a6a3a] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#1a1a1a]";
+
+function HomeNav() {
   return (
-    <Link to="/sign-in" className={startClassName}>
-      Log in
-    </Link>
+    <nav className="sticky top-0 z-50 border-b-2 border-[#1a1a1a] bg-[#f0f0e8]">
+      <div className="mx-auto flex h-14 max-w-7xl items-center justify-between px-4 md:h-16 md:px-10">
+        <Link
+          to="/"
+          aria-label="cutroom home"
+          className="flex items-center gap-1.5 text-xl font-black tracking-tighter md:text-[22px]"
+        >
+          cut
+          <span aria-hidden="true" className="inline-block h-5 w-1 bg-[#7cb87c] md:h-[22px]" />
+          room.
+        </Link>
+        <div className="flex items-center gap-4 text-xs font-bold tracking-widest uppercase md:gap-7 md:text-[13px]">
+          <a href="#pricing" className="hidden underline-offset-4 hover:underline md:block">
+            Pricing
+          </a>
+          <Link
+            to="/compare/frameio"
+            className="hidden underline-offset-4 hover:underline md:block"
+          >
+            Compare
+          </Link>
+          <Link to="/sign-in" className="py-3 underline-offset-4 hover:underline">
+            Log in
+          </Link>
+          <Link
+            to="/sign-up"
+            className={`${primaryButton} px-3 py-2.5 text-xs shadow-[3px_3px_0px_0px_var(--shadow-color)] md:px-4 md:text-[13px] md:shadow-[4px_4px_0px_0px_var(--shadow-color)]`}
+          >
+            Start free trial
+          </Link>
+        </div>
+      </div>
+    </nav>
+  );
+}
+
+const PREVIEW_COMMENTS = [
+  { pin: 1, time: "00:24", who: "Ana · client", text: "Can this shot be a little warmer?" },
+  { pin: 2, time: "01:12", who: "Ana · client", text: "Make the logo 10% bigger here." },
+];
+const ACTIVE_PIN = 2;
+
+// A drawn preview of the review screen: one shot, the client's note pinned to
+// the thing it's about, and the same note on the scrubber and in the list.
+function ReviewPreview() {
+  return (
+    <figure
+      aria-label="Example: a client's note pinned to the logo in a frame, at timecode 01:12"
+      className="border-2 border-[#1a1a1a] bg-white shadow-[8px_8px_0px_0px_var(--shadow-color)] md:shadow-[12px_12px_0px_0px_var(--shadow-color)]"
+    >
+      <div className="hidden items-center justify-between border-b-2 border-[#1a1a1a] px-3.5 py-2.5 text-xs font-bold md:flex">
+        <span>norte-brand-film_v3.mp4</span>
+        <span className="font-semibold text-[#5c5c56]">2 comments</span>
+      </div>
+      <div
+        aria-hidden="true"
+        className="relative aspect-[16/7] overflow-hidden md:aspect-video"
+        style={{
+          background: "linear-gradient(180deg, #e9b77a 0%, #d98f5c 48%, #7a4a34 49%, #3b2a22 100%)",
+        }}
+      >
+        <div className="absolute top-[16%] left-[14%] aspect-square w-[9%] rounded-full bg-[#f6dca8] opacity-90" />
+        <div className="absolute right-[12%] bottom-[22%] flex h-[38%] w-[38%] items-center justify-center border-[3px] border-[#1a1a1a] bg-[#f0f0e8]">
+          <span className="text-[clamp(14px,3.2vw,30px)] font-black tracking-tighter text-[#1a1a1a]">
+            NORTE.
+          </span>
+        </div>
+        <div className="absolute right-[10%] bottom-[19%] h-[44%] w-[42%] border-2 border-dashed border-[#7cb87c]" />
+        <span className="absolute right-[6%] bottom-[56%] flex size-7 items-center justify-center rounded-full border-2 border-[#1a1a1a] bg-[#7cb87c] text-xs font-black md:size-[30px] md:text-[13px]">
+          {ACTIVE_PIN}
+        </span>
+      </div>
+      <div className="flex items-center gap-3 bg-[#1a1a1a] px-3.5 py-2.5 text-xs text-[#f0f0e8]">
+        <span>01:12</span>
+        <div className="relative h-1.5 flex-1 bg-[#4a4a46]">
+          <div className="absolute inset-y-0 left-0 w-[46%] bg-[#7cb87c]" />
+          <i className="absolute -top-[7px] left-[15%] hidden size-5 -translate-x-1/2 items-center justify-center rounded-full border-2 border-[#f0f0e8] bg-[#1a1a1a] text-[10px] font-black text-[#f0f0e8] not-italic md:flex">
+            1
+          </i>
+          <i className="absolute -top-[7px] left-[46%] flex size-5 -translate-x-1/2 items-center justify-center rounded-full border-2 border-[#1a1a1a] bg-[#7cb87c] text-[10px] font-black text-[#1a1a1a] not-italic">
+            {ACTIVE_PIN}
+          </i>
+        </div>
+        <span>02:36</span>
+      </div>
+      <div className="px-3.5 pt-1 pb-3 md:pt-1.5 md:pb-3.5">
+        {PREVIEW_COMMENTS.map((comment) => {
+          const active = comment.pin === ACTIVE_PIN;
+          return (
+            <div
+              key={comment.pin}
+              className={`grid-cols-[auto_1fr] gap-3 border-b border-[#d8d8d0] py-3 text-[13px] leading-snug last:border-b-0 ${active ? "grid" : "hidden md:grid"}`}
+            >
+              <code
+                className={`flex h-fit items-center gap-1.5 px-1.5 py-0.5 text-xs font-extrabold ${active ? "bg-[#7cb87c] text-[#1a1a1a]" : "bg-[#1a1a1a] text-[#f0f0e8]"}`}
+              >
+                <span aria-hidden="true">{comment.pin}</span>
+                {comment.time}
+              </code>
+              <div>
+                <div className="mb-0.5 text-[11px] font-extrabold tracking-widest text-[#2d5a2d] uppercase">
+                  {comment.who}
+                </div>
+                {comment.text}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </figure>
+  );
+}
+
+const DRIVE_ROWS = [
+  { depth: 0, name: "Spring spot", kind: "folder", meta: "" },
+  { depth: 1, name: "Footage", kind: "folder", meta: "48 files" },
+  { depth: 2, name: "A-cam", kind: "folder", meta: "31 files" },
+  { depth: 2, name: "B-cam", kind: "folder", meta: "17 files" },
+  { depth: 1, name: "Logos", kind: "folder", meta: "6 files" },
+  { depth: 1, name: "Music", kind: "folder", meta: "2 files" },
+  { depth: 1, name: "client-brief.pdf", kind: "file", meta: "2.1 MB" },
+] as const;
+
+// A drawn preview of a project's Assets drive, in the same style as the hero.
+function DrivePreview() {
+  return (
+    <figure
+      aria-label="Example: a project's Assets drive with folders for footage, logos and music"
+      className="border-2 border-[#1a1a1a] bg-white shadow-[8px_8px_0px_0px_var(--shadow-color)] md:shadow-[12px_12px_0px_0px_var(--shadow-color)]"
+    >
+      <div className="flex items-center justify-between border-b-2 border-[#1a1a1a] px-3.5 py-2.5 text-xs font-bold">
+        <span>Assets / Spring spot</span>
+        <span className="font-semibold text-[#5c5c56]">57 files</span>
+      </div>
+      <ul className="py-1.5 text-[13px]">
+        {DRIVE_ROWS.map((row) => (
+          <li
+            key={row.name}
+            className="flex items-center justify-between gap-3 px-3.5 py-2"
+            style={{ paddingLeft: `${14 + row.depth * 22}px` }}
+          >
+            <span className="flex min-w-0 items-center gap-2.5">
+              <span
+                aria-hidden="true"
+                className={
+                  row.kind === "folder"
+                    ? "h-3 w-4 shrink-0 border-2 border-[#1a1a1a] bg-[#7cb87c]"
+                    : "h-4 w-3 shrink-0 border-2 border-[#1a1a1a] bg-[#f0f0e8]"
+                }
+              />
+              <span className="truncate font-bold">{row.name}</span>
+            </span>
+            <span className="shrink-0 text-xs text-[#5c5c56]">{row.meta}</span>
+          </li>
+        ))}
+      </ul>
+      <div className="border-t-2 border-dashed border-[#7cb87c] bg-[#f0f0e8] px-3.5 py-3 text-xs font-bold text-[#2d5a2d]">
+        Drop a folder here. Its structure stays.
+      </div>
+    </figure>
+  );
+}
+
+function SectionTitle({ children }: { children: React.ReactNode }) {
+  return (
+    <h2 className="mb-12 text-4xl leading-none font-black tracking-tighter uppercase md:mb-16 md:text-6xl">
+      {children}
+    </h2>
   );
 }
 
 export default function Homepage() {
-  const [scrolled, setScrolled] = useState(false);
-
-  useEffect(() => {
-    const handleScroll = () => {
-      setScrolled(window.scrollY > 50);
-    };
-    handleScroll();
-    window.addEventListener("scroll", handleScroll, { passive: true });
-    return () => window.removeEventListener("scroll", handleScroll);
-  }, []);
-
   // Force light mode variables for the homepage to override the global app.css dark mode behavior
   const lightModeVars = {
     "--background": "#f0f0e8",
@@ -50,388 +217,298 @@ export default function Homepage() {
       className="min-h-screen font-mono selection:bg-[#2d5a2d] selection:text-[#f0f0e8]"
       style={{ ...lightModeVars, backgroundColor: "var(--background)", color: "var(--foreground)" }}
     >
-      {/* Minimal nav */}
-      <nav
-        className={`fixed top-0 z-50 flex w-full items-center justify-between px-6 py-4 transition-all duration-200 ${scrolled ? "border-b-2 border-[#1a1a1a] bg-[#f0f0e8] text-[#1a1a1a]" : "bg-transparent text-[#f0f0e8] drop-shadow-md"}`}
-      >
-        <div className="flex items-center gap-4">
-          <span
-            className={`text-xl font-black tracking-tighter transition-opacity duration-200 ${scrolled ? "opacity-100" : "opacity-0"}`}
-          >
-            lawn.
-          </span>
-        </div>
-        <div className="flex items-center gap-6 text-sm font-bold tracking-wide uppercase">
-          <a href="#pricing" className="underline-offset-4 hover:underline">
-            Pricing
-          </a>
-          <Link
-            to="/compare/frameio"
-            className={`hidden underline-offset-4 hover:underline sm:block`}
-          >
-            Compare
-          </Link>
-          <HomeNavActions scrolled={scrolled} />
-        </div>
-      </nav>
+      <HomeNav />
 
-      {/* Hero */}
-      <section
-        className="relative flex min-h-[85vh] flex-col justify-end overflow-x-clip border-b-2 border-[#1a1a1a] bg-cover bg-center bg-no-repeat px-6 pt-32 pb-32 text-[#f0f0e8] md:pb-24"
-        style={{ backgroundImage: `url('/grassy-bg.avif')` }}
-      >
-        {/* Lighter tint since text is now in highly contrasting blocks or heavily shadowed */}
-        <div className="pointer-events-none absolute inset-0 bg-black/10" />
-
-        <div className="relative z-10 mx-auto w-full max-w-7xl">
-          {/* Massive Title with Brutalist Depth */}
-          <h1
-            className="ml-[-0.5vw] text-[25vw] leading-[0.75] font-black tracking-tighter sm:text-[22vw]"
-            style={{
-              textShadow: "8px 8px 0 #1a1a1a, 0 20px 40px rgba(0,0,0,0.5)",
-            }}
-          >
-            lawn
-          </h1>
-
-          <div className="mt-20 flex flex-col gap-12 md:mt-24 lg:flex-row lg:items-end lg:justify-between">
-            {/* Highly Creative Contrast Subheadline Blocks (Stickers) */}
-            <div className="flex max-w-full flex-col items-start gap-4 md:gap-6">
-              <div className="max-w-full origin-bottom-left -rotate-2 border-2 border-[#1a1a1a] bg-[#f0f0e8] px-5 py-3 text-[#1a1a1a] shadow-[6px_6px_0px_0px_var(--shadow-color)] md:px-8 md:py-4 md:shadow-[8px_8px_0px_0px_var(--shadow-color)]">
-                <p className="text-2xl leading-tight font-black tracking-tight uppercase sm:text-3xl md:text-4xl md:leading-none">
-                  Video review for creative teams.
-                </p>
-              </div>
-              <div className="ml-2 max-w-full origin-top-left rotate-1 border-2 border-[#1a1a1a] bg-[#2d5a2d] px-5 py-3 text-[#f0f0e8] shadow-[6px_6px_0px_0px_var(--shadow-color)] md:ml-8 md:px-8 md:py-4 md:shadow-[8px_8px_0px_0px_var(--shadow-color)]">
-                <p className="text-xl leading-tight font-black tracking-tight uppercase sm:text-2xl md:text-3xl md:leading-none">
-                  Less features. No bull$#!t.
-                </p>
-              </div>
-            </div>
-
-            <div className="mt-4 flex flex-col gap-6 pb-2 sm:flex-row lg:mt-0 lg:justify-end">
-              <div className="self-start border-2 border-[#1a1a1a] bg-[#f0f0e8] px-6 py-4 text-[#1a1a1a] shadow-[6px_6px_0px_0px_var(--shadow-color)] sm:self-auto md:px-8 md:py-5 md:shadow-[8px_8px_0px_0px_var(--shadow-color)]">
-                <span className="block text-3xl leading-none font-black md:text-4xl">$5/mo</span>
-                <span className="mt-1 block text-xs font-bold tracking-wider text-[#888] uppercase md:mt-2 md:text-sm">
-                  Unlimited seats
-                </span>
-              </div>
+      {/* Hero: one message, one action, and what the client actually sees */}
+      <section className="border-b-2 border-[#1a1a1a]">
+        <div className="mx-auto grid max-w-7xl grid-cols-1 items-center gap-6 px-4 pt-6 pb-12 md:gap-10 md:px-10 md:pt-20 md:pb-24 lg:grid-cols-[1fr_1.1fr] lg:gap-16">
+          <div>
+            <p className="text-xs font-extrabold tracking-[0.14em] text-[#2d5a2d] uppercase md:text-[13px]">
+              Video review for creative teams
+            </p>
+            <h1 className="mt-4 text-[40px] leading-[0.98] font-black tracking-[-0.05em] md:mt-5 md:text-[64px]">
+              Clients comment on the{" "}
+              <span className="bg-[linear-gradient(transparent_72%,#7cb87c_72%)]">exact frame</span>
+              .
+            </h1>
+            <p className="mt-5 max-w-[34em] text-base leading-relaxed md:mt-6 md:text-lg">
+              Upload a cut and send one link. Your client presses play and leaves notes. No account
+              needed
+              <span className="hidden md:inline">, no app, no guessing which shot they meant</span>.
+            </p>
+            <div className="mt-7 flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-6 md:mt-9">
               <Link
                 to="/sign-up"
-                className="flex items-center justify-center self-start border-2 border-[#1a1a1a] bg-[#1a1a1a] px-6 py-4 text-lg font-black text-[#f0f0e8] shadow-[6px_6px_0px_0px_var(--shadow-color)] transition-colors hover:translate-x-[2px] hover:translate-y-[2px] hover:bg-[#2d5a2d] hover:shadow-[4px_4px_0px_0px_var(--shadow-color)] sm:self-auto md:px-8 md:py-5 md:text-xl md:shadow-[8px_8px_0px_0px_var(--shadow-color)] md:hover:shadow-[6px_6px_0px_0px_var(--shadow-color)]"
+                className={`${primaryButton} w-full px-6 py-4 text-[15px] whitespace-nowrap shadow-[6px_6px_0px_0px_var(--shadow-color)] sm:w-auto md:text-base`}
               >
-                START FREE TRIAL →
+                {TRIAL_CTA} →
               </Link>
+              <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm font-bold whitespace-nowrap sm:gap-x-5">
+                <a
+                  href={SAMPLE_REVIEW_PATH}
+                  className="py-1 text-[#2d5a2d] underline underline-offset-4"
+                >
+                  <span className="sm:hidden">Sample review →</span>
+                  <span className="hidden sm:inline">Try a sample review →</span>
+                </a>
+                <a href="#pricing" className="py-1 underline underline-offset-4">
+                  <span className="sm:hidden">Pricing</span>
+                  <span className="hidden sm:inline">See pricing</span>
+                </a>
+                <a href="#compare" className="py-1 underline underline-offset-4">
+                  <span className="sm:hidden">vs Frame.io</span>
+                  <span className="hidden sm:inline">Compare with Frame.io</span>
+                </a>
+              </div>
             </div>
+            <p className="mt-4 text-sm leading-relaxed text-[#3a3a36] md:mt-5">
+              <strong className="text-[#1a1a1a]">From ${STARTING_PRICE_USD}/mo</strong> for the
+              whole team · Unlimited members · 14&#8209;day money&#8209;back · Built by{" "}
+              <a
+                href="https://devcrowd.it/"
+                className="text-[#1a1a1a] underline underline-offset-2"
+              >
+                DevCrowdIT
+              </a>
+            </p>
           </div>
+          <ReviewPreview />
         </div>
       </section>
 
-      {/* Brutalist Value Props Bar */}
+      {/* Value props */}
       <section className="border-b-2 border-[#1a1a1a] bg-[#f0f0e8]">
-        <div className="grid grid-cols-1 divide-y-2 divide-[#1a1a1a] md:grid-cols-2 md:divide-x-2 md:divide-y-0 xl:grid-cols-4">
+        <div className="mx-auto grid max-w-7xl grid-cols-2 divide-[#1a1a1a] xl:grid-cols-4">
           {[
             {
-              id: "01",
-              title: "OPEN SOURCE",
-              desc: "Fully open source. Read the code, fork it, make it yours.",
+              title: "No client accounts",
+              desc: "Reviewers open the link and comment. Nothing to install or sign up for.",
             },
             {
-              id: "02",
-              title: "ACTUALLY FAST",
-              desc: "Instant playback. Built for speed, not loading spinners.",
+              title: "Flat team price",
+              desc: "One price covers everyone. Stop counting seats.",
             },
             {
-              id: "03",
-              title: "FLAT PRICING",
-              desc: "$5 covers the whole agency. Stop counting seats.",
+              title: "Frame-accurate notes",
+              desc: "Every comment carries its timecode. Resolve it when it's fixed.",
             },
             {
-              id: "04",
-              title: "SIMPLE SHARING",
-              desc: "Just copy the link and send it to your client.",
+              title: "Private links",
+              desc: "Add a password or an expiry date to any share link.",
             },
           ].map((item, i) => (
             <div
-              key={i}
-              className="group flex flex-col p-8 transition-colors hover:bg-[#1a1a1a] hover:text-[#f0f0e8] lg:p-12"
+              key={item.title}
+              className={`border-[#1a1a1a] p-5 md:p-10 ${i % 2 === 0 ? "border-r-2" : ""} ${i < 2 ? "border-b-2 xl:border-b-0" : ""} ${i === 1 ? "xl:border-r-2" : ""}`}
             >
-              <div className="mb-8 text-sm font-black text-[#888] group-hover:text-[#7cb87c]">
-                /{item.id}
-              </div>
-              <h3 className="mb-4 text-3xl leading-none font-black tracking-tighter uppercase lg:text-4xl">
+              <h3 className="text-lg leading-tight font-black tracking-tight uppercase md:text-2xl">
                 {item.title}
               </h3>
-              <p className="mt-auto text-lg font-medium opacity-80">{item.desc}</p>
+              <p className="mt-2 text-sm leading-relaxed text-[#3a3a36] md:mt-3 md:text-base">
+                {item.desc}
+              </p>
             </div>
           ))}
         </div>
       </section>
 
-      {/* How it works - Completely Rethought */}
-      <section className="border-b-2 border-[#1a1a1a] bg-[#e8e8e0] px-6 py-24 md:py-32">
-        <div className="mx-auto max-w-7xl">
-          <h2 className="mb-16 text-center text-5xl leading-none font-black tracking-tighter uppercase md:text-7xl">
-            HOW IT WORKS.
-          </h2>
+      {/* Who runs it */}
+      <section className="border-b-2 border-[#1a1a1a] bg-[#1a1a1a] text-[#f0f0e8]">
+        <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-8 md:flex-row md:items-center md:justify-between md:px-10 md:py-10">
+          <p className="max-w-3xl text-base leading-relaxed md:text-lg">
+            <strong className="font-black">Built and run by DevCrowdIT.</strong> Questions go to a
+            real person at{" "}
+            <a
+              href="mailto:support@devcrowd.it"
+              className="underline underline-offset-4 hover:text-[#7cb87c]"
+            >
+              support@devcrowd.it
+            </a>
+            .
+          </p>
+          <a
+            href="https://devcrowd.it/"
+            className="shrink-0 text-sm font-bold tracking-widest text-[#7cb87c] uppercase underline underline-offset-4"
+          >
+            About DevCrowdIT →
+          </a>
+        </div>
+      </section>
 
-          <div className="grid grid-cols-1 gap-8 md:grid-cols-3 lg:gap-12">
+      {/* How it works */}
+      <section className="border-b-2 border-[#1a1a1a] bg-[#e8e8e0] py-16 md:py-28">
+        <div className="mx-auto max-w-7xl px-4 md:px-10">
+          <SectionTitle>How it works.</SectionTitle>
+          <ol className="grid grid-cols-1 gap-5 md:grid-cols-3 md:gap-10">
             {[
               {
-                step: "1",
-                action: "UPLOAD",
-                desc: "Drag and drop your cut. We process it instantly.",
+                action: "Upload",
+                desc: "Drag in your cut. We encode it for smooth playback in any browser.",
               },
-              { step: "2", action: "SHARE", desc: "Send a link. No account required for clients." },
               {
-                step: "3",
-                action: "REVIEW",
-                desc: "Click to comment on exact frames. Export to your NLE.",
+                action: "Share",
+                desc: "Send one link. Your client doesn't need an account.",
+              },
+              {
+                action: "Review",
+                desc: "Notes land on exact frames. Resolve them, or export them as CSV.",
               },
             ].map((item, i) => (
-              <div
-                key={i}
-                className="flex flex-col border-2 border-[#1a1a1a] bg-[#f0f0e8] shadow-[12px_12px_0px_0px_var(--shadow-color)] transition-all hover:translate-x-2 hover:-translate-y-2 hover:shadow-[4px_4px_0px_0px_var(--shadow-color)]"
+              <li
+                key={item.action}
+                className="flex gap-5 border-2 border-[#1a1a1a] bg-[#f0f0e8] p-5 shadow-[8px_8px_0px_0px_var(--shadow-color)] md:flex-col md:gap-6 md:p-8"
               >
-                <div className="flex items-end justify-between border-b-2 border-[#1a1a1a] bg-[#1a1a1a] p-6 text-[#f0f0e8]">
-                  <span className="text-7xl leading-none font-black">{item.step}</span>
-                  <span className="mb-1 text-xl font-bold tracking-widest text-[#888]">STEP</span>
-                </div>
-                <div className="flex flex-grow flex-col p-8">
-                  <h3 className="mb-4 text-3xl font-black tracking-tighter text-[#2d5a2d] uppercase md:text-4xl">
+                <span className="flex size-12 shrink-0 items-center justify-center bg-[#1a1a1a] text-2xl font-black text-[#f0f0e8] md:size-14 md:text-3xl">
+                  {i + 1}
+                </span>
+                <div>
+                  <h3 className="text-2xl font-black tracking-tighter text-[#2d5a2d] uppercase md:text-3xl">
                     {item.action}
                   </h3>
-                  <p className="text-lg font-medium text-[#1a1a1a]">{item.desc}</p>
+                  <p className="mt-2 text-base leading-relaxed text-[#1a1a1a] md:text-lg">
+                    {item.desc}
+                  </p>
                 </div>
-              </div>
+              </li>
             ))}
-          </div>
+          </ol>
         </div>
       </section>
 
-      {/* Comparison */}
-      <section className="border-b-2 border-[#1a1a1a] bg-[#f0f0e8] px-6 py-24 md:py-32">
-        <div className="mx-auto max-w-7xl">
-          <div className="flex flex-col gap-16 lg:flex-row">
-            <div className="lg:w-1/3">
-              <h2 className="mb-6 text-5xl leading-none font-black tracking-tighter uppercase md:text-7xl">
-                THE
-                <br />
-                RIVAL.
-              </h2>
-              <p className="max-w-sm text-xl font-medium text-[#888]">
-                Frame.io is solid software. But you're paying for enterprise features you don't
-                need.
-              </p>
-            </div>
-
-            <div className="lg:w-2/3">
-              <div className="grid grid-cols-1 border-2 border-[#1a1a1a] shadow-[12px_12px_0px_0px_var(--shadow-color)] md:grid-cols-2">
-                {/* Competitor */}
-                <div className="border-b-2 border-[#1a1a1a] bg-[#ffffff] p-8 md:border-r-2 md:border-b-0 md:p-12">
-                  <div className="mb-2 text-sm font-bold tracking-widest text-[#888]">
-                    THE OTHER GUYS
-                  </div>
-                  <div className="mb-8 text-5xl font-black tracking-tighter">Frame.io</div>
-
-                  <div className="mb-8">
-                    <div className="text-3xl font-black">$19</div>
-                    <div className="text-sm font-bold tracking-wider text-[#888] uppercase">
-                      Per user / month
-                    </div>
-                  </div>
-
-                  <ul className="space-y-4 text-lg font-medium text-[#1a1a1a]">
-                    <li className="flex items-start gap-3">
-                      <span className="font-black text-[#dc2626]">×</span>
-                      Complex interface
-                    </li>
-                    <li className="flex items-start gap-3">
-                      <span className="font-black text-[#dc2626]">×</span>
-                      Punishes you for growing
-                    </li>
-                    <li className="flex items-start gap-3">
-                      <span className="font-black text-[#dc2626]">×</span>
-                      Bloated ecosystem
-                    </li>
-                    <li className="flex items-start gap-3">
-                      <span className="font-black text-[#dc2626]">×</span>
-                      Closed source
-                    </li>
-                  </ul>
-                </div>
-
-                {/* Us */}
-                <div className="bg-[#1a1a1a] p-8 text-[#f0f0e8] md:p-12">
-                  <div className="mb-2 text-sm font-bold tracking-widest text-[#7cb87c]">
-                    THE SOLUTION
-                  </div>
-                  <div className="mb-8 text-5xl font-black tracking-tighter text-[#7cb87c]">
-                    lawn
-                  </div>
-
-                  <div className="mb-8">
-                    <div className="text-3xl font-black text-[#7cb87c]">$5</div>
-                    <div className="text-sm font-bold tracking-wider text-[#888] uppercase">
-                      Flat total / month
-                    </div>
-                  </div>
-
-                  <ul className="space-y-4 text-lg font-medium">
-                    <li className="flex items-start gap-3">
-                      <span className="font-black text-[#7cb87c]">✓</span>
-                      Stupidly fast
-                    </li>
-                    <li className="flex items-start gap-3">
-                      <span className="font-black text-[#7cb87c]">✓</span>
-                      Invite the whole team
-                    </li>
-                    <li className="flex items-start gap-3">
-                      <span className="font-black text-[#7cb87c]">✓</span>
-                      Just what you need
-                    </li>
-                    <li className="flex items-start gap-3">
-                      <span className="font-black text-[#7cb87c]">✓</span>
-                      Fully open source
-                    </li>
-                  </ul>
-
-                  <div className="mt-12 border-t border-[#333] pt-6">
-                    <span className="mb-1 block text-sm font-bold tracking-wider text-[#888] uppercase">
-                      Yearly savings (5 users)
-                    </span>
-                    <span className="text-4xl font-black text-[#7cb87c]">$1,080</span>
-                  </div>
-                </div>
-              </div>
-            </div>
+      {/* Project assets drive */}
+      <section className="border-b-2 border-[#1a1a1a] bg-[#f0f0e8] py-16 md:py-28">
+        <div className="mx-auto grid max-w-7xl grid-cols-1 items-center gap-10 px-4 md:px-10 lg:grid-cols-[1fr_1.1fr] lg:gap-16">
+          <div>
+            <p className="text-xs font-extrabold tracking-[0.14em] text-[#2d5a2d] uppercase md:text-[13px]">
+              Project assets
+            </p>
+            <h2 className="mt-4 text-4xl leading-none font-black tracking-tighter uppercase md:text-6xl">
+              The footage lives next to the cut.
+            </h2>
+            <p className="mt-6 max-w-[34em] text-base leading-relaxed md:text-lg">
+              Every project has its own drive for raw footage, logos, music and anything else the
+              edit needs. Your team finds it all in the same place the review happens.
+            </p>
+            <ul className="mt-6 space-y-2.5 text-base font-bold">
+              {[
+                "Drop in whole folders. The structure stays.",
+                "Create, rename and move folders like a drive.",
+                "Download files, or whole folders in Chrome and Edge.",
+                "Uses your plan's storage. No extra fees.",
+              ].map((item) => (
+                <li key={item} className="flex items-start gap-3">
+                  <span aria-hidden="true" className="text-[#2d5a2d]">
+                    ✓
+                  </span>
+                  {item}
+                </li>
+              ))}
+            </ul>
           </div>
+          <DrivePreview />
         </div>
       </section>
 
-      {/* Quote */}
-      <section className="border-b-2 border-[#1a1a1a] bg-[#2d5a2d] px-6 py-32 text-[#f0f0e8]">
-        <div className="mx-auto max-w-5xl text-center">
-          <blockquote className="mb-8 text-4xl leading-tight font-black tracking-tighter uppercase md:text-6xl">
-            "I built lawn because I got tired of waiting for Frame.io to load. Video review should
-            be instant."
-          </blockquote>
-          <a
-            href="https://x.com/theo"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-block border-2 border-[#f0f0e8] px-6 py-3 font-bold tracking-wider uppercase transition-colors hover:bg-[#f0f0e8] hover:text-[#2d5a2d]"
-          >
-            — Theo
-          </a>
+      {/* Comparison: matched rows, team-of-five cost first */}
+      <section
+        id="compare"
+        className="scroll-mt-16 border-b-2 border-[#1a1a1a] bg-[#f0f0e8] py-16 md:py-28"
+      >
+        <div className="mx-auto grid max-w-7xl grid-cols-1 gap-10 px-4 md:px-10 lg:grid-cols-[1fr_2fr] lg:gap-16">
+          <div>
+            <h2 className="text-4xl leading-none font-black tracking-tighter uppercase md:text-6xl">
+              Pay for the team, not the seat.
+            </h2>
+            <p className="mt-6 max-w-sm text-lg leading-relaxed text-[#3a3a36]">
+              Frame.io charges per member. Cutroom charges once for the whole team, however many
+              people you invite.
+            </p>
+            <Link
+              to="/compare/frameio"
+              className="mt-6 inline-block text-sm font-bold underline underline-offset-4"
+            >
+              Full comparison →
+            </Link>
+          </div>
+
+          <div className="border-2 border-[#1a1a1a] bg-white shadow-[8px_8px_0px_0px_var(--shadow-color)] md:shadow-[12px_12px_0px_0px_var(--shadow-color)]">
+            <div className="flex flex-col gap-1 border-b-2 border-[#1a1a1a] bg-[#1a1a1a] p-5 text-[#f0f0e8] md:flex-row md:flex-wrap md:items-baseline md:justify-between md:p-8">
+              <span className="text-xs font-bold tracking-widest text-[#bcd8bc] uppercase md:text-sm">
+                A team of {TEAM_SIZE}, per month
+              </span>
+              <span className="text-2xl font-black tracking-tight md:text-3xl">
+                <span className="text-[#7cb87c]">${BASIC_PLAN.priceUsd}</span>
+                <span className="mx-2 text-base font-bold text-[#d0d0c8]">vs</span>
+                <span>${FRAMEIO_TEAM_MONTHLY}</span>
+              </span>
+              <span className="text-sm font-bold text-[#7cb87c] md:basis-full md:text-right">
+                Saves ${YEARLY_SAVINGS} a year
+              </span>
+            </div>
+            <table className="w-full text-left text-sm md:text-base">
+              <thead>
+                <tr className="border-b-2 border-[#1a1a1a]">
+                  <th className="w-[26%] p-4 md:w-1/3 md:p-5" />
+                  <th className="p-4 text-xs font-black tracking-widest text-[#2d5a2d] uppercase md:p-5 md:text-sm">
+                    cutroom Basic
+                  </th>
+                  <th className="p-4 text-xs font-black tracking-widest text-[#5c5c56] uppercase md:p-5 md:text-sm">
+                    Frame.io Pro
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="[&_td]:p-4 [&_td]:align-top md:[&_td]:p-5 [&_tr]:border-b [&_tr]:border-[#d8d8d0] [&_tr:last-child]:border-b-0">
+                <tr>
+                  <td className="font-bold">Price</td>
+                  <td>${BASIC_PLAN.priceUsd}/mo flat</td>
+                  <td>${FRAMEIO_PRO.pricePerMemberUsd}/member</td>
+                </tr>
+                <tr>
+                  <td className="font-bold">Members</td>
+                  <td>Unlimited</td>
+                  <td>Up to {FRAMEIO_PRO.maxMembers}</td>
+                </tr>
+                <tr>
+                  <td className="font-bold">Storage</td>
+                  <td>{BASIC_PLAN.storage.replace(" ", "\u00a0")} shared</td>
+                  <td>{FRAMEIO_PRO.storagePerMemberTb}&nbsp;TB per&nbsp;member</td>
+                </tr>
+              </tbody>
+            </table>
+            <p className="border-t-2 border-[#1a1a1a] p-4 text-xs leading-relaxed text-[#3a3a36] md:p-5 md:text-sm">
+              Prices per month. Frame.io Pro as listed on frame.io/pricing in December 2026.{" "}
+              <a href="#pricing" className="font-bold text-[#1a1a1a] underline underline-offset-2">
+                Need more space? Pro ({PRO_PLAN.storage}) and Studio ({STUDIO_PLAN.storage}) are
+                flat team prices too.
+              </a>
+            </p>
+          </div>
         </div>
       </section>
 
       {/* Pricing */}
       <section
         id="pricing"
-        className="border-b-2 border-[#1a1a1a] bg-[#e8e8e0] px-6 py-24 md:py-32"
+        className="scroll-mt-16 border-b-2 border-[#1a1a1a] bg-[#e8e8e0] py-16 md:py-28"
       >
-        <div className="mx-auto max-w-6xl">
-          <h2 className="mb-16 text-center text-5xl leading-none font-black tracking-tighter uppercase md:text-7xl">
-            PRICING.
-          </h2>
-
-          <div className="flex flex-col items-center justify-center gap-8 md:flex-row">
-            {/* $5 Plan */}
-            <div className="flex w-full max-w-md flex-col border-2 border-[#1a1a1a] bg-[#f0f0e8] p-8 shadow-[8px_8px_0px_0px_var(--shadow-color)] transition-all hover:translate-x-2 hover:-translate-y-2 hover:shadow-[4px_4px_0px_0px_var(--shadow-color)]">
-              <div className="mb-2 text-xl font-bold tracking-widest text-[#888] uppercase">
-                Basic
-              </div>
-              <div className="mb-4 text-6xl font-black tracking-tighter">
-                $5<span className="text-2xl text-[#888]">/mo</span>
-              </div>
-              <p className="mb-8 text-lg font-medium text-[#1a1a1a]">
-                Unlimited everything, except storage.
-              </p>
-
-              <ul className="mb-8 flex-grow space-y-4 text-lg font-bold">
-                <li className="flex items-center gap-3">
-                  <span className="text-2xl text-[#2d5a2d]">✓</span> Unlimited seats
-                </li>
-                <li className="flex items-center gap-3">
-                  <span className="text-2xl text-[#2d5a2d]">✓</span> Unlimited projects
-                </li>
-                <li className="flex items-center gap-3">
-                  <span className="text-2xl text-[#2d5a2d]">✓</span> Unlimited clients
-                </li>
-                <li className="flex items-center gap-3">
-                  <span className="text-2xl text-[#2d5a2d]">✓</span> 100GB Storage
-                </li>
-              </ul>
-
-              <Link
-                to="/sign-up"
-                className="border-2 border-[#1a1a1a] bg-[#1a1a1a] py-4 text-center font-black text-[#f0f0e8] uppercase transition-colors hover:bg-[#2d5a2d]"
-              >
-                Get Basic
-              </Link>
-            </div>
-
-            {/* $25 Plan */}
-            <div className="flex w-full max-w-md transform flex-col border-2 border-[#1a1a1a] bg-[#1a1a1a] p-8 text-[#f0f0e8] shadow-[8px_8px_0px_0px_var(--shadow-color)] transition-all hover:translate-x-2 hover:-translate-y-6 hover:shadow-[4px_4px_0px_0px_var(--shadow-color)] md:-translate-y-4">
-              <div className="mb-2 flex items-start justify-between">
-                <div className="text-xl font-bold tracking-widest text-[#7cb87c] uppercase">
-                  Pro
-                </div>
-                <div className="-rotate-3 bg-[#2d5a2d] px-2 py-1 text-xs font-black tracking-wider uppercase">
-                  Big files
-                </div>
-              </div>
-              <div className="mb-4 text-6xl font-black tracking-tighter">
-                $25<span className="text-2xl text-[#888]">/mo</span>
-              </div>
-              <p className="mb-8 text-lg font-medium">
-                Literally the exact same thing but more space.
-              </p>
-
-              <ul className="mb-8 flex-grow space-y-4 text-lg font-bold">
-                <li className="flex items-center gap-3">
-                  <span className="text-2xl text-[#7cb87c]">✓</span> Unlimited seats
-                </li>
-                <li className="flex items-center gap-3">
-                  <span className="text-2xl text-[#7cb87c]">✓</span> Unlimited projects
-                </li>
-                <li className="flex items-center gap-3">
-                  <span className="text-2xl text-[#7cb87c]">✓</span> Unlimited clients
-                </li>
-                <li className="flex items-center gap-3">
-                  <span className="text-2xl text-[#7cb87c]">✓</span> 1TB Storage (Whoa)
-                </li>
-              </ul>
-
-              <Link
-                to="/sign-up"
-                className="border-2 border-[#f0f0e8] bg-[#f0f0e8] py-4 text-center font-black text-[#1a1a1a] uppercase transition-colors hover:bg-[#d8d8d0]"
-              >
-                Get Pro
-              </Link>
-            </div>
-          </div>
+        <div className="mx-auto max-w-7xl px-4 md:px-10">
+          <SectionTitle>Pricing.</SectionTitle>
+          <PlanCards />
         </div>
       </section>
 
-      {/* Massive CTA */}
-      <section className="bg-[#f0f0e8] px-6 py-32">
+      {/* Final CTA */}
+      <section className="bg-[#f0f0e8] px-4 py-20 md:py-32">
         <div className="mx-auto flex max-w-4xl flex-col items-center text-center">
-          <h2 className="mb-8 text-7xl leading-[0.8] font-black tracking-tighter uppercase md:text-9xl">
-            START
-            <br />
-            NOW.
+          <h2 className="mb-6 text-6xl leading-[0.85] font-black tracking-tighter uppercase md:text-8xl">
+            Start now.
           </h2>
-          <p className="mb-12 text-2xl font-medium text-[#888]">
-            Basic is $5/month. Pro is $25/month.
-          </p>
+          <p className="mb-10 text-base text-[#1a1a1a] md:text-lg">{REASSURANCE}</p>
           <Link
             to="/sign-up"
-            className="border-2 border-[#1a1a1a] bg-[#1a1a1a] px-12 py-6 text-2xl font-black tracking-wider text-[#f0f0e8] uppercase shadow-[12px_12px_0px_0px_var(--shadow-accent)] transition-colors hover:translate-x-[2px] hover:translate-y-[2px] hover:border-[#2d5a2d] hover:bg-[#2d5a2d] hover:shadow-[8px_8px_0px_0px_var(--shadow-accent)]"
+            className={`${primaryButton} px-8 py-5 text-base shadow-[8px_8px_0px_0px_var(--shadow-color)] md:px-12 md:py-6 md:text-xl`}
           >
-            CREATE YOUR TEAM
+            {TRIAL_CTA} →
           </Link>
         </div>
       </section>
@@ -445,34 +522,19 @@ export default function Homepage() {
           __html: JSON.stringify({
             "@context": "https://schema.org",
             "@type": "SoftwareApplication",
-            name: "lawn",
+            name: "cutroom",
             description:
-              "Video review and collaboration for creative teams. Frame-accurate comments, unlimited seats, flat pricing.",
-            url: "https://lawn.video",
+              "Video review and collaboration for creative teams. Frame-accurate comments, unlimited members, one flat price for the whole team.",
+            url: "https://cutroom.devcrowd.it",
             applicationCategory: "MultimediaApplication",
             operatingSystem: "Web",
-            offers: [
-              {
-                "@type": "Offer",
-                name: "Basic",
-                price: "5.00",
-                priceCurrency: "USD",
-                description:
-                  "Unlimited seats, unlimited projects, unlimited clients, 100GB storage",
-              },
-              {
-                "@type": "Offer",
-                name: "Pro",
-                price: "25.00",
-                priceCurrency: "USD",
-                description: "Unlimited seats, unlimited projects, unlimited clients, 1TB storage",
-              },
-            ],
-            creator: {
-              "@type": "Person",
-              name: "Theo",
-              url: "https://x.com/theo",
-            },
+            offers: PLANS.map((plan) => ({
+              "@type": "Offer",
+              name: plan.name,
+              price: plan.priceUsd.toFixed(2),
+              priceCurrency: "USD",
+              description: `Unlimited members, unlimited projects, ${plan.storage} storage`,
+            })),
           }),
         }}
       />

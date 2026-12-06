@@ -35,6 +35,8 @@ export function selectMuxPlaybackSource({
     };
   }
 
+  if (playbackId.startsWith("bucket:")) return null;
+
   return {
     url: buildMuxPlaybackHlsUrl(playbackId),
     posterUrl: buildMuxPlaybackPosterUrl(playbackId),

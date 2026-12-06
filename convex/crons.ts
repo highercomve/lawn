@@ -27,4 +27,10 @@ crons.interval(
   internal.shareAccess.sweepExpiredShareAccessGrants,
 );
 
+crons.interval(
+  "remove orphaned bucket files",
+  { hours: 24 },
+  internal.bucketCleanup.sweepOrphanedFiles,
+);
+
 export default crons;

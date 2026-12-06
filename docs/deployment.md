@@ -1,5 +1,11 @@
 # Deployment
 
+The web app is a static SPA, so it runs on any host. Pick one:
+
+- **Docker / your own servers:** see [Self-hosting](self-hosting.md) (web,
+  self-hosted Convex and S3 storage with Docker Compose).
+- **Vercel + Convex Cloud:** below.
+
 ## Deploying to Vercel (with Convex)
 
 This repo is configured so Vercel runs:

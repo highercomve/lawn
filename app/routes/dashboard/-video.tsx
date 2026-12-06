@@ -375,8 +375,10 @@ export default function VideoPage() {
   const deletePendingRef = useRef(false);
   const muxRecoveryVideoIdRef = useRef<Id<"videos"> | null>(null);
   const playbackRetryTimeoutRef = useRef<number | null>(null);
-  const isPlayable = video?.status === "ready" && Boolean(video?.muxPlaybackId);
-  const muxPlaybackId = isPlayable ? (video?.muxPlaybackId ?? null) : null;
+  const bucketPlaybackId = video?.bucketPlayback ? "bucket:" + video.bucketPlayback.prefix : null;
+  const muxPlaybackId =
+    video?.status === "ready" ? (bucketPlaybackId ?? video.muxPlaybackId ?? null) : null;
+  const isPlayable = Boolean(muxPlaybackId);
   const muxPlaybackSource = selectMuxPlaybackSource({
     scopeKey: resolvedVideoId ?? "",
     playbackId: muxPlaybackId,
@@ -385,23 +387,33 @@ export default function VideoPage() {
   const playbackUrl = muxPlaybackSource?.url ?? null;
   const isLoadingPlayback = loadingPlaybackVideoId === resolvedVideoId;
   const activePlaybackLoadError =
-    playbackLoadError?.videoId === resolvedVideoId && playbackLoadError.playbackId === muxPlaybackId
+    playbackLoadError != null &&
+    playbackLoadError.videoId === resolvedVideoId &&
+    playbackLoadError.playbackId === muxPlaybackId
       ? playbackLoadError.message
       : null;
   const playbackRequestAttempt =
-    playbackRequest?.videoId === resolvedVideoId && playbackRequest.playbackId === muxPlaybackId
+    playbackRequest != null &&
+    playbackRequest.videoId === resolvedVideoId &&
+    playbackRequest.playbackId === muxPlaybackId
       ? playbackRequest.attempt
       : 0;
   const activePlaybackErrorAttempt =
-    playbackLoadError?.videoId === resolvedVideoId && playbackLoadError.playbackId === muxPlaybackId
+    playbackLoadError != null &&
+    playbackLoadError.videoId === resolvedVideoId &&
+    playbackLoadError.playbackId === muxPlaybackId
       ? playbackLoadError.attempt
       : 0;
   const processingFailed = video?.status === "failed";
   const preferredSource =
-    sourcePreference?.videoId === resolvedVideoId ? sourcePreference.source : "mux720";
+    sourcePreference != null && sourcePreference.videoId === resolvedVideoId
+      ? sourcePreference.source
+      : "mux720";
   const originalPlaybackFailed = !processingFailed && failedOriginalVideoId === resolvedVideoId;
   const originalPlaybackRequestAttempt =
-    originalPlaybackRequest?.videoId === resolvedVideoId ? originalPlaybackRequest.attempt : 0;
+    originalPlaybackRequest != null && originalPlaybackRequest.videoId === resolvedVideoId
+      ? originalPlaybackRequest.attempt
+      : 0;
   const originalPlaybackUrl = selectDashboardOriginalPlaybackUrl({
     videoId: resolvedVideoId,
     attempt: originalPlaybackRequestAttempt,
@@ -413,11 +425,13 @@ export default function VideoPage() {
     hasOriginalFile: Boolean(video?.s3Key),
   });
   const isLoadingOriginalPlayback =
-    loadingOriginalPlaybackRequest?.videoId === resolvedVideoId &&
+    loadingOriginalPlaybackRequest != null &&
+    loadingOriginalPlaybackRequest.videoId === resolvedVideoId &&
     loadingOriginalPlaybackRequest.attempt === originalPlaybackRequestAttempt;
   const activeOriginalPlaybackLoadError =
     shouldRequestOriginalPlayback &&
-    originalPlaybackLoadError?.videoId === resolvedVideoId &&
+    originalPlaybackLoadError != null &&
+    originalPlaybackLoadError.videoId === resolvedVideoId &&
     originalPlaybackLoadError.attempt === originalPlaybackRequestAttempt
       ? originalPlaybackLoadError.message
       : null;
@@ -436,9 +450,12 @@ export default function VideoPage() {
     activePlaybackUrl && activePlaybackUrl === originalPlaybackUrl && !playbackUrl,
   );
   const isWaitingForMuxAfterOriginalFailure = originalPlaybackFailed && !playbackUrl;
-  const activePlaybackResume = playbackResume?.videoId === resolvedVideoId ? playbackResume : null;
+  const activePlaybackResume =
+    playbackResume != null && playbackResume.videoId === resolvedVideoId ? playbackResume : null;
   const activeOriginalPlaybackIssue =
-    !processingFailed && originalPlaybackIssue?.videoId === resolvedVideoId
+    !processingFailed &&
+    originalPlaybackIssue != null &&
+    originalPlaybackIssue.videoId === resolvedVideoId
       ? originalPlaybackIssue
       : null;
   const isAutomaticPlaybackRetryPending = Boolean(
@@ -482,6 +499,11 @@ export default function VideoPage() {
       playbackRetryTimeoutRef.current = null;
     }
   }, [resolvedVideoId]);
+
+  useEffect(() => {
+    if (!resolvedVideoId || !bucketPlaybackId || bucketPlaybackId !== muxPlaybackId) return;
+    setPlaybackRequest({ videoId: resolvedVideoId, playbackId: bucketPlaybackId, attempt: 1 });
+  }, [resolvedVideoId, bucketPlaybackId, muxPlaybackId]);
 
   useEffect(() => {
     if (video?.status !== "failed") return;
@@ -573,7 +595,7 @@ export default function VideoPage() {
           videoId: resolvedVideoId,
           playbackId: request.playbackId,
           attempt: request.attempt,
-          message: "The 720p stream could not be loaded.",
+          message: "The review stream could not be loaded.",
         });
         if (
           muxRecoveryVideoIdRef.current === resolvedVideoId &&
@@ -596,7 +618,8 @@ export default function VideoPage() {
         );
         if (recovered) {
           setPlaybackRequest((current) =>
-            current?.videoId === request.videoId &&
+            current != null &&
+            current.videoId === request.videoId &&
             current.playbackId === request.playbackId &&
             current.attempt === request.attempt
               ? null
@@ -630,7 +653,9 @@ export default function VideoPage() {
     };
     setLoadingOriginalPlaybackRequest(request);
     setOriginalPlaybackLoadError((error) =>
-      error?.videoId === request.videoId && error.attempt === request.attempt ? null : error,
+      error != null && error.videoId === request.videoId && error.attempt === request.attempt
+        ? null
+        : error,
     );
 
     void getOriginalPlaybackUrl({ videoId: resolvedVideoId })
@@ -640,9 +665,13 @@ export default function VideoPage() {
         setFailedOriginalVideoId((failedVideoId) =>
           failedVideoId === request.videoId ? null : failedVideoId,
         );
-        setOriginalPlaybackIssue((issue) => (issue?.videoId === request.videoId ? null : issue));
+        setOriginalPlaybackIssue((issue) =>
+          issue != null && issue.videoId === request.videoId ? null : issue,
+        );
         setOriginalPlaybackLoadError((error) =>
-          error?.videoId === request.videoId && error.attempt === request.attempt ? null : error,
+          error != null && error.videoId === request.videoId && error.attempt === request.attempt
+            ? null
+            : error,
         );
       })
       .catch(() => {
@@ -655,7 +684,9 @@ export default function VideoPage() {
       .finally(() => {
         if (cancelled) return;
         setLoadingOriginalPlaybackRequest((loadingRequest) =>
-          loadingRequest?.videoId === request.videoId && loadingRequest.attempt === request.attempt
+          loadingRequest != null &&
+          loadingRequest.videoId === request.videoId &&
+          loadingRequest.attempt === request.attempt
             ? null
             : loadingRequest,
         );
@@ -664,7 +695,9 @@ export default function VideoPage() {
     return () => {
       cancelled = true;
       setLoadingOriginalPlaybackRequest((loadingRequest) =>
-        loadingRequest?.videoId === request.videoId && loadingRequest.attempt === request.attempt
+        loadingRequest != null &&
+        loadingRequest.videoId === request.videoId &&
+        loadingRequest.attempt === request.attempt
           ? null
           : loadingRequest,
       );
@@ -723,7 +756,7 @@ export default function VideoPage() {
           videoId: resolvedVideoId,
           playbackId: muxPlaybackId,
           attempt: muxPlaybackSource.revision,
-          message: "The 720p stream could not be loaded.",
+          message: "The review stream could not be loaded.",
         });
         return;
       }
@@ -743,7 +776,7 @@ export default function VideoPage() {
     setOriginalPlaybackLoadError(null);
     setOriginalPlaybackRequest((request) => ({
       videoId: resolvedVideoId,
-      attempt: request?.videoId === resolvedVideoId ? request.attempt + 1 : 1,
+      attempt: request != null && request.videoId === resolvedVideoId ? request.attempt + 1 : 1,
     }));
   }, [resolvedVideoId]);
 
@@ -765,7 +798,9 @@ export default function VideoPage() {
         setFailedOriginalVideoId((failedVideoId) =>
           failedVideoId === resolvedVideoId ? null : failedVideoId,
         );
-        setOriginalPlaybackIssue((issue) => (issue?.videoId === resolvedVideoId ? null : issue));
+        setOriginalPlaybackIssue((issue) =>
+          issue != null && issue.videoId === resolvedVideoId ? null : issue,
+        );
         requestFreshOriginalPlayback();
       } else {
         setOriginalPlaybackLoadError(null);
@@ -780,7 +815,9 @@ export default function VideoPage() {
     setFailedOriginalVideoId((failedVideoId) =>
       failedVideoId === resolvedVideoId ? null : failedVideoId,
     );
-    setOriginalPlaybackIssue((issue) => (issue?.videoId === resolvedVideoId ? null : issue));
+    setOriginalPlaybackIssue((issue) =>
+      issue != null && issue.videoId === resolvedVideoId ? null : issue,
+    );
     requestFreshOriginalPlayback();
     setSourcePreference({ videoId: resolvedVideoId, source: "original" });
   }, [isLoadingOriginalPlayback, requestFreshOriginalPlayback, resolvedVideoId]);
@@ -1442,9 +1479,10 @@ export default function VideoPage() {
                   {video.status === "uploading" && <p className="text-white/60">Uploading...</p>}
                   {video.status === "processing" && (
                     <p className="text-white/60">
-                      {isLoadingOriginalPlayback
-                        ? "Preparing original playback..."
-                        : "Processing video..."}
+                      {video.uploadError ??
+                        (isLoadingOriginalPlayback
+                          ? "Preparing original playback..."
+                          : "Processing video...")}
                     </p>
                   )}
                   {video.status === "failed" && (

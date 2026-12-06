@@ -31,6 +31,9 @@ import { Route as DashboardTeamSlugProjectIdRouteImport } from './routes/dashboa
 import { Route as DashboardTeamSlugSettingsRouteImport } from './routes/dashboard/$teamSlug.settings'
 import { Route as DashboardTeamSlugProjectIdIndexRouteImport } from './routes/dashboard/$teamSlug.$projectId.index'
 import { Route as DashboardTeamSlugProjectIdVideoIdRouteImport } from './routes/dashboard/$teamSlug.$projectId.$videoId'
+import { Route as DashboardTeamSlugProjectIdAssetsRouteImport } from './routes/dashboard/$teamSlug.$projectId.assets'
+import { Route as DashboardTeamSlugProjectIdAssetsIndexRouteImport } from './routes/dashboard/$teamSlug.$projectId.assets.index'
+import { Route as DashboardTeamSlugProjectIdAssetsFolderIdRouteImport } from './routes/dashboard/$teamSlug.$projectId.assets.$folderId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -146,6 +149,24 @@ const DashboardTeamSlugProjectIdVideoIdRoute =
     path: '/$videoId',
     getParentRoute: () => DashboardTeamSlugProjectIdRoute,
   } as any)
+const DashboardTeamSlugProjectIdAssetsRoute =
+  DashboardTeamSlugProjectIdAssetsRouteImport.update({
+    id: '/assets',
+    path: '/assets',
+    getParentRoute: () => DashboardTeamSlugProjectIdRoute,
+  } as any)
+const DashboardTeamSlugProjectIdAssetsIndexRoute =
+  DashboardTeamSlugProjectIdAssetsIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => DashboardTeamSlugProjectIdAssetsRoute,
+  } as any)
+const DashboardTeamSlugProjectIdAssetsFolderIdRoute =
+  DashboardTeamSlugProjectIdAssetsFolderIdRouteImport.update({
+    id: '/$folderId',
+    path: '/$folderId',
+    getParentRoute: () => DashboardTeamSlugProjectIdAssetsRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -169,7 +190,10 @@ export interface FileRoutesByFullPath {
   '/dashboard/$teamSlug/settings': typeof DashboardTeamSlugSettingsRoute
   '/dashboard/$teamSlug/': typeof DashboardTeamSlugIndexRoute
   '/dashboard/$teamSlug/$projectId/$videoId': typeof DashboardTeamSlugProjectIdVideoIdRoute
+  '/dashboard/$teamSlug/$projectId/assets': typeof DashboardTeamSlugProjectIdAssetsRouteWithChildren
   '/dashboard/$teamSlug/$projectId/': typeof DashboardTeamSlugProjectIdIndexRoute
+  '/dashboard/$teamSlug/$projectId/assets/$folderId': typeof DashboardTeamSlugProjectIdAssetsFolderIdRoute
+  '/dashboard/$teamSlug/$projectId/assets/': typeof DashboardTeamSlugProjectIdAssetsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -191,6 +215,8 @@ export interface FileRoutesByTo {
   '/dashboard/$teamSlug': typeof DashboardTeamSlugIndexRoute
   '/dashboard/$teamSlug/$projectId/$videoId': typeof DashboardTeamSlugProjectIdVideoIdRoute
   '/dashboard/$teamSlug/$projectId': typeof DashboardTeamSlugProjectIdIndexRoute
+  '/dashboard/$teamSlug/$projectId/assets/$folderId': typeof DashboardTeamSlugProjectIdAssetsFolderIdRoute
+  '/dashboard/$teamSlug/$projectId/assets': typeof DashboardTeamSlugProjectIdAssetsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -215,7 +241,10 @@ export interface FileRoutesById {
   '/dashboard/$teamSlug/settings': typeof DashboardTeamSlugSettingsRoute
   '/dashboard/$teamSlug/': typeof DashboardTeamSlugIndexRoute
   '/dashboard/$teamSlug/$projectId/$videoId': typeof DashboardTeamSlugProjectIdVideoIdRoute
+  '/dashboard/$teamSlug/$projectId/assets': typeof DashboardTeamSlugProjectIdAssetsRouteWithChildren
   '/dashboard/$teamSlug/$projectId/': typeof DashboardTeamSlugProjectIdIndexRoute
+  '/dashboard/$teamSlug/$projectId/assets/$folderId': typeof DashboardTeamSlugProjectIdAssetsFolderIdRoute
+  '/dashboard/$teamSlug/$projectId/assets/': typeof DashboardTeamSlugProjectIdAssetsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -241,7 +270,10 @@ export interface FileRouteTypes {
     | '/dashboard/$teamSlug/settings'
     | '/dashboard/$teamSlug/'
     | '/dashboard/$teamSlug/$projectId/$videoId'
+    | '/dashboard/$teamSlug/$projectId/assets'
     | '/dashboard/$teamSlug/$projectId/'
+    | '/dashboard/$teamSlug/$projectId/assets/$folderId'
+    | '/dashboard/$teamSlug/$projectId/assets/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -263,6 +295,8 @@ export interface FileRouteTypes {
     | '/dashboard/$teamSlug'
     | '/dashboard/$teamSlug/$projectId/$videoId'
     | '/dashboard/$teamSlug/$projectId'
+    | '/dashboard/$teamSlug/$projectId/assets/$folderId'
+    | '/dashboard/$teamSlug/$projectId/assets'
   id:
     | '__root__'
     | '/'
@@ -286,7 +320,10 @@ export interface FileRouteTypes {
     | '/dashboard/$teamSlug/settings'
     | '/dashboard/$teamSlug/'
     | '/dashboard/$teamSlug/$projectId/$videoId'
+    | '/dashboard/$teamSlug/$projectId/assets'
     | '/dashboard/$teamSlug/$projectId/'
+    | '/dashboard/$teamSlug/$projectId/assets/$folderId'
+    | '/dashboard/$teamSlug/$projectId/assets/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -461,11 +498,51 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardTeamSlugProjectIdVideoIdRouteImport
       parentRoute: typeof DashboardTeamSlugProjectIdRoute
     }
+    '/dashboard/$teamSlug/$projectId/assets': {
+      id: '/dashboard/$teamSlug/$projectId/assets'
+      path: '/assets'
+      fullPath: '/dashboard/$teamSlug/$projectId/assets'
+      preLoaderRoute: typeof DashboardTeamSlugProjectIdAssetsRouteImport
+      parentRoute: typeof DashboardTeamSlugProjectIdRoute
+    }
+    '/dashboard/$teamSlug/$projectId/assets/': {
+      id: '/dashboard/$teamSlug/$projectId/assets/'
+      path: '/'
+      fullPath: '/dashboard/$teamSlug/$projectId/assets/'
+      preLoaderRoute: typeof DashboardTeamSlugProjectIdAssetsIndexRouteImport
+      parentRoute: typeof DashboardTeamSlugProjectIdAssetsRoute
+    }
+    '/dashboard/$teamSlug/$projectId/assets/$folderId': {
+      id: '/dashboard/$teamSlug/$projectId/assets/$folderId'
+      path: '/$folderId'
+      fullPath: '/dashboard/$teamSlug/$projectId/assets/$folderId'
+      preLoaderRoute: typeof DashboardTeamSlugProjectIdAssetsFolderIdRouteImport
+      parentRoute: typeof DashboardTeamSlugProjectIdAssetsRoute
+    }
   }
 }
 
+interface DashboardTeamSlugProjectIdAssetsRouteChildren {
+  DashboardTeamSlugProjectIdAssetsFolderIdRoute: typeof DashboardTeamSlugProjectIdAssetsFolderIdRoute
+  DashboardTeamSlugProjectIdAssetsIndexRoute: typeof DashboardTeamSlugProjectIdAssetsIndexRoute
+}
+
+const DashboardTeamSlugProjectIdAssetsRouteChildren: DashboardTeamSlugProjectIdAssetsRouteChildren =
+  {
+    DashboardTeamSlugProjectIdAssetsFolderIdRoute:
+      DashboardTeamSlugProjectIdAssetsFolderIdRoute,
+    DashboardTeamSlugProjectIdAssetsIndexRoute:
+      DashboardTeamSlugProjectIdAssetsIndexRoute,
+  }
+
+const DashboardTeamSlugProjectIdAssetsRouteWithChildren =
+  DashboardTeamSlugProjectIdAssetsRoute._addFileChildren(
+    DashboardTeamSlugProjectIdAssetsRouteChildren,
+  )
+
 interface DashboardTeamSlugProjectIdRouteChildren {
   DashboardTeamSlugProjectIdVideoIdRoute: typeof DashboardTeamSlugProjectIdVideoIdRoute
+  DashboardTeamSlugProjectIdAssetsRoute: typeof DashboardTeamSlugProjectIdAssetsRouteWithChildren
   DashboardTeamSlugProjectIdIndexRoute: typeof DashboardTeamSlugProjectIdIndexRoute
 }
 
@@ -473,6 +550,8 @@ const DashboardTeamSlugProjectIdRouteChildren: DashboardTeamSlugProjectIdRouteCh
   {
     DashboardTeamSlugProjectIdVideoIdRoute:
       DashboardTeamSlugProjectIdVideoIdRoute,
+    DashboardTeamSlugProjectIdAssetsRoute:
+      DashboardTeamSlugProjectIdAssetsRouteWithChildren,
     DashboardTeamSlugProjectIdIndexRoute: DashboardTeamSlugProjectIdIndexRoute,
   }
 

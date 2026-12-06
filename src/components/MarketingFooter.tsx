@@ -2,26 +2,35 @@ import { Link } from "@tanstack/react-router";
 
 export function MarketingFooter() {
   return (
-    <footer className="border-t-2 border-[#1a1a1a] bg-[#1a1a1a] px-6 py-16 text-[#f0f0e8]">
-      <div className="mx-auto max-w-7xl">
+    <footer className="border-t-2 border-[#1a1a1a] bg-[#1a1a1a] py-16 text-[#f0f0e8]">
+      <div className="mx-auto max-w-7xl px-4 md:px-10">
         <div className="mb-16 grid grid-cols-2 gap-12 md:grid-cols-4">
           <div>
             <h3 className="mb-4 text-sm font-black tracking-widest text-[#888] uppercase">
               Product
             </h3>
-            <ul className="space-y-3 text-sm font-bold">
+            <ul className="space-y-1 text-sm font-bold">
               <li>
-                <Link to="/pricing" className="transition-colors hover:text-[#7cb87c]">
+                <Link
+                  to="/pricing"
+                  className="inline-block py-2.5 transition-colors hover:text-[#7cb87c]"
+                >
                   Pricing
                 </Link>
               </li>
               <li>
-                <Link to="/sign-up" className="transition-colors hover:text-[#7cb87c]">
+                <Link
+                  to="/sign-up"
+                  className="inline-block py-2.5 transition-colors hover:text-[#7cb87c]"
+                >
                   Start free trial
                 </Link>
               </li>
               <li>
-                <Link to="/sign-in" className="transition-colors hover:text-[#7cb87c]">
+                <Link
+                  to="/sign-in"
+                  className="inline-block py-2.5 transition-colors hover:text-[#7cb87c]"
+                >
                   Sign in
                 </Link>
               </li>
@@ -31,15 +40,21 @@ export function MarketingFooter() {
             <h3 className="mb-4 text-sm font-black tracking-widest text-[#888] uppercase">
               Compare
             </h3>
-            <ul className="space-y-3 text-sm font-bold">
+            <ul className="space-y-1 text-sm font-bold">
               <li>
-                <Link to="/compare/frameio" className="transition-colors hover:text-[#7cb87c]">
-                  lawn vs Frame.io
+                <Link
+                  to="/compare/frameio"
+                  className="inline-block py-2.5 transition-colors hover:text-[#7cb87c]"
+                >
+                  cutroom vs Frame.io
                 </Link>
               </li>
               <li>
-                <Link to="/compare/wipster" className="transition-colors hover:text-[#7cb87c]">
-                  lawn vs Wipster
+                <Link
+                  to="/compare/wipster"
+                  className="inline-block py-2.5 transition-colors hover:text-[#7cb87c]"
+                >
+                  cutroom vs Wipster
                 </Link>
               </li>
             </ul>
@@ -48,14 +63,20 @@ export function MarketingFooter() {
             <h3 className="mb-4 text-sm font-black tracking-widest text-[#888] uppercase">
               Use cases
             </h3>
-            <ul className="space-y-3 text-sm font-bold">
+            <ul className="space-y-1 text-sm font-bold">
               <li>
-                <Link to="/for/video-editors" className="transition-colors hover:text-[#7cb87c]">
+                <Link
+                  to="/for/video-editors"
+                  className="inline-block py-2.5 transition-colors hover:text-[#7cb87c]"
+                >
                   For video editors
                 </Link>
               </li>
               <li>
-                <Link to="/for/agencies" className="transition-colors hover:text-[#7cb87c]">
+                <Link
+                  to="/for/agencies"
+                  className="inline-block py-2.5 transition-colors hover:text-[#7cb87c]"
+                >
                   For agencies
                 </Link>
               </li>
@@ -63,25 +84,52 @@ export function MarketingFooter() {
           </div>
           <div>
             <h3 className="mb-4 text-sm font-black tracking-widest text-[#888] uppercase">
-              Open source
+              Company
             </h3>
-            <ul className="space-y-3 text-sm font-bold">
+            <ul className="space-y-1 text-sm font-bold">
               <li>
                 <a
-                  href="https://github.com/pingdotgg/lawn"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="transition-colors hover:text-[#7cb87c]"
+                  href="https://devcrowd.it/"
+                  className="inline-block py-2.5 transition-colors hover:text-[#7cb87c]"
                 >
-                  GitHub
+                  About DevCrowdIT
+                </a>
+              </li>
+              <li>
+                <a
+                  href="https://devcrowd.it/#trust"
+                  className="inline-block py-2.5 transition-colors hover:text-[#7cb87c]"
+                >
+                  How we handle your work
+                </a>
+              </li>
+              <li>
+                <a
+                  href="mailto:support@devcrowd.it"
+                  className="inline-block py-2.5 transition-colors hover:text-[#7cb87c]"
+                >
+                  support@devcrowd.it
                 </a>
               </li>
             </ul>
           </div>
         </div>
-        <div className="flex flex-col items-center justify-between gap-4 border-t border-[#333] pt-8 md:flex-row">
-          <span className="text-3xl font-black tracking-tighter">lawn.</span>
-          <span className="text-sm text-[#888]">Video review for creative teams.</span>
+        <div className="flex flex-col items-start justify-between gap-4 border-t border-[#333] pt-8 md:flex-row md:items-center">
+          <span className="flex items-center gap-2 text-3xl font-black tracking-tighter">
+            cut
+            <span aria-hidden="true" className="inline-block h-7 w-1.5 bg-[#7cb87c]" />
+            room.
+          </span>
+          <span className="text-sm text-[#b8b8b0]">
+            Video review for creative teams. Built and run by{" "}
+            <a
+              href="https://devcrowd.it/"
+              className="text-[#f0f0e8] underline hover:text-[#7cb87c]"
+            >
+              DevCrowdIT
+            </a>
+            .
+          </span>
         </div>
       </div>
     </footer>

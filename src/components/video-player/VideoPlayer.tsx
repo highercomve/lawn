@@ -64,10 +64,7 @@ interface VideoPlayerProps {
   downloadUrl?: string;
   downloadFilename?: string;
   onRequestDownload?: () =>
-    | Promise<DownloadResult | null | undefined>
-    | DownloadResult
-    | null
-    | undefined;
+    Promise<DownloadResult | null | undefined> | DownloadResult | null | undefined;
   qualityOptionsConfig?: Array<{
     id: string;
     label: string;
@@ -1012,8 +1009,9 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
               key={marker.comment._id}
               type="button"
               className={cn(
-                "absolute top-1/2 z-10 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border border-black/40 shadow",
-                isResolved ? "bg-green-400" : "bg-orange-400",
+                "absolute top-1/2 z-10 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#1a1a1a]",
+                // Brand colours: open notes in green, resolved ones in cream.
+                isResolved ? "bg-[#f0f0e8]" : "bg-[#7cb87c]",
                 isActive && "ring-2 ring-white/60",
               )}
               style={{ left: `${marker.position}%` }}
@@ -1270,10 +1268,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
           "relative w-full overflow-hidden bg-black",
           controlsBelow
             ? "min-h-0 flex-1"
-            : cn(
-                "aspect-video rounded-xl border border-zinc-800/80 shadow-[0_10px_40px_rgba(0,0,0,0.45)]",
-                isFullscreen && "rounded-none border-none shadow-none",
-              ),
+            : cn("aspect-video border border-zinc-800/80", isFullscreen && "border-none"),
         )}
         tabIndex={0}
         role="region"
