@@ -7,7 +7,7 @@ export const Route = createFileRoute("/for/video-editors")({
     seoHead({
       title: "Video review for editors — frame-accurate feedback",
       description:
-        "Video review built for editors. Frame-accurate comments, instant playback, no account required for reviewers. One flat team price from $9/month.",
+        "Video review built for editors. Frame-accurate comments, no account required for reviewers, and a drive for each project. One flat team price from $9/month.",
       path: "/for/video-editors",
       ogImage: "/og/for-editors.png",
     }),

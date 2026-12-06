@@ -57,6 +57,14 @@ export function MarketingFooter() {
                   cutroom vs Wipster
                 </Link>
               </li>
+              <li>
+                <Link
+                  to="/tools/frameio-cost-calculator"
+                  className="inline-block py-2.5 transition-colors hover:text-[#7cb87c]"
+                >
+                  Frame.io cost calculator
+                </Link>
+              </li>
             </ul>
           </div>
           <div>

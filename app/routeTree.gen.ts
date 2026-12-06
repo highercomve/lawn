@@ -25,6 +25,7 @@ import { Route as InviteTokenRouteImport } from './routes/invite.$token'
 import { Route as ShareTokenRouteImport } from './routes/share.$token'
 import { Route as SignInSplatRouteImport } from './routes/sign-in.$'
 import { Route as SignUpSplatRouteImport } from './routes/sign-up.$'
+import { Route as ToolsFrameioCostCalculatorRouteImport } from './routes/tools.frameio-cost-calculator'
 import { Route as WatchPublicIdRouteImport } from './routes/watch.$publicId'
 import { Route as DashboardTeamSlugIndexRouteImport } from './routes/dashboard/$teamSlug.index'
 import { Route as DashboardTeamSlugProjectIdRouteImport } from './routes/dashboard/$teamSlug.$projectId'
@@ -115,6 +116,12 @@ const SignUpSplatRoute = SignUpSplatRouteImport.update({
   path: '/$',
   getParentRoute: () => SignUpRoute,
 } as any)
+const ToolsFrameioCostCalculatorRoute =
+  ToolsFrameioCostCalculatorRouteImport.update({
+    id: '/tools/frameio-cost-calculator',
+    path: '/tools/frameio-cost-calculator',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const WatchPublicIdRoute = WatchPublicIdRouteImport.update({
   id: '/watch/$publicId',
   path: '/watch/$publicId',
@@ -184,6 +191,7 @@ export interface FileRoutesByFullPath {
   '/share/$token': typeof ShareTokenRoute
   '/sign-in/$': typeof SignInSplatRoute
   '/sign-up/$': typeof SignUpSplatRoute
+  '/tools/frameio-cost-calculator': typeof ToolsFrameioCostCalculatorRoute
   '/watch/$publicId': typeof WatchPublicIdRoute
   '/dashboard/': typeof DashboardIndexRoute
   '/dashboard/$teamSlug/$projectId': typeof DashboardTeamSlugProjectIdRouteWithChildren
@@ -209,6 +217,7 @@ export interface FileRoutesByTo {
   '/share/$token': typeof ShareTokenRoute
   '/sign-in/$': typeof SignInSplatRoute
   '/sign-up/$': typeof SignUpSplatRoute
+  '/tools/frameio-cost-calculator': typeof ToolsFrameioCostCalculatorRoute
   '/watch/$publicId': typeof WatchPublicIdRoute
   '/dashboard': typeof DashboardIndexRoute
   '/dashboard/$teamSlug/settings': typeof DashboardTeamSlugSettingsRoute
@@ -235,6 +244,7 @@ export interface FileRoutesById {
   '/share/$token': typeof ShareTokenRoute
   '/sign-in/$': typeof SignInSplatRoute
   '/sign-up/$': typeof SignUpSplatRoute
+  '/tools/frameio-cost-calculator': typeof ToolsFrameioCostCalculatorRoute
   '/watch/$publicId': typeof WatchPublicIdRoute
   '/dashboard/': typeof DashboardIndexRoute
   '/dashboard/$teamSlug/$projectId': typeof DashboardTeamSlugProjectIdRouteWithChildren
@@ -264,6 +274,7 @@ export interface FileRouteTypes {
     | '/share/$token'
     | '/sign-in/$'
     | '/sign-up/$'
+    | '/tools/frameio-cost-calculator'
     | '/watch/$publicId'
     | '/dashboard/'
     | '/dashboard/$teamSlug/$projectId'
@@ -289,6 +300,7 @@ export interface FileRouteTypes {
     | '/share/$token'
     | '/sign-in/$'
     | '/sign-up/$'
+    | '/tools/frameio-cost-calculator'
     | '/watch/$publicId'
     | '/dashboard'
     | '/dashboard/$teamSlug/settings'
@@ -314,6 +326,7 @@ export interface FileRouteTypes {
     | '/share/$token'
     | '/sign-in/$'
     | '/sign-up/$'
+    | '/tools/frameio-cost-calculator'
     | '/watch/$publicId'
     | '/dashboard/'
     | '/dashboard/$teamSlug/$projectId'
@@ -339,6 +352,7 @@ export interface RootRouteChildren {
   ForVideoEditorsRoute: typeof ForVideoEditorsRoute
   InviteTokenRoute: typeof InviteTokenRoute
   ShareTokenRoute: typeof ShareTokenRoute
+  ToolsFrameioCostCalculatorRoute: typeof ToolsFrameioCostCalculatorRoute
   WatchPublicIdRoute: typeof WatchPublicIdRoute
 }
 
@@ -455,6 +469,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/sign-up/$'
       preLoaderRoute: typeof SignUpSplatRouteImport
       parentRoute: typeof SignUpRoute
+    }
+    '/tools/frameio-cost-calculator': {
+      id: '/tools/frameio-cost-calculator'
+      path: '/tools/frameio-cost-calculator'
+      fullPath: '/tools/frameio-cost-calculator'
+      preLoaderRoute: typeof ToolsFrameioCostCalculatorRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/watch/$publicId': {
       id: '/watch/$publicId'
@@ -624,6 +645,7 @@ const rootRouteChildren: RootRouteChildren = {
   ForVideoEditorsRoute: ForVideoEditorsRoute,
   InviteTokenRoute: InviteTokenRoute,
   ShareTokenRoute: ShareTokenRoute,
+  ToolsFrameioCostCalculatorRoute: ToolsFrameioCostCalculatorRoute,
   WatchPublicIdRoute: WatchPublicIdRoute,
 }
 export const routeTree = rootRouteImport

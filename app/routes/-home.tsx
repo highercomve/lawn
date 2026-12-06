@@ -429,6 +429,12 @@ export default function Homepage() {
             >
               Full comparison →
             </Link>
+            <Link
+              to="/tools/frameio-cost-calculator"
+              className="mt-3 block text-sm font-bold underline underline-offset-4"
+            >
+              Frame.io cost for your team →
+            </Link>
           </div>
 
           <div className="border-2 border-[#1a1a1a] bg-white shadow-[8px_8px_0px_0px_var(--shadow-color)] md:shadow-[12px_12px_0px_0px_var(--shadow-color)]">

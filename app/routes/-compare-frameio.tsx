@@ -21,22 +21,28 @@ const comparisonRows = [
     note: "Your intern deserves access too.",
   },
   {
-    feature: "Speed",
-    frameio: "It's... fine",
-    cutroom: "Actually fast",
-    note: "We obsess over this so you don't wait.",
+    feature: "Storage",
+    frameio: `${FRAMEIO_PRO.storagePerMemberTb} TB per member`,
+    cutroom: "500 GB, 2 TB or 10 TB per team",
+    note: "Frame.io's storage grows with every seat you pay for.",
   },
   {
-    feature: "Sharing",
-    frameio: "Account required",
-    cutroom: "Just a link",
-    note: "Your clients don't want another login.",
+    feature: "Reviewers",
+    frameio: "Free, no account needed",
+    cutroom: "Free, no account needed",
+    note: "Both get this right.",
+  },
+  {
+    feature: "Integrations",
+    frameio: "Premiere, After Effects, Camera to Cloud",
+    cutroom: "None yet. Upload from the browser.",
+    note: "If you live in a Premiere panel, this matters.",
   },
   {
     feature: "Setup",
-    frameio: "Call sales for enterprise",
-    cutroom: "Sign up and upload",
-    note: "Under 60 seconds or your money back.",
+    frameio: "Self-serve up to 15 members",
+    cutroom: "Self-serve, any team size",
+    note: "No sales call on any plan.",
   },
 ];
 
@@ -69,7 +75,7 @@ export default function CompareFrameio() {
             <p className="text-2xl leading-tight font-black tracking-tight uppercase md:text-3xl">
               We're not better.
               <br />
-              We're cheaper and faster.
+              We're cheaper for small teams.
               <br />
               <span className="text-[var(--foreground-muted)]">That might be better.</span>
             </p>
@@ -125,7 +131,7 @@ export default function CompareFrameio() {
             ))}
           </div>
 
-          <p className="mt-6 text-center text-sm text-[var(--foreground-muted)] md:hidden">
+          <p className="mt-6 text-center text-sm text-[var(--foreground-muted)]">
             * Frame.io Pro: $15/member/month, up to 5 members, 2 TB per member. cutroom Pro:
             $25/month, 2 TB, unlimited members.
           </p>
@@ -142,7 +148,8 @@ export default function CompareFrameio() {
           </h2>
           <p className="mx-auto mb-16 max-w-lg text-center text-lg font-medium text-[var(--foreground-muted)]">
             Frame.io Pro charges ${FRAMEIO_PRICE_PER_USER} per member per month. cutroom Pro is $
-            {CUTROOM_PRICE_FLAT} a month for the whole team. Here's what that means annually.
+            {CUTROOM_PRICE_FLAT} a month for the whole team, with 2 TB. Here's what that means
+            annually.
           </p>
 
           <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
@@ -193,6 +200,18 @@ export default function CompareFrameio() {
               );
             })}
           </div>
+
+          <p className="mx-auto mt-12 max-w-2xl text-center text-base font-medium text-[var(--foreground-muted)]">
+            Need more than 2 TB? Frame.io adds 2 TB with each member, so five members get 10 TB for
+            $75 a month. Our Studio plan is $99 for 10 TB. If that's you, Frame.io is the better
+            deal.{" "}
+            <Link
+              to="/tools/frameio-cost-calculator"
+              className="font-bold text-[var(--foreground)] underline underline-offset-4 hover:text-[var(--accent)]"
+            >
+              Work out your own numbers →
+            </Link>
+          </p>
         </div>
       </section>
 
@@ -304,8 +323,8 @@ export default function CompareFrameio() {
                       --
                     </span>
                     <span className="font-medium">
-                      You value speed and simplicity over a feature checklist that makes the
-                      marketing site look impressive
+                      You value simplicity over a feature checklist that makes the marketing site
+                      look impressive
                     </span>
                   </li>
                 </ul>

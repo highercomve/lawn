@@ -10,15 +10,15 @@ const painPoints = [
   },
   {
     id: "02",
-    title: "UPLOAD, WAIT, TRANSCODE, WAIT",
+    title: "NOTES SCATTERED EVERYWHERE",
     description:
-      "You just exported a 12GB ProRes and now you need to wait 20 minutes for it to process. cutroom uses Mux-powered playback — upload your file, get a link, share it. Seconds, not minutes.",
+      "Feedback arrives by email, WhatsApp and a call nobody wrote down. With cutroom every note lives on the frame it's about, in one list you work through and resolve.",
   },
   {
     id: "03",
     title: "GETTING NOTES BACK INTO YOUR NLE",
     description:
-      "Comments are useless if you have to manually re-type them into your timeline. Export frame-accurate comments with timecodes and bring them straight back to Premiere, Resolve, or Final Cut.",
+      "Comments are useless if you lose track of them. Export every note as a CSV with its timecode and work through the list next to your timeline in Premiere, Resolve or Final Cut.",
   },
   {
     id: "04",
@@ -33,7 +33,7 @@ const steps = [
     step: "1",
     action: "UPLOAD YOUR CUT",
     description:
-      "Drag and drop your export. H.264, ProRes, whatever. We process it instantly through Mux so playback is fast on any device, any connection.",
+      "Drag and drop your export. H.264, ProRes, whatever. We prepare it for smooth streaming on any device, any connection.",
   },
   {
     step: "2",
@@ -45,7 +45,7 @@ const steps = [
     step: "3",
     action: "COLLECT & EXPORT",
     description:
-      "Clients click anywhere on the video to leave comments at exact frames. You see every note with precise timecodes, ready to export back to your NLE timeline.",
+      "Clients pause anywhere and leave a comment on that exact frame. You see every note with its timecode, and can export them all as a CSV.",
   },
 ];
 
@@ -63,8 +63,8 @@ export default function ForVideoEditors() {
           </h1>
           <p className="mb-12 max-w-3xl text-xl font-medium text-[#888] md:text-2xl">
             Your client said "make it pop" on a 47-minute timeline. You deserve a review tool that
-            at least tells you where they meant. cutroom gives you frame-accurate feedback, instant
-            playback, and a workflow that doesn't fight your NLE.
+            at least tells you where they meant. cutroom gives you frame-accurate feedback, a drive
+            for each project's footage, and a workflow that doesn't fight your NLE.
           </p>
           <div className="flex flex-col gap-4 sm:flex-row">
             <Link
@@ -177,10 +177,10 @@ export default function ForVideoEditors() {
       <section className="bg-[var(--background)] px-6 py-32">
         <div className="mx-auto flex max-w-4xl flex-col items-center text-center">
           <h2 className="mb-6 text-5xl leading-[0.85] font-black tracking-tighter uppercase md:text-7xl lg:text-8xl">
-            START EDITING FASTER.
+            SPEND LESS TIME ON NOTES.
           </h2>
           <p className="mb-12 max-w-xl text-xl font-medium text-[#888]">
-            7-day free trial, cancel anytime. Set up your first review in under a minute.
+            7-day free trial, cancel anytime.
           </p>
           <Link
             to="/sign-up"

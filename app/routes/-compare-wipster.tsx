@@ -1,27 +1,30 @@
 import { Link } from "@tanstack/react-router";
 import { MarketingLayout } from "@/components/MarketingLayout";
+import { PLANS } from "@/lib/plans";
 
-const WIPSTER_PRICE_PER_USER = 15;
-const CUTROOM_PRICE_FLAT = 5;
+// Wipster Team as published on wipster.io/pricing (checked 2026-12-06): $25 per
+// user per month, or $19.95 billed yearly. Compared against cutroom Pro.
+const WIPSTER_PRICE_PER_USER = 25;
+const CUTROOM_PRICE_FLAT = PLANS[1].priceUsd;
 
 const comparisonRows = [
   {
     feature: "Pricing",
-    wipster: "Per-user/month",
+    wipster: "$25 per user/month on Team",
     cutroom: "From $9/month. Whole team.",
     note: "Your accountant will love you.",
   },
   {
-    feature: "Speed",
-    wipster: "Solid, no complaints",
-    cutroom: "Instant Mux playback",
-    note: "We're unreasonably competitive about this.",
+    feature: "Storage",
+    wipster: "From 250 GB, up to 1 TB before Enterprise",
+    cutroom: "500 GB, 2 TB or 10 TB",
+    note: "No sales call for more room.",
   },
   {
-    feature: "Sharing",
-    wipster: "Invite to workspace",
-    cutroom: "Just a link",
-    note: "Your clients don't want another login.",
+    feature: "Reviewers",
+    wipster: "Unlimited, no account needed",
+    cutroom: "Unlimited, no account needed",
+    note: "Both get this right.",
   },
   {
     feature: "Simplicity",
@@ -32,7 +35,7 @@ const comparisonRows = [
   {
     feature: "Approvals",
     wipster: "Built-in workflows",
-    cutroom: "Comments + thumbs up",
+    cutroom: "Frame-accurate comments you resolve",
     note: "If that's not enough, we respect that.",
   },
 ];
@@ -122,8 +125,9 @@ export default function CompareWipster() {
             ))}
           </div>
 
-          <p className="mt-6 text-center text-sm text-[var(--foreground-muted)] md:hidden">
-            * Wipster pricing based on their per-user model. Actual pricing may vary by plan.
+          <p className="mt-6 text-center text-sm text-[var(--foreground-muted)]">
+            * Wipster Team: $25 per user per month, or $19.95 billed yearly (wipster.io/pricing,
+            December 2026). cutroom Pro: $25 a month for the whole team, 2 TB.
           </p>
         </div>
       </section>
@@ -137,8 +141,8 @@ export default function CompareWipster() {
             MATH.
           </h2>
           <p className="mx-auto mb-16 max-w-lg text-center text-lg font-medium text-[var(--foreground-muted)]">
-            Wipster charges per user. cutroom charges $25 a month on Pro for the whole team. Not per
-            user. The math gets increasingly silly as your team grows.
+            Wipster Team charges $25 per user each month. cutroom charges $25 a month on Pro for the
+            whole team. Not per user. The math gets increasingly silly as your team grows.
           </p>
 
           <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">

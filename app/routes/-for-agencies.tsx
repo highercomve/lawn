@@ -22,9 +22,9 @@ const painPoints = [
   },
   {
     id: "04",
-    title: "FAST TURNAROUND MEANS FAST TOOLS",
+    title: "THE FOOTAGE AND THE CUT IN ONE PLACE",
     description:
-      'Client says "I need to see it by 3pm." It\'s 2:47pm. You upload the cut, it plays instantly. No transcoding queue. No "processing your video" spinner. Just playback.',
+      "Every project gets a drive for raw footage, logos and music, right next to the cut your client is reviewing. No hunting through three Dropbox links at 2:47pm.",
   },
 ];
 
@@ -221,7 +221,7 @@ export default function ForAgencies() {
             From $9/month. Unlimited members. Unlimited projects. No per-user pricing. Ever.
           </p>
           <p className="mb-12 text-lg font-medium text-[#f0f0e8]/60">
-            Set up takes about 2 minutes. Your first freelancer will thank you.
+            7-day free trial, cancel anytime. Your first freelancer will thank you.
           </p>
           <Link
             to="/sign-up"
