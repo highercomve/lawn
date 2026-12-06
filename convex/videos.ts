@@ -258,6 +258,7 @@ export async function deleteVideoAndDependents(
 
   await rewireStackBeforeDelete(ctx, video);
   await ctx.db.delete(videoId);
+  await scheduleVideoFileCleanup(ctx, videoId);
   deleted++;
 
   return deleted;
@@ -267,6 +268,12 @@ export async function deleteVideoAndDependents(
  * Deletes up to `maxDocuments` records belonging to a video. The video itself
  * is removed only after its comments, share links, and access grants are gone.
  */
+// Deleting a video record also deletes its files from the bucket, once the
+// deletion has committed.
+async function scheduleVideoFileCleanup(ctx: MutationCtx, videoId: Id<"videos">) {
+  await ctx.scheduler.runAfter(0, internal.videoActions.deleteVideoFiles, { videoId });
+}
+
 export async function deleteVideoAndDependentsBatch(
   ctx: MutationCtx,
   videoId: Id<"videos">,
@@ -317,6 +324,7 @@ export async function deleteVideoAndDependentsBatch(
 
   await rewireStackBeforeDelete(ctx, video);
   await ctx.db.delete(videoId);
+  await scheduleVideoFileCleanup(ctx, videoId);
   return { deleted: deleted + 1, done: true };
 }
 
@@ -391,6 +399,7 @@ async function deleteVersionAndRenumberStack(ctx: MutationCtx, video: Doc<"video
   }
 
   await ctx.db.delete(video._id);
+  await scheduleVideoFileCleanup(ctx, video._id);
   return replacementVideoId;
 }
 
@@ -983,6 +992,7 @@ async function loadStackForDelete(ctx: MutationCtx, videoId: Id<"videos">) {
 async function deleteStackVersions(ctx: MutationCtx, versionIds: Id<"videos">[]) {
   for (const versionId of versionIds) {
     await ctx.db.delete(versionId);
+    await scheduleVideoFileCleanup(ctx, versionId);
     await ctx.scheduler.runAfter(0, internal.videos.continueVideoDelete, { videoId: versionId });
   }
 }
@@ -1368,6 +1378,11 @@ export const publishExternalJob = internalMutation({
           },
     );
   },
+});
+
+export const videoExists = internalQuery({
+  args: { videoId: v.id("videos") },
+  handler: async (ctx, { videoId }) => (await ctx.db.get(videoId)) !== null,
 });
 
 // Videos processed before posters were stored as thumbnails.
