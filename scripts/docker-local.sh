@@ -109,7 +109,7 @@ seed_convex_env() {
   local seed
   seed="$(mktemp)"
   # Backend secrets from your env files (client VITE_* vars are not needed).
-  grep -hE '^(POLAR_|CLERK_|CHUNKIFY_|COCONUT_|VIDEO_PROCESSOR=|REVIEW_MEDIA_SIGNING_KEY=|AUTUMN_|MUX_|S3_|RAILWAY_)' .env.local .env.convex.local 2>/dev/null \
+  grep -hE '^(POLAR_|CLERK_|CHUNKIFY_|COCONUT_|VIDEO_PROCESSOR=|REVIEW_MEDIA_SIGNING_KEY=|AUTUMN_|MUX_|S3_|RAILWAY_|DESKTOP_)' .env.local .env.convex.local 2>/dev/null \
     | grep -vE '^[A-Z_]+=$' > "$seed" || true
   echo "CLERK_JWT_ISSUER_DOMAIN=$CLERK_ISSUER" >> "$seed"
 
@@ -153,12 +153,13 @@ cmd_up() {
   compose run --rm s3-init >/dev/null
   ensure_admin_key
   deploy_functions
-  log "building and starting the web app + Convex dashboard..."
-  compose up -d --build --wait web convex-dashboard
+  log "building and starting the web app, MCP server and Convex dashboard..."
+  compose up -d --build --wait web mcp convex-dashboard
   cat <<EOF
 
   cutroom is running:
     App               http://localhost:${WEB_PORT:-8080}
+    MCP server        http://localhost:${MCP_PORT:-8081}/mcp   (see mcp/README.md)
     Convex dashboard  http://localhost:${CONVEX_DASHBOARD_PORT:-6791}
     Convex API        $CONVEX_URL
     Convex HTTP       $CONVEX_SITE_URL   (webhooks: /polar/events, /webhooks/mux)

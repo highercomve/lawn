@@ -116,6 +116,25 @@ services:
       convex-backend:
         condition: service_healthy
 
+  # MCP server for AI agents (docs/mcp.md, mcp/README.md): create an API key in
+  # Settings, then point Claude Code at http://localhost:${MCP_PORT}/mcp. API keys
+  # need DESKTOP_APP_ORIGIN (http://127.0.0.1:3210 here) and DESKTOP_JWT_PRIVATE_JWK
+  # in .env.local; see mcp/README.md.
+  mcp:
+    build: ./mcp
+    ports:
+      - "${MCP_PORT:-8081}:3000"
+    environment:
+      - CONVEX_URL=http://convex-backend:3210
+      - PUBLIC_URL=http://localhost:${MCP_PORT:-8081}
+    depends_on:
+      convex-backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/health"]
+      interval: 5s
+      start_period: 5s
+
 configs:
   s3-identities:
     content: |
