@@ -12,6 +12,7 @@ import { useRoutePrewarmIntent } from "@/lib/useRoutePrewarmIntent";
 import { useSettingsData } from "./-settings.data";
 import { prewarmTeam } from "./-team.data";
 import { DashboardHeader } from "@/components/DashboardHeader";
+import { DesktopAppsSection } from "@/components/DesktopAppsSection";
 import { useRegisterPaletteCommands, type PaletteCommand } from "@/lib/commandPalette";
 
 type BillingPlan = "basic" | "pro" | "studio";
@@ -597,6 +598,7 @@ export default function TeamSettingsPage() {
                 )}
               </div>
             </div>
+            <DesktopAppsSection />
           </div>
 
           {/* ── Danger zone ── */}

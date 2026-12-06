@@ -3,6 +3,7 @@ import { httpRouter } from "convex/server";
 import { httpAction } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { subscriptionSyncData } from "./polarClient";
+import * as desktop from "./desktopHttp";
 
 const http = httpRouter();
 
@@ -116,5 +117,12 @@ http.route({
   method: "POST",
   handler: httpAction(async () => new Response(null, { status: 204 })),
 });
+
+// Desktop app sign-in (see desktopHttp.ts).
+http.route({ path: "/desktop/link/start", method: "POST", handler: desktop.linkStart });
+http.route({ path: "/desktop/link/poll", method: "POST", handler: desktop.linkPoll });
+http.route({ path: "/desktop/token", method: "POST", handler: desktop.token });
+http.route({ path: "/desktop/logout", method: "POST", handler: desktop.logout });
+http.route({ path: "/desktop/jwks.json", method: "GET", handler: desktop.jwks });
 
 export default http;

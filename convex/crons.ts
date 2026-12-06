@@ -33,4 +33,10 @@ crons.interval(
   internal.bucketCleanup.sweepOrphanedFiles,
 );
 
+crons.interval(
+  "delete expired desktop sign-in codes",
+  { hours: 24 },
+  internal.desktopAuth.deleteExpiredLinkRequests,
+);
+
 export default crons;

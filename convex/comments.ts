@@ -4,6 +4,7 @@ import { mutation } from "./functions";
 import { identityAvatarUrl, identityName, requireVideoAccess, requireUser } from "./auth";
 import { resolveActiveShareGrant } from "./shareAccess";
 import { resolvePublicVideo } from "./videos";
+import type { Id } from "./_generated/dataModel";
 
 function toThreadedComments<
   T extends { _id: string; parentId?: string; timestampSeconds: number; _creationTime: number },
@@ -309,5 +310,102 @@ export const getThreadedForShareGrant = query({
       .collect();
 
     return toThreadedComments(comments.map(toPublicCommentPayload));
+  },
+});
+
+// Bounds for the inbox: it reads across every project the user can see, so it
+// looks at the most recent videos and comments only.
+const INBOX_MAX_PROJECTS = 300;
+const INBOX_VIDEOS_PER_PROJECT = 50;
+const INBOX_MAX_VIDEOS = 600;
+const INBOX_COMMENTS_PER_VIDEO = 200;
+
+/**
+ * Open notes left by other people, newest first, across every team the user
+ * belongs to. The desktop app shows it as an inbox and polls it with `since`
+ * (a _creationTime) for notifications.
+ */
+export const inbox = query({
+  args: { limit: v.optional(v.number()), since: v.optional(v.number()) },
+  handler: async (ctx, args) => {
+    const user = await requireUser(ctx);
+    const limit = Math.min(Math.max(Math.floor(args.limit ?? 50), 1), 100);
+    const since = args.since ?? 0;
+
+    const memberships = await ctx.db
+      .query("teamMembers")
+      .withIndex("by_user", (q) => q.eq("userClerkId", user.subject))
+      .collect();
+
+    type Item = {
+      commentId: Id<"comments">;
+      videoId: Id<"videos">;
+      videoTitle: string;
+      projectId: Id<"projects">;
+      projectName: string;
+      teamName: string;
+      teamSlug: string;
+      authorName: string;
+      isGuest: boolean;
+      text: string;
+      timestampSeconds: number;
+      createdAt: number;
+      webPath: string;
+    };
+    const items: Item[] = [];
+    let projectsSeen = 0;
+    let videosSeen = 0;
+
+    for (const membership of memberships) {
+      const team = await ctx.db.get(membership.teamId);
+      if (!team) continue;
+      const projects = await ctx.db
+        .query("projects")
+        .withIndex("by_team", (q) => q.eq("teamId", team._id))
+        .take(INBOX_MAX_PROJECTS - projectsSeen);
+      projectsSeen += projects.length;
+
+      for (const project of projects) {
+        if (videosSeen >= INBOX_MAX_VIDEOS) break;
+        const videos = await ctx.db
+          .query("videos")
+          .withIndex("by_project", (q) => q.eq("projectId", project._id))
+          .order("desc")
+          .take(Math.min(INBOX_VIDEOS_PER_PROJECT, INBOX_MAX_VIDEOS - videosSeen));
+        videosSeen += videos.length;
+
+        for (const video of videos) {
+          const comments = await ctx.db
+            .query("comments")
+            .withIndex("by_video", (q) => q.eq("videoId", video._id))
+            .order("desc")
+            .take(INBOX_COMMENTS_PER_VIDEO);
+          for (const comment of comments) {
+            if (comment.parentId || comment.resolved) continue;
+            if (comment.userClerkId === user.subject) continue;
+            if (comment._creationTime <= since) continue;
+            items.push({
+              commentId: comment._id,
+              videoId: video._id,
+              videoTitle: video.title,
+              projectId: project._id,
+              projectName: project.name,
+              teamName: team.name,
+              teamSlug: team.slug,
+              authorName: comment.userName,
+              isGuest: comment.isGuest === true,
+              text: comment.text,
+              timestampSeconds: comment.timestampSeconds,
+              createdAt: comment._creationTime,
+              webPath: `/dashboard/${team.slug}/${project._id}/${video._id}`,
+            });
+          }
+        }
+      }
+      if (projectsSeen >= INBOX_MAX_PROJECTS) break;
+    }
+
+    items.sort((a, b) => b.createdAt - a.createdAt);
+    return items.slice(0, limit);
   },
 });

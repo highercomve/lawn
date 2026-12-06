@@ -19,6 +19,7 @@ import { Route as CompareFrameioRouteImport } from './routes/compare.frameio'
 import { Route as CompareWipsterRouteImport } from './routes/compare.wipster'
 import { Route as DashboardIndexRouteImport } from './routes/dashboard/index'
 import { Route as DashboardTeamSlugRouteImport } from './routes/dashboard/$teamSlug'
+import { Route as DesktopLinkRouteImport } from './routes/desktop.link'
 import { Route as ForAgenciesRouteImport } from './routes/for.agencies'
 import { Route as ForVideoEditorsRouteImport } from './routes/for.video-editors'
 import { Route as GuidesFrameioAlternativeDavinciResolveRouteImport } from './routes/guides.frameio-alternative-davinci-resolve'
@@ -89,6 +90,11 @@ const DashboardTeamSlugRoute = DashboardTeamSlugRouteImport.update({
   id: '/$teamSlug',
   path: '/$teamSlug',
   getParentRoute: () => DashboardRouteRoute,
+} as any)
+const DesktopLinkRoute = DesktopLinkRouteImport.update({
+  id: '/desktop/link',
+  path: '/desktop/link',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const ForAgenciesRoute = ForAgenciesRouteImport.update({
   id: '/for/agencies',
@@ -213,6 +219,7 @@ export interface FileRoutesByFullPath {
   '/compare/frameio': typeof CompareFrameioRoute
   '/compare/wipster': typeof CompareWipsterRoute
   '/dashboard/$teamSlug': typeof DashboardTeamSlugRouteWithChildren
+  '/desktop/link': typeof DesktopLinkRoute
   '/for/agencies': typeof ForAgenciesRoute
   '/for/video-editors': typeof ForVideoEditorsRoute
   '/guides/frameio-alternative-davinci-resolve': typeof GuidesFrameioAlternativeDavinciResolveRoute
@@ -243,6 +250,7 @@ export interface FileRoutesByTo {
   '/sign-up': typeof SignUpRouteWithChildren
   '/compare/frameio': typeof CompareFrameioRoute
   '/compare/wipster': typeof CompareWipsterRoute
+  '/desktop/link': typeof DesktopLinkRoute
   '/for/agencies': typeof ForAgenciesRoute
   '/for/video-editors': typeof ForVideoEditorsRoute
   '/guides/frameio-alternative-davinci-resolve': typeof GuidesFrameioAlternativeDavinciResolveRoute
@@ -274,6 +282,7 @@ export interface FileRoutesById {
   '/compare/frameio': typeof CompareFrameioRoute
   '/compare/wipster': typeof CompareWipsterRoute
   '/dashboard/$teamSlug': typeof DashboardTeamSlugRouteWithChildren
+  '/desktop/link': typeof DesktopLinkRoute
   '/for/agencies': typeof ForAgenciesRoute
   '/for/video-editors': typeof ForVideoEditorsRoute
   '/guides/frameio-alternative-davinci-resolve': typeof GuidesFrameioAlternativeDavinciResolveRoute
@@ -308,6 +317,7 @@ export interface FileRouteTypes {
     | '/compare/frameio'
     | '/compare/wipster'
     | '/dashboard/$teamSlug'
+    | '/desktop/link'
     | '/for/agencies'
     | '/for/video-editors'
     | '/guides/frameio-alternative-davinci-resolve'
@@ -338,6 +348,7 @@ export interface FileRouteTypes {
     | '/sign-up'
     | '/compare/frameio'
     | '/compare/wipster'
+    | '/desktop/link'
     | '/for/agencies'
     | '/for/video-editors'
     | '/guides/frameio-alternative-davinci-resolve'
@@ -368,6 +379,7 @@ export interface FileRouteTypes {
     | '/compare/frameio'
     | '/compare/wipster'
     | '/dashboard/$teamSlug'
+    | '/desktop/link'
     | '/for/agencies'
     | '/for/video-editors'
     | '/guides/frameio-alternative-davinci-resolve'
@@ -400,6 +412,7 @@ export interface RootRouteChildren {
   SignUpRoute: typeof SignUpRouteWithChildren
   CompareFrameioRoute: typeof CompareFrameioRoute
   CompareWipsterRoute: typeof CompareWipsterRoute
+  DesktopLinkRoute: typeof DesktopLinkRoute
   ForAgenciesRoute: typeof ForAgenciesRoute
   ForVideoEditorsRoute: typeof ForVideoEditorsRoute
   GuidesFrameioAlternativeDavinciResolveRoute: typeof GuidesFrameioAlternativeDavinciResolveRoute
@@ -483,6 +496,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/dashboard/$teamSlug'
       preLoaderRoute: typeof DashboardTeamSlugRouteImport
       parentRoute: typeof DashboardRouteRoute
+    }
+    '/desktop/link': {
+      id: '/desktop/link'
+      path: '/desktop/link'
+      fullPath: '/desktop/link'
+      preLoaderRoute: typeof DesktopLinkRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/for/agencies': {
       id: '/for/agencies'
@@ -725,6 +745,7 @@ const rootRouteChildren: RootRouteChildren = {
   SignUpRoute: SignUpRouteWithChildren,
   CompareFrameioRoute: CompareFrameioRoute,
   CompareWipsterRoute: CompareWipsterRoute,
+  DesktopLinkRoute: DesktopLinkRoute,
   ForAgenciesRoute: ForAgenciesRoute,
   ForVideoEditorsRoute: ForVideoEditorsRoute,
   GuidesFrameioAlternativeDavinciResolveRoute:

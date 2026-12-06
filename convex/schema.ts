@@ -227,6 +227,44 @@ export default defineSchema({
     .index("by_video_and_timestamp", ["videoId", "timestampSeconds"])
     .index("by_parent", ["parentId"]),
 
+  // Desktop app sign-in, device-code style: the app shows a code, a signed-in
+  // user approves it on the website, and the app claims a session. Codes are
+  // stored only as SHA-256 hashes.
+  desktopLinkRequests: defineTable({
+    deviceCodeHash: v.string(),
+    userCode: v.string(),
+    deviceName: v.string(),
+    expiresAt: v.number(),
+    status: v.union(
+      v.literal("pending"),
+      v.literal("approved"),
+      v.literal("denied"),
+      v.literal("claimed"),
+    ),
+    userClerkId: v.optional(v.string()),
+    userName: v.optional(v.string()),
+    userEmail: v.optional(v.string()),
+    userPictureUrl: v.optional(v.string()),
+  })
+    .index("by_device_code_hash", ["deviceCodeHash"])
+    .index("by_user_code", ["userCode"])
+    .index("by_expires_at", ["expiresAt"]),
+
+  // A signed-in desktop app. The app holds the refresh token (stored here only
+  // as a hash) and trades it for short-lived access tokens.
+  desktopSessions: defineTable({
+    userClerkId: v.string(),
+    userName: v.string(),
+    userEmail: v.string(),
+    userPictureUrl: v.optional(v.string()),
+    deviceName: v.string(),
+    refreshTokenHash: v.string(),
+    lastUsedAt: v.number(),
+    revokedAt: v.optional(v.number()),
+  })
+    .index("by_refresh_token_hash", ["refreshTokenHash"])
+    .index("by_user", ["userClerkId"]),
+
   shareLinks: defineTable({
     videoId: v.id("videos"),
     token: v.string(),

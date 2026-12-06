@@ -14,6 +14,8 @@ import type * as billingHelpers from "../billingHelpers.js";
 import type * as bucketCleanup from "../bucketCleanup.js";
 import type * as comments from "../comments.js";
 import type * as crons from "../crons.js";
+import type * as desktopAuth from "../desktopAuth.js";
+import type * as desktopHttp from "../desktopHttp.js";
 import type * as functions from "../functions.js";
 import type * as http from "../http.js";
 import type * as migrations from "../migrations.js";
@@ -57,6 +59,8 @@ declare const fullApi: ApiFromModules<{
   bucketCleanup: typeof bucketCleanup;
   comments: typeof comments;
   crons: typeof crons;
+  desktopAuth: typeof desktopAuth;
+  desktopHttp: typeof desktopHttp;
   functions: typeof functions;
   http: typeof http;
   migrations: typeof migrations;
