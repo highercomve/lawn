@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { MarketingFooter } from "@/components/MarketingFooter";
 import { PlanCards } from "@/components/PlanCards";
 import { FRAMEIO_PRO, PLANS, STARTING_PRICE_USD, TRIAL_DAYS } from "@/lib/plans";
+import { SAMPLE_REVIEW_PATH } from "@/lib/sampleReview";
 
 const BASIC_PLAN = PLANS[0];
 const PRO_PLAN = PLANS[1];
@@ -11,8 +12,6 @@ const FRAMEIO_TEAM_MONTHLY = FRAMEIO_PRO.pricePerMemberUsd * TEAM_SIZE;
 const YEARLY_SAVINGS = (FRAMEIO_TEAM_MONTHLY - BASIC_PLAN.priceUsd) * 12;
 
 const TRIAL_CTA = `Start ${TRIAL_DAYS}-day free trial`;
-// A real share link on a demo project: visitors play the client and can leave a note.
-const SAMPLE_REVIEW_PATH = "/share/pzhCuafv60k3YSNJiCXasJ3DrEIlLudk";
 const REASSURANCE = `${TRIAL_DAYS}\u2011day free trial · 14\u2011day money\u2011back guarantee · cancel anytime`;
 
 const primaryButton =
