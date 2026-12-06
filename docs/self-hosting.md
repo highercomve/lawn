@@ -110,15 +110,18 @@ uses about 250 MB idle).
    and Polar.
 2. Point DNS at the server: one A record for `APP_DOMAIN`. Everything is
    served from that domain: the web app, the Convex API under `/api/` and
-   the HTTP actions (webhooks) under `/http/`.
+   the HTTP actions (webhooks) under `/http/` and the MCP server under `/mcp`.
 3. `bun run deploy`
 
 It uploads `deploy/docker-compose.prod.yml` and `deploy/Caddyfile` to
-`/opt/cutroom`, starts the Convex backend, the web app and Caddy (automatic
-HTTPS), then pushes the Convex env vars and functions through an SSH tunnel:
-the backend's admin port is never exposed. Afterwards:
+`/opt/cutroom`, starts the Convex backend, the web app, the MCP server and
+Caddy (automatic HTTPS), then pushes the Convex env vars and functions through
+an SSH tunnel: the backend's admin port is never exposed. The MCP server image
+is built on your machine like the web one and is served at
+`https://APP_DOMAIN/mcp`; see [mcp.md](mcp.md). Afterwards:
 
-- `bun run deploy web` / `bun run deploy convex` — redeploy one part.
+- `bun run deploy web` / `bun run deploy mcp` / `bun run deploy convex` —
+  redeploy one part.
 - `bun run deploy dashboard` — Convex dashboard at http://127.0.0.1:6791
   through an SSH tunnel (admin key in `.env.production.state`).
 - `bun run deploy logs`, `bun run deploy ssh`.
