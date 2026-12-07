@@ -6,7 +6,7 @@
 const std = @import("std");
 
 pub const user_agent = "cutroom-desktop/" ++ version;
-pub const version = "0.1.0";
+pub const version = "0.2.0";
 
 /// Largest JSON reply we read. Inbox pages and drive listings are well below.
 pub const default_max_response = 16 * 1024 * 1024;
@@ -22,6 +22,8 @@ pub const Request = struct {
     /// credential goes through the client's own `authorization` slot. Redirects
     /// are never followed (see `send`), so it can't be forwarded to another host.
     authorization: ?[]const u8 = null,
+    /// Sent as `Range` ("bytes=0-65535"): only part of a file is wanted.
+    range: ?[]const u8 = null,
     max_response: usize = default_max_response,
 };
 
@@ -75,6 +77,7 @@ pub const StdTransport = struct {
     fn send(ctx: *anyopaque, gpa: std.mem.Allocator, req: Request) Error!Response {
         const self: *StdTransport = @ptrCast(@alignCast(ctx));
         const uri = std.Uri.parse(req.url) catch return error.InvalidUrl;
+        const range_header = [_]std.http.Header{.{ .name = "Range", .value = req.range orelse "" }};
         var http_req = self.client.request(req.method, uri, .{
             // A redirect that drops the body would silently turn a POST into
             // something else: JSON calls never expect one.
@@ -85,6 +88,7 @@ pub const StdTransport = struct {
                 .content_type = if (req.content_type) |c| .{ .override = c } else .default,
                 .authorization = if (req.authorization) |a| .{ .override = a } else .default,
             },
+            .extra_headers = if (req.range != null) &range_header else &.{},
         }) catch |err| return mapError(err);
         defer http_req.deinit();
 
@@ -143,7 +147,8 @@ pub const Mock = struct {
     gpa: std.mem.Allocator,
     replies: []const Reply,
     next: usize = 0,
-    /// Every request seen, as "METHOD url\nAuthorization or -\nbody".
+    /// Every request seen, as "METHOD url\nAuthorization or -\nbody", then
+    /// "\nRange: ..." when one was asked for.
     log: std.ArrayList([]u8) = .empty,
 
     pub fn init(gpa: std.mem.Allocator, replies: []const Reply) Mock {
@@ -166,7 +171,10 @@ pub const Mock = struct {
     fn send(ctx: *anyopaque, gpa: std.mem.Allocator, req: Request) Error!Response {
         const m: *Mock = @ptrCast(@alignCast(ctx));
         const auth: []const u8 = req.authorization orelse "-";
-        const line = try std.fmt.allocPrint(m.gpa, "{s} {s}\n{s}\n{s}", .{ @tagName(req.method), req.url, auth, req.body orelse "" });
+        const line = if (req.range) |r|
+            try std.fmt.allocPrint(m.gpa, "{s} {s}\n{s}\n{s}\nRange: {s}", .{ @tagName(req.method), req.url, auth, req.body orelse "", r })
+        else
+            try std.fmt.allocPrint(m.gpa, "{s} {s}\n{s}\n{s}", .{ @tagName(req.method), req.url, auth, req.body orelse "" });
         m.log.append(m.gpa, line) catch |err| {
             m.gpa.free(line);
             return err;

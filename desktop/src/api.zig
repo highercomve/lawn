@@ -37,6 +37,21 @@ pub const page_calls = [_]struct { path: []const u8, kind: convex.Kind }{
     .{ .path = "projects:listChildren", .kind = .query },
     .{ .path = "projects:get", .kind = .query },
     .{ .path = "projects:breadcrumb", .kind = .query },
+    .{ .path = "projects:create", .kind = .mutation },
+    .{ .path = "projects:update", .kind = .mutation },
+    // Admins only (the server checks), and only after the page has asked.
+    .{ .path = "projects:remove", .kind = .mutation },
+    .{ .path = "videos:list", .kind = .query },
+    .{ .path = "videos:get", .kind = .query },
+    .{ .path = "videos:listVersions", .kind = .query },
+    .{ .path = "videos:updateWorkflowStatus", .kind = .mutation },
+    .{ .path = "comments:getThreaded", .kind = .query },
+    .{ .path = "comments:remove", .kind = .mutation },
+    // What the page's <video> plays. The links are signed and short-lived;
+    // the page has no network of its own, only the platform's player does.
+    .{ .path = "videoActions:getPlaybackSession", .kind = .action },
+    .{ .path = "videoActions:getOriginalPlaybackUrl", .kind = .action },
+    .{ .path = "projectAssetActions:requestPreview", .kind = .action },
     .{ .path = "projectAssets:getFolder", .kind = .query },
     .{ .path = "projectAssets:list", .kind = .query },
     .{ .path = "projectAssets:createFolder", .kind = .mutation },
@@ -238,7 +253,10 @@ test "the page may call only what is on the list, with the kind the list says" {
     try testing.expectEqual(convex.Kind.query, pageCallKind("teams:listWithProjects").?);
     try testing.expectEqual(convex.Kind.mutation, pageCallKind("comments:create").?);
     try testing.expect(pageCallKind("projectAssets:deleteFolder") == null);
-    try testing.expect(pageCallKind("projects:remove") == null);
+    try testing.expectEqual(convex.Kind.mutation, pageCallKind("projects:remove").?);
+    try testing.expectEqual(convex.Kind.action, pageCallKind("videoActions:getPlaybackSession").?);
+    // Uploads sign their own URLs in Zig.
+    try testing.expect(pageCallKind("videoActions:signUploadParts") == null);
     try testing.expect(pageCallKind("desktopAuth:approveLink") == null);
     try testing.expect(pageCallKind("teams:list ") == null);
     try testing.expect(pageCallKind("") == null);

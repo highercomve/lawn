@@ -1,13 +1,13 @@
 .{
     .name = .desktop,
-    .version = "0.1.0",
+    .version = "0.2.0",
     // Derived from the package name; changing it has security and trust implications.
     .fingerprint = 0x96105a45bbabffb,
     .minimum_zig_version = "0.16.0",
     .dependencies = .{
         .oriel = .{
-            .url = "git+https://github.com/highercomve/Oriel?ref=v0.20.24#3cf9b1e654271ef9110716c768a29d719b93a613",
-            .hash = "oriel-0.20.24-K1NO5VCAAwHjH2jOAeAIG4lINqdS142NBJ3-zPHOKiUL",
+            .url = "git+https://github.com/highercomve/Oriel?ref=v0.21.0#92bfb2dee042d178aa53ddd711daf3aa00d82dec",
+            .hash = "oriel-0.21.0-K1NO5ZrEBQHTulEVEISmB6QWy2RAXGKYrU8Fa0W-DGjw",
         },
     },
     .paths = .{ "build.zig", "build.zig.zon", "src", "frontend", "README.md" },

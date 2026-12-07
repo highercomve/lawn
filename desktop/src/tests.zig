@@ -18,4 +18,5 @@ test {
     _ = @import("storage.zig");
     _ = @import("api.zig");
     _ = @import("transfers.zig");
+    _ = @import("preview.zig");
 }

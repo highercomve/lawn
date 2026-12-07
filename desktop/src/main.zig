@@ -18,6 +18,7 @@ const api_mod = @import("api.zig");
 const convex = @import("convex.zig");
 const inbox = @import("inbox.zig");
 const multipart = @import("multipart.zig");
+const preview = @import("preview.zig");
 const session_mod = @import("session.zig");
 const storage = @import("storage.zig");
 const transfers = @import("transfers.zig");
@@ -75,12 +76,19 @@ const State = struct {
     device_name: []u8,
     data_path: []const u8,
 
+    /// Downloads to open in another app when they finish: transfer id ->
+    /// the folder made for it and the file's type.
+    opening_mutex: std.Io.Mutex = .init,
+    opening: std.AutoHashMapUnmanaged(u32, Opening) = .empty,
+
     notes_mutex: std.Io.Mutex = .init,
     tracker: inbox.Tracker = .{},
     last_poll_ok: bool = true,
     poll_now: std.atomic.Value(bool) = .init(true),
     stop: std.atomic.Value(bool) = .init(false),
 };
+
+const Opening = struct { dir: []u8, mime: []u8 };
 
 var state: ?*State = null;
 var startup_problem: ?[]const u8 = null;
@@ -122,6 +130,68 @@ fn onAuthChange(ctx: ?*anyopaque, change: session_mod.Change) void {
 
 fn emitTransfer(_: ?*anyopaque, view: *const transfers.View) void {
     events.emit(.transfer, view.*);
+    const finished = std.mem.eql(u8, view.status, "done") or std.mem.eql(u8, view.status, "failed") or std.mem.eql(u8, view.status, "cancelled");
+    if (finished) if (state) |s| finishOpening(s, view.id, std.mem.eql(u8, view.status, "done"));
+}
+
+/// A download made to open a file finished: open what it saved.
+fn finishOpening(s: *State, id: u32, done: bool) void {
+    s.opening_mutex.lockUncancelable(s.io);
+    const entry = s.opening.fetchRemove(id);
+    s.opening_mutex.unlock(s.io);
+    const o = (entry orelse return).value;
+    defer gpa.free(o.mime);
+    defer gpa.free(o.dir);
+    if (!done) return;
+    const path = onlyFileIn(s.io, o.dir) catch |err| {
+        log.warn("the copy to open isn't there: {s}", .{@errorName(err)});
+        return;
+    };
+    const mime = gpa.dupeZ(u8, o.mime) catch {
+        gpa.free(path);
+        return;
+    };
+    oriel.App.runOnMain(OpenTask{ .path = path, .mime = mime }, openOnMain);
+}
+
+const OpenTask = struct { path: [:0]u8, mime: [:0]u8 };
+
+fn openOnMain(t: OpenTask) void {
+    defer gpa.free(t.path);
+    defer gpa.free(t.mime);
+    oriel.App.openPath(t.path, t.mime);
+}
+
+/// The file a single download wrote into its own new folder.
+fn onlyFileIn(io: std.Io, dir_path: []const u8) ![:0]u8 {
+    var dir = try std.Io.Dir.cwd().openDir(io, dir_path, .{ .iterate = true });
+    defer dir.close(io);
+    var it = dir.iterate();
+    while (try it.next(io)) |entry| {
+        if (entry.kind != .file) continue;
+        return std.fs.path.joinZ(gpa, &.{ dir_path, entry.name });
+    }
+    return error.FileNotFound;
+}
+
+/// Copies opened in another app live under `<data>/open`; ones older than a
+/// week are removed at start-up.
+const open_dir_name = "open";
+const open_keep_ns: i96 = 7 * std.time.ns_per_day;
+
+fn pruneOpenCopies(io: std.Io, data_path: []const u8) void {
+    const root_path = std.fs.path.join(gpa, &.{ data_path, open_dir_name }) catch return;
+    defer gpa.free(root_path);
+    var root = std.Io.Dir.cwd().openDir(io, root_path, .{ .iterate = true }) catch return;
+    defer root.close(io);
+    const now = std.Io.Clock.real.now(io).nanoseconds;
+    var it = root.iterate();
+    while (it.next(io) catch null) |entry| {
+        if (entry.kind != .directory) continue;
+        const st = root.statFile(io, entry.name, .{}) catch continue;
+        if (now - st.mtime.nanoseconds < open_keep_ns) continue;
+        root.deleteTree(io, entry.name) catch |err| log.warn("couldn't remove an old copy: {s}", .{@errorName(err)});
+    }
 }
 
 fn spawnRunner(m: *transfers.Manager) bool {
@@ -420,6 +490,73 @@ pub const Commands = struct {
         oriel.App.openPath(z, "inode/directory");
     }
 
+    // ------------------------------------------------------------ previews
+
+    /// A picture (as a `data:` URI) or the start of a text file, for the
+    /// page to draw. Other kinds say why they aren't drawn.
+    pub fn asset_preview(a: std.mem.Allocator, args: struct { assetId: []const u8 }) !preview.Preview {
+        const s = try ready();
+        const result = preview.fetch(&s.api, a, args.assetId) catch |err| return fail("{s}", .{api_mod.describe(err)});
+        return switch (result) {
+            .ok => |p| p,
+            .fail => |msg| fail("{s}", .{msg}),
+        };
+    }
+
+    /// Open a project's file in the computer's app for it. On Linux a video
+    /// or sound file streams from its link (VLC, mpv and the like play it
+    /// as it arrives); otherwise a copy is downloaded under Transfers and
+    /// opened when it finishes. Changes to that copy aren't uploaded.
+    pub fn open_asset(a: std.mem.Allocator, args: struct { projectId: []const u8, assetId: []const u8, filename: []const u8, size: u64 }) !struct { mode: []const u8, id: ?u32 } {
+        const s = try ready();
+        const found = switch (preview.link(&s.api, a, args.assetId) catch |err| return fail("{s}", .{api_mod.describe(err)})) {
+            .ok => |l| l,
+            .fail => |msg| return fail("{s}", .{msg}),
+        };
+        if (builtin.os.tag == .linux and preview.streamable(found.kind)) {
+            oriel.App.openExternalAs(try a.dupeZ(u8, found.url), try a.dupeZ(u8, found.contentType));
+            return .{ .mode = "stream", .id = null };
+        }
+
+        const stamp = std.Io.Clock.real.now(main_io).toMilliseconds();
+        const leaf = try std.fmt.allocPrint(a, "{s}-{d}", .{ args.assetId, stamp });
+        const dir = try std.fs.path.join(gpa, &.{ s.data_path, open_dir_name, leaf });
+        errdefer gpa.free(dir);
+        std.Io.Dir.cwd().createDirPath(main_io, dir) catch return fail("The app couldn't make a folder for the copy in {s}. Check that its data folder can be written.", .{s.data_path});
+        const mime = try gpa.dupe(u8, found.contentType);
+        errdefer gpa.free(mime);
+
+        // Registered once the job exists. The lock isn't held while it starts:
+        // a job that fails at once reports from this thread, and its report
+        // takes the same lock. A download can't finish before this runs (it
+        // first asks cutroom for a link), so nothing is missed.
+        const id = s.manager.startDownloadFile(args.projectId, args.assetId, args.filename, args.size, dir) catch
+            return fail("cutroom ran out of memory. Close other programs and try again.", .{});
+        s.opening_mutex.lockUncancelable(s.io);
+        defer s.opening_mutex.unlock(s.io);
+        s.opening.put(gpa, id, .{ .dir = dir, .mime = mime }) catch
+            return fail("cutroom ran out of memory. Close other programs and try again.", .{});
+        return .{ .mode = "download", .id = id };
+    }
+
+    /// Play a review video's original in the computer's video app, streamed
+    /// from its link. Linux only: elsewhere there's no default app that
+    /// takes a link, and the page doesn't offer it.
+    pub fn open_video(a: std.mem.Allocator, args: struct { videoId: []const u8 }) !void {
+        if (builtin.os.tag != .linux) return fail("Opening a review video in another app isn't available on this system yet.", .{});
+        const s = try ready();
+        const result = s.api.run(a, .action, "videoActions:getOriginalPlaybackUrl", .{ .videoId = args.videoId }) catch |err| return fail("{s}", .{api_mod.describe(err)});
+        const value = switch (result) {
+            .ok => |v| v,
+            .fail => |msg| return fail("{s}", .{msg}),
+        };
+        const url = if (value == .object) value.object.get("url") else null;
+        const ct = if (value == .object) value.object.get("contentType") else null;
+        if (url == null or url.? != .string) return fail("{s}", .{api_mod.describe(error.MalformedResponse)});
+        const mime: []const u8 = if (ct != null and ct.? == .string) ct.?.string else "video/mp4";
+        oriel.App.openExternalAs(try a.dupeZ(u8, url.?.string), try a.dupeZ(u8, mime));
+    }
+
     // ------------------------------------------------------------- browser
 
     /// Open a page of cutroom in the browser. Nothing else is opened.
@@ -654,6 +791,7 @@ fn startUp() !void {
     s.manager = transfers.Manager.init(gpa, io, &s.api, s.backend.backend(), .{ .onUpdate = emitTransfer }, spawnRunner, transferWorkers());
     s.manager.allow_http_storage = std.ascii.startsWithIgnoreCase(build_options.base_url, "http://");
     state = s;
+    pruneOpenCopies(io, data_path);
 
     const poller = try std.Thread.spawn(.{}, pollerMain, .{s});
     poller.detach();
@@ -733,6 +871,9 @@ pub fn main(init: std.process.Init) !u8 {
                 "transfer_clear",
                 "transfer_reveal",
                 "open_in_browser",
+                "asset_preview",
+                "open_asset",
+                "open_video",
                 "update_info",
                 "updater_check",
                 "updater_install",

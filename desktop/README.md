@@ -1,10 +1,23 @@
 # cutroom desktop
 
-The cutroom desktop app: a companion for your project drives and a comment inbox
-that lives in the tray. Reviewing video stays in the browser; this app is for
-the files around it and for knowing when someone leaves a note.
+The cutroom desktop app: review videos with timecoded notes, manage projects
+and their drives, and a comment inbox that lives in the tray.
 
 - **Sign in** with a code you approve on the website. No password in the app.
+- **Review**: a project's Videos tab, and for each video a player (HLS, falling
+  back to the original) with note markers on the scrub bar, notes in time
+  order with their replies, new notes at the player's time, reply, resolve and
+  delete, versions and the review status. J/K/L, the arrow keys and `,`/`.`
+  move through it. On Linux "Play in another app" streams the original to the
+  computer's video player.
+- **Projects**: create one (in a team or inside another project), rename, and
+  delete (admins; asks first).
+- **Previews**: click a file in a drive. Pictures and text are drawn in the
+  app; videos play with the computer's own decoders first, and only when they
+  can't is cutroom asked for a playable copy (one per file, made once). "Open
+  in another app" streams video and sound to the default player on Linux, and
+  elsewhere opens a downloaded copy (changes to it aren't uploaded; copies
+  older than a week are removed).
 - **Project drives**: browse teams, projects and folders; upload files and whole
   folders (picked, or files dropped on the window); download a file or a whole
   folder to a folder you choose, with per-file and total progress and cancel.
@@ -12,7 +25,7 @@ the files around it and for knowing when someone leaves a note.
   cancel, per-part retry and a retry that resumes from the parts cutroom
   already holds.
 - **Comment inbox**: open notes from other people across all your projects.
-  Mark resolved, reply, or open the video in the browser. It polls every 60 s,
+  Mark resolved, reply, or open the video in the app. It polls every 60 s,
   posts one grouped notification per poll, and shows the unread count in the
   tray tooltip and menu.
 
@@ -32,7 +45,10 @@ not against anyone's real account.
 
 ## Build, run, test
 
-Needs Zig 0.16 and, on Linux, GTK 4.12+ (`oriel doctor` checks the rest).
+Needs Zig 0.16 and, on Linux, GTK 4.12+ (`oriel doctor` checks the rest). The
+player needs GStreamer on Linux (`gst-plugins-good`, `-bad` and `gst-libav`;
+the deb and rpm depend on them), Media Foundation on Windows (an "N" edition
+needs the Media Feature Pack) and AVFoundation on macOS.
 
 ```sh
 cd desktop
@@ -49,7 +65,7 @@ Build options:
 | `-Dkeep_in_tray=<bool>` | true                                  | Closing the window hides it when a tray host is available. Set to false to quit on close. |
 | `-Dnative_ui=<bool>`    | true                                  | `false` draws with the system web view instead (same page, same Zig).                                                                                                   |
 
-Oriel is pinned in `build.zig.zon` to the `v0.20.24` tag by URL and hash.
+Oriel is pinned in `build.zig.zon` to the `v0.21.0` tag by URL and hash.
 
 ## Packages
 
@@ -191,7 +207,8 @@ covers them without a window. The tests include
   from that list. The browser is opened only for URLs on the cutroom origin.
   TLS is verified against the system certificate store.
 - **Secrets.** Tokens, device codes and presigned URLs are never logged and
-  never put in an error shown to the page.
+  never put in an error shown to the page. The page receives signed playback
+  links (they last minutes to hours) only to hand them to `<video>`.
 - Oriel's `security.capabilities` only restrict _remote_ origins; the app's own
   page is always trusted, so there are none here and the page's reach is
   limited by the command allow-list above instead.

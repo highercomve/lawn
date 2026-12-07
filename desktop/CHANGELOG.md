@@ -5,8 +5,20 @@ with that version (.github/workflows/desktop-release.yml).
 
 ## Unreleased
 
+## 0.2.0 (2026-12-07)
+
+- Review videos in the app: a Videos tab in each project, and a review
+  screen with a player, note markers on the scrub bar, notes with replies,
+  new notes at the player's time, resolve, delete, versions and the review
+  status. The inbox's "Open video" goes there.
+- Create, rename and delete projects.
+- Preview a drive's files: pictures and text in the app, videos with the
+  computer's own decoders (a playable copy is made by cutroom only when they
+  can't play it), and "Open in another app".
+- Linux: the deb and rpm depend on the GStreamer plugins the player uses.
 - Windows: an MSIX package for the Microsoft Store. A copy installed from
   it leaves updates to the Store instead of updating itself.
+- Built with Oriel 0.21.0.
 
 ## 0.1.0 (2026-12-07)
 

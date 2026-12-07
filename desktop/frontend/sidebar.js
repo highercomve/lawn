@@ -3,11 +3,13 @@
 
 import { h, clear, percent, bar, setBar, plural } from "./dom.js";
 import { convex, errorText } from "./bridge.js";
-import { state, on, emit } from "./state.js";
+import { state, on } from "./state.js";
+import { refreshProjects, errorWithBilling } from "./views/project.js";
 
 function currentRoute() {
   const parts = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
-  if (parts[0] === "p" && parts[1]) return { name: "drive", projectId: parts[1] };
+  if ((parts[0] === "p" || parts[0] === "pv") && parts[1])
+    return { name: "drive", projectId: parts[1] };
   return { name: parts[0] || "inbox" };
 }
 
@@ -22,6 +24,86 @@ export function mountSidebar(el) {
     tree,
     dock,
   );
+
+  // The team a new project is being named for: { teamId, name, busy, error }.
+  let creating = null;
+
+  async function createProject() {
+    const name = creating.name.trim();
+    if (!name) {
+      creating.error = "Give the project a name.";
+      return drawTree();
+    }
+    creating.busy = true;
+    drawTree();
+    try {
+      const id = await convex("projects:create", { teamId: creating.teamId, name });
+      creating = null;
+      await refreshProjects();
+      location.hash = `#/pv/${id}`;
+    } catch (error) {
+      creating.busy = false;
+      creating.error = errorText(error);
+      drawTree();
+    }
+  }
+
+  function newProjectForm(team) {
+    if (!creating || creating.teamId !== team._id) {
+      return team.role === "viewer"
+        ? null
+        : h(
+            "button.side-add",
+            {
+              onclick: () => {
+                creating = { teamId: team._id, name: "", busy: false, error: "" };
+                drawTree();
+              },
+            },
+            "+ New project",
+          );
+    }
+    const input = h("input.text.side-input", {
+      "aria-label": "New project name",
+      type: "text",
+      placeholder: "Project name",
+      maxlength: 120,
+      oninput: (e) => {
+        creating.name = e.target.value;
+      },
+      onkeydown: (e) => {
+        if (e.key === "Enter") createProject();
+        if (e.key === "Escape") {
+          creating = null;
+          drawTree();
+        }
+      },
+    });
+    input.value = creating.name;
+    return h(
+      "div.side-create",
+      input,
+      h(
+        "div.side-create-actions",
+        h(
+          "button.btn.small.inverse",
+          { onclick: createProject, disabled: creating.busy },
+          creating.busy ? "Creating..." : "Create",
+        ),
+        h(
+          "button.btn.small.inverse",
+          {
+            onclick: () => {
+              creating = null;
+              drawTree();
+            },
+          },
+          "Cancel",
+        ),
+      ),
+      creating.error ? errorWithBilling(creating.error, team._id) : null,
+    );
+  }
 
   async function toggle(project) {
     if (state.expanded.has(project._id)) {
@@ -60,7 +142,7 @@ export function mountSidebar(el) {
             open ? "-" : "+",
           )
         : h("span.twist.none", " "),
-      h("a.proj-name", { href: `#/p/${project._id}` }, project.name),
+      h("a.proj-name", { href: `#/pv/${project._id}` }, project.name),
     );
     const out = [row];
     if (open) {
@@ -102,11 +184,10 @@ export function mountSidebar(el) {
     }
     for (const team of state.teams) {
       tree.append(h("p.team", team.name));
-      if (!team.projects || team.projects.length === 0) {
-        tree.append(h("p.side-note", "No projects yet."));
-        continue;
-      }
-      for (const project of team.projects) tree.append(...projectRow(project, 0));
+      if (!team.projects || team.projects.length === 0) tree.append(h("p.side-note", "No projects yet."));
+      else for (const project of team.projects) tree.append(...projectRow(project, 0));
+      const add = newProjectForm(team);
+      if (add) tree.append(add);
     }
   }
 

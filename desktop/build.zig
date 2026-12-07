@@ -26,7 +26,7 @@ pub fn build(b: *std.Build) void {
     const native_ui = b.option(bool, "native_ui", "Draw the page with native views instead of a web view (default true)") orelse true;
     const msix_store = b.option(bool, "msix_store", "Give the .msix the Microsoft Store's identity (store_identity) instead of an unsigned test one") orelse false;
 
-    const version = "0.1.0";
+    const version = "0.2.0";
 
     const options = b.addOptions();
     options.addOption([]const u8, "base_url", cutroom_url);
@@ -76,8 +76,8 @@ pub fn build(b: *std.Build) void {
         .package = .{
             .id = "it.devcrowd.Cutroom",
             .name = "Cutroom",
-            .summary = "Your cutroom drive and comment inbox, on your desktop",
-            .description = "Browse and sync your cutroom project drives, upload cuts and folders, and get a notification when someone leaves a note on your video. Reviewing video itself stays in the browser.",
+            .summary = "Review videos, browse project drives and answer notes, on your desktop",
+            .description = "Watch your cutroom videos and leave timecoded notes, create and manage projects, preview and sync project drives, upload cuts and folders, and get a notification when someone leaves a note on your video.",
             .publisher = "DevCrowdIT <hello@devcrowd.it>",
             .homepage = "https://cutroom.devcrowd.it",
             .license = "Proprietary",
@@ -87,6 +87,10 @@ pub fn build(b: *std.Build) void {
             // MSIX for the Microsoft Store, which signs it and updates it.
             .formats = if (target.result.os.tag == .windows) &.{ .nsis, .msix } else null,
             .msix = msixOptions(msix_store),
+            // The review player is GStreamer on Linux (loaded when a video
+            // first plays): http and MP4, HLS, and the common codecs.
+            .extra_deb_depends = &.{ "gstreamer1.0-plugins-good", "gstreamer1.0-plugins-bad", "gstreamer1.0-libav" },
+            .extra_rpm_depends = &.{ "gstreamer1-plugins-good", "gstreamer1-plugins-bad-free", "gstreamer1-plugin-libav" },
         },
         // The inbox's "new notes" notification (a declaration, no OS prompt on Linux and Windows).
         .permissions = .{ .notifications = "cutroom tells you when someone leaves a note on your video." },

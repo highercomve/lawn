@@ -8,6 +8,8 @@ import { state, on, emit } from "./state.js";
 import { mountSignIn } from "./views/signin.js";
 import { mountInbox } from "./views/inbox.js";
 import { mountDrive } from "./views/drive.js";
+import { mountVideos } from "./views/videos.js";
+import { mountReview } from "./views/review.js";
 import { mountTransfers } from "./views/transfers.js";
 import { mountAccount } from "./views/account.js";
 import { mountSidebar } from "./sidebar.js";
@@ -32,13 +34,20 @@ export function parseRoute() {
       return { name: "account" };
     case "p":
       return a ? { name: "drive", projectId: a, folderId: b || null } : { name: "inbox" };
+    case "pv":
+      return a ? { name: "videos", projectId: a } : { name: "inbox" };
+    case "v":
+      return a ? { name: "review", videoId: a } : { name: "inbox" };
     default:
       return { name: "inbox" };
   }
 }
 
 function routeKey(route) {
-  return route.name === "drive" ? `drive/${route.projectId}/${route.folderId || ""}` : route.name;
+  if (route.name === "drive") return `drive/${route.projectId}/${route.folderId || ""}`;
+  if (route.name === "videos") return `videos/${route.projectId}`;
+  if (route.name === "review") return `review/${route.videoId}`;
+  return route.name;
 }
 
 function ensureShell() {
@@ -79,6 +88,12 @@ function route() {
   switch (r.name) {
     case "drive":
       dispose = mountDrive(main, { projectId: r.projectId, folderId: r.folderId });
+      break;
+    case "videos":
+      dispose = mountVideos(main, { projectId: r.projectId });
+      break;
+    case "review":
+      dispose = mountReview(main, { videoId: r.videoId });
       break;
     case "transfers":
       dispose = mountTransfers(main);

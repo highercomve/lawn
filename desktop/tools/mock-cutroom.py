@@ -20,14 +20,20 @@ Environment:
   MOCK_TOKEN_TTL    seconds an access token lasts (default 3600; try 90 to watch renewals)
   MOCK_NEW_NOTE_AFTER  seconds until a new inbox note shows up (default 25)
   MOCK_SLOW_MS      milliseconds to pause per 64 KiB of upload or download (default 0)
+  MOCK_VIDEO        an MP4 the review video plays (default: none; the player then shows an error)
+  MOCK_HLS_DIR      a folder holding playback.m3u8 and its segments, served under /hls/
+  MOCK_ASSETS       more files for the drive's top level, separated by the OS path separator
 """
 
 import argparse
 import json
 import os
+import re
 import secrets
+import struct
 import threading
 import time
+import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 
@@ -36,6 +42,34 @@ SINGLE_MAX = int(os.environ.get("MOCK_SINGLE_MAX", 2 * 1024 * 1024))
 TOKEN_TTL = int(os.environ.get("MOCK_TOKEN_TTL", 3600))
 NEW_NOTE_AFTER = float(os.environ.get("MOCK_NEW_NOTE_AFTER", 25))
 SLOW_MS = float(os.environ.get("MOCK_SLOW_MS", 0))  # pause per 64 KiB of storage traffic, to watch progress
+MOCK_VIDEO = os.environ.get("MOCK_VIDEO", "")
+MOCK_HLS_DIR = os.environ.get("MOCK_HLS_DIR", "")
+
+TYPES = {
+    "mp4": ("video", "video/mp4"), "mov": ("video", "video/quicktime"), "mkv": ("video", "video/x-matroska"),
+    "mp3": ("audio", "audio/mpeg"), "wav": ("audio", "audio/wav"),
+    "png": ("image", "image/png"), "jpg": ("image", "image/jpeg"), "heic": ("image", "image/heic"),
+    "pdf": ("pdf", "application/pdf"), "txt": ("text", "text/plain; charset=utf-8"), "srt": ("text", "text/plain; charset=utf-8"),
+}
+
+
+def asset_type(filename):
+    ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
+    return TYPES.get(ext, ("other", "application/octet-stream"))
+
+
+def tiny_png(w=320, h=180):
+    """A green-on-cream test card, so the preview has something to draw."""
+    rows = b""
+    for y in range(h):
+        row = b"\x00"
+        for x in range(w):
+            on = (x // 20 + y // 20) % 2 == 0
+            row += bytes((45, 90, 45) if on else (240, 240, 232))
+        rows += row
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
 
 lock = threading.RLock()
 started = time.time()
@@ -58,6 +92,9 @@ PARTS = {}  # (videoId, n) -> bytes
 SESSIONS = {}  # refresh token -> True
 LINKS = {}  # device code -> {polls}
 NOTES = []
+REVIEW = {}  # review videos: id -> row as videos:get answers it
+COMMENTS = []  # comments on review videos
+PREVIEWS = {}  # assetId -> how many times a playable copy was asked for
 counter = [100]
 
 
@@ -103,6 +140,34 @@ def seed():
     put_file("proj1", folder_id_of("proj1", "Footage"), "notes.txt", b"shoot notes\n" * 20)
     put_file("proj1", sub, "A001.mov", os.urandom(300_000))
     put_file("proj1", sub, "A002.mov", os.urandom(700_000))
+    put_file("proj1", folder_id_of("proj1", "Stills"), "test card.png", tiny_png())
+    put_file("proj1", folder_id_of("proj1", "Stills"), "IMG_0042.heic", os.urandom(50_000))
+    if MOCK_VIDEO and os.path.isfile(MOCK_VIDEO):
+        with open(MOCK_VIDEO, "rb") as fh:
+            put_file("proj1", None, "rough cut.mp4", fh.read())
+    for extra in filter(None, os.environ.get("MOCK_ASSETS", "").split(os.pathsep)):
+        with open(extra, "rb") as fh:
+            put_file("proj1", None, os.path.basename(extra), fh.read())
+    put_file("proj1", None, "subtitles.srt", "1\n00:00:01,000 --> 00:00:03,000\nHola, ¿qué tal?\n\n".encode() * 40)
+    for vid, title, version, status, workflow in [
+        ("v1", "Spring spot v3", 3, "ready", "review"),
+        ("v2", "Teaser 15s", 1, "ready", "rework"),
+        ("v3", "Behind the scenes", 1, "processing", "review"),
+    ]:
+        REVIEW[vid] = {
+            "_id": vid, "_creationTime": t + 1000, "projectId": "proj1", "title": title,
+            "status": status, "workflowStatus": workflow, "versionNumber": version,
+            "uploaderName": "Ana Rivera", "duration": 215.0, "role": "owner", "isLatestVersion": True,
+        }
+    for n in NOTES:
+        COMMENTS.append({
+            "_id": n["commentId"], "_creationTime": n["createdAt"], "videoId": "v1", "userName": n["authorName"],
+            "text": n["text"], "timestampSeconds": n["timestampSeconds"], "resolved": False, "parentId": None,
+        })
+    COMMENTS.append({
+        "_id": "c4", "_creationTime": t + 4000, "videoId": "v1", "userName": "Ana Rivera",
+        "text": "On it, new version tonight.", "timestampSeconds": 12.4, "resolved": False, "parentId": "c1",
+    })
 
 
 def folder(project, parent, name):
@@ -271,6 +336,83 @@ def dispatch(kind, path, args):
         return [
             {"assetId": i, "url": f"{base['url']}/storage/get/{i}", "filename": FILES[i]["filename"]} for i in args["assetIds"]
         ]
+    if path == "projects:create":
+        team = next((t for t in TEAMS if t["_id"] == args["teamId"]), None)
+        if not team or team["role"] == "viewer":
+            raise Fail("You need member access to do that.")
+        if team["_id"] == "team2":
+            raise Fail("An active Basic or Pro subscription is required.")
+        pid = new_id("proj")
+        PROJECTS[pid] = {"_id": pid, "teamId": args["teamId"], "name": args["name"].strip(), "parentId": args.get("parentId"), "role": team["role"]}
+        return pid
+    if path == "projects:update":
+        p = PROJECTS[args["projectId"]]
+        if p["role"] == "viewer":
+            raise Fail("You need member access to do that.")
+        if "name" in args:
+            p["name"] = args["name"].strip()
+        return None
+    if path == "projects:remove":
+        p = PROJECTS[args["projectId"]]
+        if p["role"] not in ("owner", "admin"):
+            raise Fail("You need admin access to do that.")
+        gone = {p["_id"]}
+        changed = True
+        while changed:
+            changed = False
+            for q in list(PROJECTS.values()):
+                if q["parentId"] in gone and q["_id"] not in gone:
+                    gone.add(q["_id"])
+                    changed = True
+        for g in gone:
+            PROJECTS.pop(g, None)
+        return None
+    if path == "videos:list":
+        rows = sorted((v for v in REVIEW.values() if v["projectId"] == args["projectId"]), key=lambda v: -v["_creationTime"])
+        return {
+            "page": [{**v, "commentCount": sum(1 for c in COMMENTS if c["videoId"] == v["_id"]), "commentCountIsCapped": False} for v in rows],
+            "isDone": True,
+            "continueCursor": "end",
+        }
+    if path == "videos:get":
+        if args["videoId"] not in REVIEW:
+            raise Fail("Video not found")
+        return REVIEW[args["videoId"]]
+    if path == "videos:listVersions":
+        v = REVIEW[args["videoId"]]
+        return [{"_id": v["_id"], "projectId": v["projectId"], "title": v["title"], "status": v["status"], "versionNumber": v["versionNumber"], "isLatestVersion": True, "createdAt": v["_creationTime"]}]
+    if path == "videos:updateWorkflowStatus":
+        REVIEW[args["videoId"]]["workflowStatus"] = args["workflowStatus"]
+        return None
+    if path == "comments:getThreaded":
+        mine = [c for c in COMMENTS if c["videoId"] == args["videoId"]]
+        top = sorted((c for c in mine if not c["parentId"]), key=lambda c: c["timestampSeconds"])
+        return [{**c, "replies": sorted((r for r in mine if r["parentId"] == c["_id"]), key=lambda r: r["_creationTime"])} for c in top]
+    if path == "comments:remove":
+        before = len(COMMENTS)
+        COMMENTS[:] = [c for c in COMMENTS if c["_id"] != args["commentId"] and c["parentId"] != args["commentId"]]
+        if len(COMMENTS) == before:
+            raise Fail("Comment not found")
+        return None
+    if path == "projectAssetActions:previewUrl":
+        a = FILES[args["assetId"]]
+        kind, ctype = asset_type(a["filename"])
+        return {"url": f"{base['url']}/storage/get/{a['_id']}", "filename": a["filename"], "kind": kind, "contentType": ctype}
+    if path == "projectAssetActions:requestPreview":
+        if not MOCK_HLS_DIR:
+            return {"status": "failed"}
+        seen = PREVIEWS.setdefault(args["assetId"], 0)
+        PREVIEWS[args["assetId"]] = seen + 1
+        if seen < 1:
+            return {"status": "preparing"}
+        return {"status": "ready", "url": f"{base['url']}/hls/playback.m3u8", "posterUrl": ""}
+    if path == "videoActions:getOriginalPlaybackUrl":
+        return {"url": f"{base['url']}/media/original.mp4", "contentType": "video/mp4"}
+    if path == "videoActions:getPlaybackSession":
+        if REVIEW[args["videoId"]]["status"] != "ready":
+            raise Fail("Video not found or not ready")
+        url = f"{base['url']}/hls/playback.m3u8" if MOCK_HLS_DIR else f"{base['url']}/media/original.mp4"
+        return {"url": url, "posterUrl": ""}
     if path == "comments:inbox":
         maybe_new_note()
         since = args.get("since") or 0
@@ -279,13 +421,22 @@ def dispatch(kind, path, args):
     if path == "comments:toggleResolved":
         before = len(NOTES)
         NOTES[:] = [n for n in NOTES if n["commentId"] != args["commentId"]]
-        if len(NOTES) == before:
+        hit = next((c for c in COMMENTS if c["_id"] == args["commentId"]), None)
+        if hit:
+            hit["resolved"] = not hit["resolved"]
+        if len(NOTES) == before and not hit:
             raise Fail("Comment not found")
         return None
     if path == "comments:create":
         if not args["text"].strip():
             raise Fail("Comment is empty")
-        return new_id("c")
+        cid = new_id("c")
+        if args["videoId"] in REVIEW:
+            COMMENTS.append({
+                "_id": cid, "_creationTime": now_ms(), "videoId": args["videoId"], "userName": USER["name"],
+                "text": args["text"], "timestampSeconds": args["timestampSeconds"], "resolved": False, "parentId": args.get("parentId"),
+            })
+        return cid
     if path == "videos:create":
         vid = new_id("v")
         VIDEOS[vid] = {"size": args["fileSize"], "multipart": args["fileSize"] > SINGLE_MAX, "etags": {}}
@@ -337,13 +488,56 @@ class Handler(BaseHTTPRequestHandler):
             time.sleep(SLOW_MS / 1000)
         return out
 
+    def send_bytes(self, data, ctype):
+        """The whole body, or the part a Range header asks for (206)."""
+        status, start, end = 200, 0, len(data)
+        m = re.match(r"bytes=(\d*)-(\d*)$", self.headers.get("Range", ""))
+        if m and data:
+            if m.group(1):
+                start = int(m.group(1))
+                end = min(len(data), int(m.group(2)) + 1) if m.group(2) else len(data)
+            else:
+                start = max(0, len(data) - int(m.group(2) or 0))
+            status = 206
+        self.send_response(status)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Accept-Ranges", "bytes")
+        if status == 206:
+            self.send_header("Content-Range", f"bytes {start}-{end - 1}/{len(data)}")
+        self.send_header("Content-Length", str(end - start))
+        self.end_headers()
+        if self.command == "HEAD":
+            return
+        try:
+            self.wfile.write(data[start:end])
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
+    def do_HEAD(self):
+        self.do_GET()
+
     def do_GET(self):
         url = urlparse(self.path)
+        if url.path == "/media/original.mp4":
+            if not (MOCK_VIDEO and os.path.isfile(MOCK_VIDEO)):
+                return self.send_json(404, {"error": "set MOCK_VIDEO to an MP4"})
+            with open(MOCK_VIDEO, "rb") as fh:
+                return self.send_bytes(fh.read(), "video/mp4")
+        if url.path.startswith("/hls/") and MOCK_HLS_DIR:
+            name = os.path.basename(url.path)
+            full = os.path.join(MOCK_HLS_DIR, name)
+            if not os.path.isfile(full):
+                return self.send_json(404, {"error": "no such segment"})
+            ctype = "application/vnd.apple.mpegurl" if name.endswith(".m3u8") else "video/mp2t"
+            with open(full, "rb") as fh:
+                return self.send_bytes(fh.read(), ctype)
         if url.path.startswith("/storage/get/"):
             with lock:
                 a = FILES.get(url.path.rsplit("/", 1)[1])
             if not a:
                 return self.send_json(404, {"error": "no such file"})
+            if self.headers.get("Range"):
+                return self.send_bytes(a["data"], asset_type(a["filename"])[1])
             self.send_response(200)
             self.send_header("Content-Type", "application/octet-stream")
             self.send_header("Content-Length", str(len(a["data"])))

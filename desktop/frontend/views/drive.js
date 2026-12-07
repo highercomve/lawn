@@ -3,7 +3,9 @@
 
 import { h, clear, append, formatBytes, timeAgo, plural } from "../dom.js";
 import { cmd, convex, errorText, droppedPath } from "../bridge.js";
-import { state, on, findProject, teamById } from "../state.js";
+import { state, on } from "../state.js";
+import { projectBar } from "./project.js";
+import { createPlayer } from "./player.js";
 
 const PAGE = 100;
 
@@ -24,9 +26,30 @@ export function mountDrive(root, { projectId, folderId }) {
     newName: "",
     createError: "",
     dropping: false,
+    preview: null, // { file, loading, data, error }
   };
   const view = h("div.view.drive");
+  // The preview is redrawn only when it changes, so a playing video isn't
+  // rebuilt by every other redraw.
+  const topSlot = h("div.slot");
+  const previewSlot = h("div.slot");
+  const listSlot = h("div.slot");
+  view.append(
+    topSlot,
+    h("div.scroll", previewSlot, listSlot),
+    h("div.drop-hint", "Drop files or folders to upload them here"),
+  );
   root.append(view);
+
+  const bar = projectBar({
+    projectId,
+    tab: "files",
+    redraw: () => draw(),
+    refresh: () => load(),
+    onRenamed: (name) => {
+      if (model.project) model.project = { ...model.project, name };
+    },
+  });
 
   const args = (extra) => (folderId ? { projectId, folderId, ...extra } : { projectId, ...extra });
 
@@ -234,6 +257,131 @@ export function mountDrive(root, { projectId, folderId }) {
       );
   }
 
+  function closePreview() {
+    const p = model.preview;
+    if (p && p.player) p.player.dispose();
+    if (p && p.timer) clearTimeout(p.timer);
+    model.preview = null;
+  }
+
+  async function showPreview(file) {
+    const same = model.preview && model.preview.file._id === file._id;
+    closePreview();
+    if (same) {
+      drawPreview();
+      return draw();
+    }
+    const p = { file, loading: true, data: null, error: null, player: null, timer: null };
+    model.preview = p;
+    drawPreview();
+    draw();
+    try {
+      p.data = await cmd("asset_preview", { assetId: file._id });
+    } catch (error) {
+      p.error = errorText(error);
+    }
+    p.loading = false;
+    if (model.preview === p) drawPreview();
+  }
+
+  /** The original didn't play here: ask cutroom for a playable copy until it's ready. */
+  async function preparePreview(p, why) {
+    if (model.preview !== p || disposed) return;
+    try {
+      const r = await convex("projectAssetActions:requestPreview", { assetId: p.file._id });
+      if (model.preview !== p || disposed) return;
+      if (r.status === "ready") {
+        p.player.say("");
+        p.player.setSources([r.url]);
+        return;
+      }
+      if (r.status === "failed") {
+        p.player.say(`${why} cutroom couldn't make a playable copy either. Open it in another app.`);
+        return;
+      }
+      p.player.say(`${why} Preparing a copy that plays here; this takes a minute or two...`);
+    } catch (error) {
+      p.player.say(`${why} ${errorText(error)}`);
+      return;
+    }
+    p.timer = setTimeout(() => preparePreview(p, why), 8000);
+  }
+
+  async function openElsewhere(file) {
+    try {
+      const r = await cmd("open_asset", {
+        projectId,
+        assetId: file._id,
+        filename: file.filename,
+        size: file.size,
+      });
+      if (r.mode === "stream") say("ok", `Opening "${file.filename}" in your player.`);
+      else
+        say(
+          "ok",
+          `Downloading a copy of "${file.filename}"; it opens when it's done. Changes to that copy aren't uploaded.`,
+          "#/transfers",
+        );
+    } catch (error) {
+      say("error", errorText(error));
+    }
+  }
+
+  function previewPanel() {
+    const p = model.preview;
+    if (!p) return null;
+    const d = p.data;
+    let body;
+    if (p.loading) body = h("p.empty", "Loading the preview...");
+    else if (p.error) body = h("p.error-text", p.error);
+    else if (d.kind === "image") body = h("img.preview-img", { src: d.dataUri, alt: p.file.filename });
+    else if (d.kind === "text")
+      body = [
+        h("pre.preview-text", d.text),
+        d.truncated ? h("p.hint", "Only the start of the file is shown.") : null,
+      ];
+    else if (d.kind === "video" && d.url) {
+      if (!p.player) {
+        p.player = createPlayer({
+          requireVideo: true,
+          onAllFailed: (why) => preparePreview(p, why),
+        });
+        p.player.setSources([d.url]);
+      }
+      body = p.player.el;
+    } else if (d.kind === "video" || d.kind === "audio")
+      body = h(
+        "p.preview-msg",
+        state.info && state.info.os === "linux"
+          ? "Plays in your computer's player: use Open in another app."
+          : "Opens in your computer's player after a copy is downloaded: use Open in another app.",
+      );
+    else body = h("p.preview-msg", d.message || "The app can't show this kind of file.");
+    return h(
+      "section.preview",
+      h(
+        "div.preview-head",
+        h("h2.preview-name", p.file.filename),
+        h("span.mono.muted", formatBytes(p.file.size)),
+        h("span.spacer"),
+        h("button.btn.small.primary", { onclick: () => openElsewhere(p.file) }, "Open in another app"),
+        h("button.btn.small", { onclick: () => downloadOne(p.file) }, "Download"),
+        h(
+          "button.btn.small",
+          {
+            onclick: () => {
+              closePreview();
+              drawPreview();
+              draw();
+            },
+          },
+          "Close",
+        ),
+      ),
+      h("div.preview-body", body),
+    );
+  }
+
   async function createFolder() {
     const name = model.newName.trim();
     if (!name) {
@@ -298,31 +446,6 @@ export function mountDrive(root, { projectId, folderId }) {
 
   // --------------------------------------------------------------- drawing
 
-  function header() {
-    const found = findProject(projectId);
-    const team = model.project ? teamById(model.project.teamId) : found ? found.team : null;
-    const path = model.crumbs.slice(0, -1).map((c) => c.name);
-    return h(
-      "header.head",
-      h(
-        "div",
-        h(
-          "p.eyebrow",
-          [team ? team.name : "Project", path.length ? "  /  " + path.join("  /  ") : ""].join(""),
-        ),
-        h("h1.display", driveName()),
-      ),
-      h(
-        "div.head-actions",
-        h(
-          "button.btn",
-          { onclick: load, disabled: model.loading },
-          model.loading ? "Loading..." : "Refresh",
-        ),
-      ),
-    );
-  }
-
   function breadcrumb() {
     const trail = model.folder ? model.folder.path : [];
     const parts = [h("a.crumb", { href: `#/p/${projectId}` }, "Drive")];
@@ -365,7 +488,7 @@ export function mountDrive(root, { projectId, folderId }) {
       h("span.spacer"),
       h("button.btn", { onclick: () => downloadFolderHere(here_) }, "Download this folder"),
     );
-    return h("div.toolbar", buttons);
+    return h("div.toolbar" + (model.folder && model.folder.path.length ? "" : ".under-tabs"), buttons);
   }
 
   function createForm() {
@@ -438,7 +561,14 @@ export function mountDrive(root, { projectId, folderId }) {
   function fileRow(file) {
     return h(
       "div.row.file",
-      h("span.row-name", file.filename),
+      h(
+        "span.row-name",
+        h(
+          "button.linkish" + (model.preview && model.preview.file._id === file._id ? ".current" : ""),
+          { title: "Preview", onclick: () => showPreview(file) },
+          file.filename,
+        ),
+      ),
       h("span.mono.muted.row-meta", formatBytes(file.size)),
       h("span.mono.muted.row-date", timeAgo(file._creationTime)),
       h("button.btn.small", { onclick: () => downloadOne(file) }, "Download"),
@@ -498,18 +628,25 @@ export function mountDrive(root, { projectId, folderId }) {
     );
   }
 
+  function drawPreview() {
+    if (disposed) return;
+    clear(previewSlot);
+    const panel = previewPanel();
+    if (panel) previewSlot.append(panel);
+  }
+
   function draw() {
     if (disposed) return;
-    clear(view);
-    append(view, [
-      header(),
+    clear(topSlot);
+    append(topSlot, [
+      bar.render(model.project, model.crumbs, model.loading),
       model.folder ? breadcrumb() : null,
       model.folder || model.project ? toolbar() : null,
       createForm(),
       noticeBox(),
-      h("div.scroll", listing()),
-      h("div.drop-hint", "Drop files or folders to upload them here"),
     ]);
+    clear(listSlot);
+    append(listSlot, [listing()]);
   }
 
   // ------------------------------------------------------------- live
@@ -530,6 +667,7 @@ export function mountDrive(root, { projectId, folderId }) {
 
   return () => {
     disposed = true;
+    closePreview();
     offFinished();
     view.remove();
   };

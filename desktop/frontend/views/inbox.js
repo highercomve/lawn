@@ -156,6 +156,7 @@ export function mountInbox(root) {
           },
           "Reply",
         ),
+        h("a.btn", { href: `#/v/${item.videoId}` }, "Open video"),
         h("button.btn", { onclick: () => open(item) }, "Open in browser"),
       ),
     );
