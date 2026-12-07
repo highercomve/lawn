@@ -22,6 +22,7 @@ const session_mod = @import("session.zig");
 const storage = @import("storage.zig");
 const transfers = @import("transfers.zig");
 const transport_mod = @import("transport.zig");
+const updates = @import("updates.zig");
 
 comptime {
     if (!session_mod.validBaseUrl(build_options.base_url)) {
@@ -57,6 +58,8 @@ pub const Events = struct {
     inbox_status: struct { ok: bool, message: []const u8 },
     /// Show this screen (a notification or the tray asked for it).
     navigate: struct { to: []const u8 },
+    /// While `updater_install` downloads (updates.zig).
+    @"updater://progress": struct { downloaded: u64, total: ?u64 },
 };
 const events = oriel.App.events(Events);
 
@@ -154,7 +157,21 @@ pub const Commands = struct {
     pub const async_commands = .{
         "signin_start", "signin_poll", "signout",    "convex_call",  "inbox_refresh",
         "pick_folder",  "pick_file",   "pick_video", "upload_video", "transfer_clear",
-    };
+        "update_info",
+    } ++ updates.Updater.async_commands;
+
+    // ------------------------------------------------------------- updates
+
+    /// `invoke("update_info")`: how this copy updates (updates.zig).
+    pub fn update_info(a: std.mem.Allocator, io: std.Io) updates.Info {
+        return updates.info(a, io);
+    }
+    /// `invoke("updater_check")`: { available, version }.
+    pub const updater_check = updates.Updater.updater_check;
+    /// `invoke("updater_install")`: downloads and swaps in the update.
+    pub const updater_install = updates.Updater.updater_install;
+    /// `invoke("updater_restart")`: restarts as the new version.
+    pub const updater_restart = updates.Updater.updater_restart;
 
     /// What the page needs to know about this build.
     pub fn app_info(a: std.mem.Allocator) !struct {
@@ -167,8 +184,23 @@ pub const Commands = struct {
         trayAvailable: bool,
         dataDir: []const u8,
         pathSeparator: []const u8,
+        commit: []const u8,
+        orielVersion: []const u8,
+        zigVersion: []const u8,
+        buildMode: []const u8,
+        appFile: []const u8,
+        appFileBytes: u64,
     } {
+        var exe_buf: [std.fs.max_path_bytes]u8 = undefined;
+        const exe_path: []const u8 = if (std.process.executablePath(main_io, &exe_buf)) |n| exe_buf[0..n] else |_| "";
+        const exe_bytes: u64 = if (exe_path.len == 0) 0 else if (std.Io.Dir.cwd().statFile(main_io, exe_path, .{})) |st| st.size else |_| 0;
         return .{
+            .commit = build_options.commit,
+            .orielVersion = build_options.oriel_version,
+            .zigVersion = builtin.zig_version_string,
+            .buildMode = @tagName(builtin.mode),
+            .appFile = try a.dupe(u8, exe_path),
+            .appFileBytes = exe_bytes,
             .version = build_options.version,
             .baseUrl = build_options.base_url,
             .os = @tagName(builtin.os.tag),
@@ -701,6 +733,10 @@ pub fn main(init: std.process.Init) !u8 {
                 "transfer_clear",
                 "transfer_reveal",
                 "open_in_browser",
+                "update_info",
+                "updater_check",
+                "updater_install",
+                "updater_restart",
             },
             .external_links = .deny,
             .open_external_schemes = &.{"https"},

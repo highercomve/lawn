@@ -9,6 +9,7 @@ export const state = {
   childError: new Map(),
   expanded: new Set(),
   unread: 0,
+  updateAvailable: false, // a newer release is out (updates.js)
   inbox: { items: null, error: null, status: { ok: true, message: "" }, refreshedAt: 0 },
   transfers: new Map(), // id -> transfer view from Zig
   /** transfer id -> where it was started, so a finished upload refreshes that folder. */

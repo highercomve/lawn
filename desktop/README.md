@@ -78,6 +78,43 @@ oriel package -Dmacos-sign-identity="Developer ID Application: Your Name (TEAMID
               -Dmacos-notarize-profile=cutroom-notary
 ```
 
+## CI, releases and updates
+
+`.github/workflows/desktop.yml` builds and tests the app on every change to
+`desktop/` (and on pull requests), as NomadFS does: the unit tests and the
+`.AppImage`, `.deb` and `.rpm` on Linux, the Windows installer and update
+payload (cross-built, then installed silently and started on a real Windows
+runner), and the macOS `.app`/`.dmg` (started on a Mac). Each job's files
+are artifacts of the run.
+
+A release is a tag. Bump `version` in `build.zig` and `build.zig.zon`, add a
+`## X.Y.Z` section to `CHANGELOG.md`, commit, then:
+
+```sh
+git tag desktop-vX.Y.Z && git push origin desktop-vX.Y.Z
+```
+
+`.github/workflows/desktop-release.yml` checks the versions match, builds
+every platform with `desktop.yml`, signs `latest.json` with the
+`CUTROOM_UPDATE_KEY` secret and publishes the GitHub release.
+
+Installed apps check
+`https://github.com/highercomve/lawn/releases/latest/download/latest.json`
+shortly after they start and every few hours (Account, Updates; it can be
+turned off). The manifest is verified against `update_public_key` in
+`build.zig` before anything is downloaded, and the download against the
+manifest's SHA-256 before it replaces anything (`src/updates.zig`):
+
+- AppImage, Windows and macOS replace themselves, then restart.
+- `.deb`, `.rpm` and builds from source are updated by the package manager
+  or by hand; the app links the release page.
+
+So every non-prerelease release in `highercomve/lawn` must be a desktop
+release. The private key is kept out of the repository (the secret, and a
+local copy the maintainer keeps); a lost key means a new key pair, and
+installed apps can't verify updates signed with it until they are
+reinstalled once.
+
 ## Where things live
 
 | File                                                       | What                                                                                                           |

@@ -15,8 +15,51 @@
   --red-tint: #f3dcd8;
   --green-tint: #dfe9d8;
   --warn-tint: #e9e6c6;
+  --field: #ffffff;
+  --row-hover: #e6e6dc;
+  --disabled: #dddddd;
+  --ink-soft: #444444;
+  /* The sidebar and the dark blocks (timecodes, the sign-in code) stay
+     dark in both themes. */
+  --side-bg: #1a1a1a;
+  --side-ink: #f0f0e8;
+  --side-line: #333333;
+  --side-hover: #333333;
+  --side-note: #bbbbbb;
+  --side-active: #2d5a2d;
+  --block-bg: #1a1a1a;
+  --on-hi: #1a1a1a;
   --mono: ui-monospace, "DejaVu Sans Mono", "Liberation Mono", Menlo, Consolas, monospace;
   --sans: system-ui, "Helvetica Neue", "DejaVu Sans", Arial, sans-serif;
+}
+
+/* Follows the system's light or dark setting, live. The same dark palette
+   as the website's. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #101410;
+    --ink: #e7ede4;
+    --muted: #9aa79b;
+    --green: #7cb87c;
+    --green-hover: #91c991;
+    --hi: #7cb87c;
+    --line: #374038;
+    --red: #f87171;
+    --red-tint: #2d1618;
+    --green-tint: #14291a;
+    --warn-tint: #2f250f;
+    --field: #171c17;
+    --row-hover: #202720;
+    --disabled: #2b332b;
+    --ink-soft: #b5c0b6;
+    --side-bg: #171c17;
+    --side-ink: #e7ede4;
+    --side-line: #2a332b;
+    --side-hover: #202720;
+    --side-note: #9aa79b;
+    --side-active: #2d5a2d;
+    --block-bg: #202720;
+  }
 }
 
 * {
@@ -178,17 +221,17 @@ p {
 
 .btn.inverse {
   background: transparent;
-  color: var(--bg);
-  border-color: var(--bg);
+  color: var(--side-ink);
+  border-color: var(--side-ink);
 }
 
 .btn.inverse:hover {
-  background: var(--bg);
-  color: var(--ink);
+  background: var(--side-ink);
+  color: var(--side-bg);
 }
 
 .btn[disabled] {
-  background: #dddddd;
+  background: var(--disabled);
   color: var(--muted);
   border-color: var(--line);
   cursor: default;
@@ -244,8 +287,8 @@ p {
   height: 100%;
   display: flex;
   flex-direction: column;
-  background: var(--ink);
-  color: var(--bg);
+  background: var(--side-bg);
+  color: var(--side-ink);
 }
 
 .brand {
@@ -272,8 +315,8 @@ p {
 .nav {
   display: flex;
   flex-direction: column;
-  border-top: 2px solid #333333;
-  border-bottom: 2px solid #333333;
+  border-top: 2px solid var(--side-line);
+  border-bottom: 2px solid var(--side-line);
 }
 
 .nav-item {
@@ -281,22 +324,22 @@ p {
   justify-content: space-between;
   align-items: center;
   padding: 11px 20px;
-  color: var(--bg);
+  color: var(--side-ink);
   font-weight: 800;
   text-decoration: none;
 }
 
 .nav-item:hover {
-  background: #333333;
+  background: var(--side-hover);
 }
 
 .nav-item.active {
-  background: var(--green);
+  background: var(--side-active);
 }
 
 .badge {
   background: var(--hi);
-  color: var(--ink);
+  color: var(--on-hi);
   font-family: var(--mono);
   font-weight: 800;
   font-size: 12px;
@@ -335,18 +378,18 @@ p {
 }
 
 .proj:hover {
-  background: #333333;
+  background: var(--side-hover);
 }
 
 .proj.active {
-  background: var(--green);
+  background: var(--side-active);
 }
 
 .proj-name {
   flex: 1;
   min-width: 0;
   padding: 5px 6px;
-  color: var(--bg);
+  color: var(--side-ink);
   text-decoration: none;
   font-weight: 600;
   overflow: hidden;
@@ -371,7 +414,7 @@ p {
 }
 
 .side-note {
-  color: #bbbbbb;
+  color: var(--side-note);
   font-size: 12px;
   padding: 6px 20px;
 }
@@ -383,14 +426,14 @@ p {
 .dock {
   display: block;
   padding: 14px 20px 16px;
-  border-top: 2px solid #333333;
-  color: var(--bg);
+  border-top: 2px solid var(--side-line);
+  color: var(--side-ink);
   text-decoration: none;
   font-size: 12px;
 }
 
 .dock:hover {
-  background: #333333;
+  background: var(--side-hover);
 }
 
 .dock-text {
@@ -400,7 +443,7 @@ p {
 }
 
 .dock .bar {
-  border-color: var(--bg);
+  border-color: var(--side-ink);
   background: transparent;
 }
 
@@ -492,7 +535,7 @@ textarea.reply {
   font-family: var(--sans);
   font-size: 14px;
   color: var(--ink);
-  background: #ffffff;
+  background: var(--field);
   border: 2px solid var(--ink);
   border-radius: 0;
   padding: 7px 10px;
@@ -515,7 +558,7 @@ input.text {
 }
 
 .row:hover {
-  background: #e6e6dc;
+  background: var(--row-hover);
 }
 
 .row.th {
@@ -599,7 +642,7 @@ input.text {
 }
 
 .tc {
-  background: var(--ink);
+  background: var(--block-bg);
   color: var(--hi);
   font-weight: 800;
   padding: 2px 8px;
@@ -793,7 +836,7 @@ textarea.reply {
 }
 
 .code {
-  background: var(--ink);
+  background: var(--block-bg);
   color: var(--hi);
   font-family: var(--mono);
   font-weight: 900;
@@ -817,7 +860,7 @@ textarea.reply {
 .steps {
   margin: 24px 0 0;
   padding-left: 22px;
-  color: #444444;
+  color: var(--ink-soft);
 }
 
 .steps li {

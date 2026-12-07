@@ -1,8 +1,18 @@
 // Who is signed in, which server, and how to sign out.
 
-import { h, clear, append } from "../dom.js";
+import { h, clear, append, bar } from "../dom.js";
 import { cmd, errorText } from "../bridge.js";
-import { state } from "../state.js";
+import { state, on } from "../state.js";
+import { upd, checkUpdate, runUpdate, autoCheckOn, setAutoCheck } from "../updates.js";
+
+function megabytes(bytes) {
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function appFile(info) {
+  if (!info.appFile) return "-";
+  return info.appFileBytes ? `${megabytes(info.appFileBytes)} · ${info.appFile}` : info.appFile;
+}
 
 export function mountAccount(root) {
   let disposed = false;
@@ -23,6 +33,44 @@ export function mountAccount(root) {
     }
     busy = false;
     if (!disposed) draw();
+  }
+
+  function updateButtonText() {
+    if (upd.ready) return "Restart now";
+    if (upd.info && upd.info.mode !== "install") return `Get ${upd.version}`;
+    return `Update to ${upd.version}`;
+  }
+
+  function updatesPanel() {
+    const auto = autoCheckOn();
+    return h(
+      "section.panel",
+      h("h2", "Updates"),
+      h(
+        "p",
+        upd.status ||
+          (auto
+            ? "cutroom checks for a new version shortly after it starts, then every few hours."
+            : "Automatic checks are off."),
+      ),
+      upd.progress !== null ? bar(upd.progress) : null,
+      h(
+        "div.actions",
+        upd.version || upd.ready
+          ? h("button.btn.primary", { onclick: runUpdate, disabled: upd.busy }, updateButtonText())
+          : null,
+        h(
+          "button.btn",
+          { onclick: () => checkUpdate(false), disabled: upd.busy || upd.ready },
+          upd.busy && upd.progress === null ? "Checking..." : "Check now",
+        ),
+        h(
+          "button.btn",
+          { onclick: () => setAutoCheck(!auto) },
+          auto ? "Turn off automatic checks" : "Turn on automatic checks",
+        ),
+      ),
+    );
   }
 
   function row(label, value) {
@@ -50,9 +98,20 @@ export function mountAccount(root) {
           row("Signed in as", user ? user.email || user.name || "" : "-"),
           row("Server", info.baseUrl || ""),
           row("This computer", info.deviceName || ""),
-          row("App version", `${info.version || ""} (${info.os || ""} ${info.arch || ""})`),
           row("Saved sign-in", info.dataDir || ""),
         ),
+        h(
+          "section.panel",
+          h("h2", "Versions"),
+          row("cutroom", info.version || "-"),
+          row("Oriel", info.orielVersion || "-"),
+          row("Zig", info.zigVersion || "-"),
+          row("Commit", info.commit || "-"),
+          row("Build", info.buildMode || "-"),
+          row("Platform", `${info.os || ""} ${info.arch || ""}`.trim() || "-"),
+          row("App file", appFile(info)),
+        ),
+        updatesPanel(),
         h(
           "section.panel",
           h("h2", "Sign out"),
@@ -85,9 +144,11 @@ export function mountAccount(root) {
     );
   }
 
+  const offUpdates = on("updates", draw);
   draw();
   return () => {
     disposed = true;
+    offUpdates();
     view.remove();
   };
 }

@@ -142,6 +142,7 @@ export function mountSidebar(el) {
         "a.nav-item" + (route.name === "account" ? ".active" : ""),
         { href: "#/account" },
         "Account",
+        state.updateAvailable ? h("span.badge", "New") : null,
       ),
     );
   }

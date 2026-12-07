@@ -7,6 +7,8 @@ const oriel = @import("oriel");
 ///   zig build test                     unit tests (no network, no window)
 ///   zig build -Dtarget=x86_64-windows  cross-compile for Windows
 ///   zig build package                  deb, rpm, AppImage / setup.exe / .app, .dmg
+///   zig build package-executable       the checked executable alone (Windows update payload)
+///   zig build sign-update / combine-manifests   the signed latest.json (release CI)
 ///
 /// Options:
 ///   -Dcutroom_url=<https url>   the cutroom server (default https://cutroom.devcrowd.it)
@@ -28,6 +30,8 @@ pub fn build(b: *std.Build) void {
     options.addOption([]const u8, "base_url", cutroom_url);
     options.addOption(bool, "keep_in_tray", keep_in_tray);
     options.addOption([]const u8, "version", version);
+    options.addOption([]const u8, "commit", gitCommit(b) orelse "unknown");
+    options.addOption([]const u8, "oriel_version", orielVersion(b) orelse "unknown");
 
     // Oriel's built-in modules. Only what the app uses is compiled in.
     const dep = b.dependency("oriel", .{
@@ -38,7 +42,7 @@ pub fn build(b: *std.Build) void {
         .dialog = true, // folder and file pickers
         .menu = false,
         .store = false,
-        .updater = false,
+        .updater = true, // updates from the GitHub releases (src/updates.zig)
         .sql = false,
         .fs_watch = false,
         .media_server = false,
@@ -53,6 +57,10 @@ pub fn build(b: *std.Build) void {
         .name = "cutroom",
         .root_source_file = b.path("src/main.zig"),
         .icon = b.path("icon.png"), // rendered from public/logo.svg
+        // The release manifests (latest.json) are signed with the matching
+        // private key, kept out of the repository: the CUTROOM_UPDATE_KEY
+        // secret (.github/workflows/desktop-release.yml).
+        .update_public_key = "0ucQWbr7/KiA9J2YlXUGhrvrpsmmqFAGgzDcAgplkz8=",
         .frontend = .{
             // A static page: embedded as-is, no npm and no dev server.
             .dir = "frontend",
@@ -90,4 +98,25 @@ pub fn build(b: *std.Build) void {
     const run_tests = b.addRunArtifact(tests);
     const test_step = b.step("test", "Run the unit tests");
     test_step.dependOn(&run_tests.step);
+}
+
+/// The commit being built (`+` when the tree has uncommitted changes).
+fn gitCommit(b: *std.Build) ?[]const u8 {
+    const root = b.build_root.path orelse ".";
+    var code: u8 = 0;
+    const out = b.runAllowFail(&.{ "git", "-C", root, "rev-parse", "--short=10", "HEAD" }, &code, .ignore) catch return null;
+    const commit = std.mem.trim(u8, out, " \n\r");
+    if (commit.len == 0) return null;
+    const status = b.runAllowFail(&.{ "git", "-C", root, "status", "--porcelain", "--untracked-files=no" }, &code, .ignore) catch return commit;
+    return if (std.mem.trim(u8, status, " \n\r").len > 0) b.fmt("{s}+", .{commit}) else commit;
+}
+
+/// The Oriel version pinned in build.zig.zon, read from its package hash
+/// (`oriel-<version>-<digest>`).
+fn orielVersion(b: *std.Build) ?[]const u8 {
+    const zon = b.build_root.handle.readFileAlloc(b.graph.io, "build.zig.zon", b.allocator, .limited(64 * 1024)) catch return null;
+    const marker = "\"oriel-";
+    const start = (std.mem.indexOf(u8, zon, marker) orelse return null) + marker.len;
+    const end = std.mem.indexOfScalarPos(u8, zon, start, '-') orelse return null;
+    return zon[start..end];
 }

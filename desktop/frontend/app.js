@@ -3,6 +3,7 @@
 
 import { h, clear, plural } from "./dom.js";
 import { cmd, convex, listen, errorText } from "./bridge.js";
+import { startUpdates } from "./updates.js";
 import { state, on, emit } from "./state.js";
 import { mountSignIn } from "./views/signin.js";
 import { mountInbox } from "./views/inbox.js";
@@ -225,6 +226,7 @@ async function boot() {
     );
   }
   wireEvents();
+  startUpdates();
   window.addEventListener("hashchange", route);
   on("auth", route);
   if (state.auth.state === "signed_in") {
