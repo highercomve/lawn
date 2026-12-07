@@ -56,7 +56,10 @@ export function DesktopAppsSection() {
         )}
       </div>
       <p className="mt-3 text-xs text-[#888]">
-        These are signed in to your own account, not the whole team.
+        These are signed in to your own account, not the whole team.{" "}
+        <a href="/desktop" className="font-bold text-[#1a1a1a] underline underline-offset-2">
+          Download the desktop app
+        </a>
       </p>
     </div>
   );

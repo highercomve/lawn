@@ -21,6 +21,14 @@ export function MarketingFooter() {
               </li>
               <li>
                 <Link
+                  to="/desktop"
+                  className="inline-block py-2.5 transition-colors hover:text-[#7cb87c]"
+                >
+                  Desktop app
+                </Link>
+              </li>
+              <li>
+                <Link
                   to="/sign-up"
                   className="inline-block py-2.5 transition-colors hover:text-[#7cb87c]"
                 >

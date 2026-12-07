@@ -110,6 +110,17 @@ jobs:
           now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
           (cd desktop && zig build combine-manifests -- "$RUNNER_TEMP"/m/update-*.json --pub-date "$now" --out ../assets/latest.json)
           jq -r '.platforms | keys | join(", ")' assets/latest.json
+      - name: Fixed-name copies for the download page
+        # cutroom.devcrowd.it/desktop links to releases/latest/download/<name>,
+        # so the installers are also published under names without a version.
+        # A prerelease is never "latest", and its package names differ.
+        run: |
+          case "$V" in *-*) echo "prerelease: no fixed-name copies"; exit 0 ;; esac
+          cp "assets/cutroom-$V-windows-x86_64-setup.exe" assets/cutroom-windows-x86_64-setup.exe
+          cp "assets/cutroom-$V-macos-arm64.dmg" assets/cutroom-macos-arm64.dmg
+          cp "assets/cutroom-$V-x86_64.AppImage" assets/cutroom-linux-x86_64.AppImage
+          cp "assets/cutroom_${V}_amd64.deb" assets/cutroom-linux-amd64.deb
+          cp "assets/cutroom-$V-1.x86_64.rpm" assets/cutroom-linux-x86_64.rpm
       - name: Checksums
         run: |
           (cd assets && find . -maxdepth 1 -type f -printf '%f\n' | sort | xargs sha256sum --) > "$RUNNER_TEMP/SHA256SUMS"

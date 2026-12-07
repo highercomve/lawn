@@ -201,12 +201,16 @@ export function DashboardHeader({
             },
             elements: {
               avatarBox: "w-8 h-8 rounded-none border-2 border-[#1a1a1a]",
+              // Theme variables, not hex classes: app.css only remaps the plain
+              // hex utilities for dark mode, not their !important variants.
               userButtonPopoverCard:
-                "bg-[#f0f0e8] border-2 border-[#1a1a1a] rounded-none shadow-[8px_8px_0px_0px_var(--shadow-color)]",
-              userButtonPopoverActionButton: "!text-[#1a1a1a] hover:!bg-[#e8e8e0] rounded-none",
-              userButtonPopoverActionButtonText:
-                "!text-[#1a1a1a] hover:!text-[#1a1a1a] font-mono font-bold",
-              userButtonPopoverActionButtonIcon: "!text-[#1a1a1a] hover:!text-[#1a1a1a]",
+                "!bg-[var(--background)] border-2 !border-[var(--border)] rounded-none shadow-[8px_8px_0px_0px_var(--shadow-color)]",
+              userButtonPopoverActionButton:
+                "!text-[var(--foreground)] hover:!bg-[var(--surface-alt)] rounded-none",
+              userButtonPopoverActionButtonText: "!text-[var(--foreground)] font-mono font-bold",
+              userButtonPopoverActionButtonIcon: "!text-[var(--foreground)]",
+              userPreviewMainIdentifier: "!text-[var(--foreground)]",
+              userPreviewSecondaryIdentifier: "!text-[var(--foreground-muted)]",
               userButtonPopoverFooter: "hidden",
             },
           }}

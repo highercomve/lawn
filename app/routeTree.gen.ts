@@ -19,6 +19,7 @@ import { Route as CompareFrameioRouteImport } from './routes/compare.frameio'
 import { Route as CompareWipsterRouteImport } from './routes/compare.wipster'
 import { Route as DashboardIndexRouteImport } from './routes/dashboard/index'
 import { Route as DashboardTeamSlugRouteImport } from './routes/dashboard/$teamSlug'
+import { Route as DesktopIndexRouteImport } from './routes/desktop.index'
 import { Route as DesktopLinkRouteImport } from './routes/desktop.link'
 import { Route as ForAgenciesRouteImport } from './routes/for.agencies'
 import { Route as ForVideoEditorsRouteImport } from './routes/for.video-editors'
@@ -90,6 +91,11 @@ const DashboardTeamSlugRoute = DashboardTeamSlugRouteImport.update({
   id: '/$teamSlug',
   path: '/$teamSlug',
   getParentRoute: () => DashboardRouteRoute,
+} as any)
+const DesktopIndexRoute = DesktopIndexRouteImport.update({
+  id: '/desktop/',
+  path: '/desktop/',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const DesktopLinkRoute = DesktopLinkRouteImport.update({
   id: '/desktop/link',
@@ -233,6 +239,7 @@ export interface FileRoutesByFullPath {
   '/tools/video-revision-rounds': typeof ToolsVideoRevisionRoundsRoute
   '/watch/$publicId': typeof WatchPublicIdRoute
   '/dashboard/': typeof DashboardIndexRoute
+  '/desktop/': typeof DesktopIndexRoute
   '/dashboard/$teamSlug/$projectId': typeof DashboardTeamSlugProjectIdRouteWithChildren
   '/dashboard/$teamSlug/settings': typeof DashboardTeamSlugSettingsRoute
   '/dashboard/$teamSlug/': typeof DashboardTeamSlugIndexRoute
@@ -264,6 +271,7 @@ export interface FileRoutesByTo {
   '/tools/video-revision-rounds': typeof ToolsVideoRevisionRoundsRoute
   '/watch/$publicId': typeof WatchPublicIdRoute
   '/dashboard': typeof DashboardIndexRoute
+  '/desktop': typeof DesktopIndexRoute
   '/dashboard/$teamSlug/settings': typeof DashboardTeamSlugSettingsRoute
   '/dashboard/$teamSlug': typeof DashboardTeamSlugIndexRoute
   '/dashboard/$teamSlug/$projectId/$videoId': typeof DashboardTeamSlugProjectIdVideoIdRoute
@@ -296,6 +304,7 @@ export interface FileRoutesById {
   '/tools/video-revision-rounds': typeof ToolsVideoRevisionRoundsRoute
   '/watch/$publicId': typeof WatchPublicIdRoute
   '/dashboard/': typeof DashboardIndexRoute
+  '/desktop/': typeof DesktopIndexRoute
   '/dashboard/$teamSlug/$projectId': typeof DashboardTeamSlugProjectIdRouteWithChildren
   '/dashboard/$teamSlug/settings': typeof DashboardTeamSlugSettingsRoute
   '/dashboard/$teamSlug/': typeof DashboardTeamSlugIndexRoute
@@ -331,6 +340,7 @@ export interface FileRouteTypes {
     | '/tools/video-revision-rounds'
     | '/watch/$publicId'
     | '/dashboard/'
+    | '/desktop/'
     | '/dashboard/$teamSlug/$projectId'
     | '/dashboard/$teamSlug/settings'
     | '/dashboard/$teamSlug/'
@@ -362,6 +372,7 @@ export interface FileRouteTypes {
     | '/tools/video-revision-rounds'
     | '/watch/$publicId'
     | '/dashboard'
+    | '/desktop'
     | '/dashboard/$teamSlug/settings'
     | '/dashboard/$teamSlug'
     | '/dashboard/$teamSlug/$projectId/$videoId'
@@ -393,6 +404,7 @@ export interface FileRouteTypes {
     | '/tools/video-revision-rounds'
     | '/watch/$publicId'
     | '/dashboard/'
+    | '/desktop/'
     | '/dashboard/$teamSlug/$projectId'
     | '/dashboard/$teamSlug/settings'
     | '/dashboard/$teamSlug/'
@@ -423,6 +435,7 @@ export interface RootRouteChildren {
   ToolsFrameioCostCalculatorRoute: typeof ToolsFrameioCostCalculatorRoute
   ToolsVideoRevisionRoundsRoute: typeof ToolsVideoRevisionRoundsRoute
   WatchPublicIdRoute: typeof WatchPublicIdRoute
+  DesktopIndexRoute: typeof DesktopIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -496,6 +509,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/dashboard/$teamSlug'
       preLoaderRoute: typeof DashboardTeamSlugRouteImport
       parentRoute: typeof DashboardRouteRoute
+    }
+    '/desktop/': {
+      id: '/desktop/'
+      path: '/desktop'
+      fullPath: '/desktop/'
+      preLoaderRoute: typeof DesktopIndexRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/desktop/link': {
       id: '/desktop/link'
@@ -758,6 +778,7 @@ const rootRouteChildren: RootRouteChildren = {
   ToolsFrameioCostCalculatorRoute: ToolsFrameioCostCalculatorRoute,
   ToolsVideoRevisionRoundsRoute: ToolsVideoRevisionRoundsRoute,
   WatchPublicIdRoute: WatchPublicIdRoute,
+  DesktopIndexRoute: DesktopIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

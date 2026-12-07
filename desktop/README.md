@@ -98,6 +98,13 @@ git tag desktop-vX.Y.Z && git push origin desktop-vX.Y.Z
 every platform with `desktop.yml`, signs `latest.json` with the
 `CUTROOM_UPDATE_KEY` secret and publishes the GitHub release.
 
+Each release also carries the installers under fixed names
+(`cutroom-windows-x86_64-setup.exe`, `cutroom-macos-arm64.dmg`,
+`cutroom-linux-x86_64.AppImage`, `cutroom-linux-amd64.deb`,
+`cutroom-linux-x86_64.rpm`): the download page at
+https://cutroom.devcrowd.it/desktop links to
+`releases/latest/download/<name>`, so it never needs a change for a release.
+
 Installed apps check
 `https://github.com/highercomve/lawn/releases/latest/download/latest.json`
 shortly after they start and every few hours (Account, Updates; it can be
