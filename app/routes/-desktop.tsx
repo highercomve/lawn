@@ -79,21 +79,21 @@ const platforms: Array<{
 const features = [
   {
     id: "01",
-    title: "COMMENT INBOX",
+    title: "REVIEW IN THE APP",
     description:
-      "Every open note on your videos, across all your projects, in one list. A notification when a new one arrives. Reply, resolve, or open the frame in the browser.",
+      "Play each cut with its notes beside it. Add a note at the moment you paused, reply, resolve, switch versions and set the review status. Markers on the timeline show where every note is.",
   },
   {
     id: "02",
-    title: "PROJECT DRIVES",
+    title: "COMMENT INBOX",
     description:
-      "Browse each project's files. Upload files, whole folders and new cuts, or drop them on the window. Download a file or a folder to your computer.",
+      "Every open note on your videos, across all your projects, in one list. A notification when a new one arrives, even with the window closed: cutroom stays in the tray.",
   },
   {
     id: "03",
-    title: "STAYS IN THE TRAY",
+    title: "PROJECTS AND FILES",
     description:
-      "Close the window and cutroom keeps watching for notes. Reviewing video itself stays in the browser, where your clients already are.",
+      "Create, rename and delete projects. Preview a project's pictures, text and videos, open them in another app, upload files, folders and new cuts, or download a whole folder.",
   },
 ];
 
