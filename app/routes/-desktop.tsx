@@ -11,7 +11,7 @@ const RELEASES = `${REPO}/releases/latest`;
 // The Windows app in the Microsoft Store (Store ID 9P3HS5M57WQN). Set live
 // to true once Partner Center has published it: until then the page is gone
 // (HTTP 410) and the card shows the installer only.
-const MICROSOFT_STORE = { live: false, url: "https://apps.microsoft.com/detail/9P3HS5M57WQN" };
+const MICROSOFT_STORE = { live: true, url: "https://apps.microsoft.com/detail/9P3HS5M57WQN" };
 
 type Download = { label: string; file: string; note: string };
 type StoreLink = { label: string; href: string; note: string };
