@@ -1,0 +1,179 @@
+# The desktop app (desktop/): built and tested on every change to it, the
+# same way NomadFS builds its app, and called by desktop-release.yml to
+# build a release's files.
+#
+#   linux     unit tests, then the .AppImage, .deb and .rpm (Arch: a current
+#             GTK 4; the native renderer needs GTK 4 only)
+#   windows   cross-built on Linux: the installer and the update payload
+#             (the executable alone, which an installed app swaps in)
+#   windows-run  on a real Windows machine: the installer installs silently
+#             and the app must start and stay up
+#   macos     the .app (ad-hoc signed: no Apple Developer ID yet), the .dmg
+#             and the .app.tar.gz the updater swaps in; must stay up
+#
+# Every job uploads its files as an artifact of the run.
+name: Desktop
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "desktop/**"
+      - ".github/workflows/desktop*.yml"
+  pull_request:
+    paths:
+      - "desktop/**"
+      - ".github/workflows/desktop*.yml"
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        description: The commit or tag to build
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  ZIG_VERSION: 0.16.0
+  REF: ${{ inputs.ref || github.sha }}
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    container: ghcr.io/archlinux/archlinux:latest
+    steps:
+      - name: System packages
+        run: >-
+          pacman -Syu --noconfirm --needed git pkgconf gtk4 wayland wayland-protocols
+          libxkbcommon libx11 dbus squashfs-tools desktop-file-utils go
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.REF }}
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: ${{ env.ZIG_VERSION }}
+      - name: nfpm (for .deb and .rpm)
+        run: |
+          go install github.com/goreleaser/nfpm/v2/cmd/nfpm@latest
+          echo "$HOME/go/bin" >> "$GITHUB_PATH"
+      - name: Unit tests
+        working-directory: desktop
+        run: zig build test
+      - name: Packages (.AppImage, .deb, .rpm)
+        working-directory: desktop
+        # Baseline x86_64: without it Zig targets the runner's CPU.
+        run: zig build package -Doptimize=ReleaseSafe -Dcpu=baseline
+      - run: ls -la desktop/zig-out/package
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-linux
+          path: |
+            desktop/zig-out/package/*.AppImage
+            desktop/zig-out/package/*.deb
+            desktop/zig-out/package/*.rpm
+          if-no-files-found: error
+
+  windows:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.REF }}
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: ${{ env.ZIG_VERSION }}
+      - name: NSIS (the installer)
+        run: sudo apt-get update -q && sudo apt-get install -yq nsis
+      - name: Installer and update payload
+        working-directory: desktop
+        # Published files come from package/ only, never bin/: packaging
+        # checks the executable carries no dev agent and strips it.
+        run: |
+          v=$(sed -n 's/^ *const version = "\(.*\)";/\1/p' build.zig | head -n1)
+          zig build package -Doptimize=ReleaseSafe -Dtarget=x86_64-windows-gnu -Dcpu=baseline -p ../out/windows
+          zig build package-executable -Doptimize=ReleaseSafe -Dtarget=x86_64-windows-gnu -Dcpu=baseline -p ../out/windows
+          mkdir -p ../dist
+          cp "../out/windows/package/cutroom-$v-setup.exe" "../dist/cutroom-$v-windows-x86_64-setup.exe"
+          # What an installed app downloads to update itself: the executable alone.
+          cp "../out/windows/package/cutroom-$v-x86_64-windows.exe" "../dist/cutroom-$v-x86_64-windows-update.exe"
+          ls -la ../dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-windows
+          path: dist/*
+          if-no-files-found: error
+
+  windows-run:
+    needs: windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: desktop-windows
+          path: dist
+      - name: Install silently and start the app
+        timeout-minutes: 10
+        shell: pwsh
+        run: |
+          $setup = (Get-ChildItem dist -Filter '*-setup.exe' | Select-Object -First 1).FullName
+          "installer: $setup"
+          $p = Start-Process $setup -ArgumentList '/S' -PassThru
+          if (-not $p.WaitForExit(180000)) { "the installer is still running after 3 minutes"; $p.Kill(); exit 1 }
+          "installer exit code: $($p.ExitCode)"
+          $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter 'cutroom.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $exe) { "not installed"; exit 1 }
+          "installed: $($exe.FullName)"
+          Get-ChildItem $exe.DirectoryName | Format-Table Name, Length -AutoSize | Out-String
+          # A fresh profile: no saved sign-in, so it shows the sign-in screen.
+          $env:USERPROFILE = Join-Path $env:RUNNER_TEMP 'apphome'; New-Item -ItemType Directory -Force $env:USERPROFILE | Out-Null
+          $env:LOCALAPPDATA = Join-Path $env:USERPROFILE 'AppData\Local'; New-Item -ItemType Directory -Force $env:LOCALAPPDATA | Out-Null
+          $env:APPDATA = Join-Path $env:USERPROFILE 'AppData\Roaming'; New-Item -ItemType Directory -Force $env:APPDATA | Out-Null
+          $log = Join-Path $env:RUNNER_TEMP 'app.log'
+          $app = Start-Process $exe.FullName -PassThru -RedirectStandardOutput $log -RedirectStandardError "$log.err"
+          Start-Sleep 20
+          Get-Content $log, "$log.err" -Tail 30 -ErrorAction SilentlyContinue
+          if ($app.HasExited) { "the app exited with $($app.ExitCode)"; exit 1 }
+          "the app is running"
+          Stop-Process -Id $app.Id -Force
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.REF }}
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: ${{ env.ZIG_VERSION }}
+      - name: App (.app and .dmg, ad-hoc signed)
+        working-directory: desktop
+        run: zig build package -Doptimize=ReleaseSafe
+      - name: Check the app (signature; starts and stays up)
+        working-directory: desktop
+        run: |
+          app=$(find zig-out/package -maxdepth 1 -name '*.app' | head -1)
+          codesign --verify --deep --strict "$app"
+          export HOME="$RUNNER_TEMP/apphome"; mkdir -p "$HOME"
+          bin=$(find "$app/Contents/MacOS" -maxdepth 1 -type f -perm -u+x | head -1)
+          "$bin" > "$RUNNER_TEMP/app.log" 2>&1 &
+          pid=$!
+          sleep 20
+          tail -30 "$RUNNER_TEMP/app.log"
+          kill -0 "$pid"
+          kill "$pid"
+      - name: Collect
+        run: |
+          v=$(sed -n 's/^ *const version = "\(.*\)";/\1/p' desktop/build.zig | head -n1)
+          mkdir dist
+          cp "$(find desktop/zig-out/package -maxdepth 1 -name '*.dmg' | head -1)" "dist/cutroom-$v-macos-arm64.dmg"
+          # The installed app's update payload: the bundle itself.
+          app=$(find desktop/zig-out/package -maxdepth 1 -name '*.app' | head -1)
+          tar -C "$(dirname "$app")" -czf "dist/cutroom-$v-macos-arm64.app.tar.gz" "$(basename "$app")"
+          ls -l dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-macos
+          path: dist/*
+          if-no-files-found: error

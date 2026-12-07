@@ -1,0 +1,132 @@
+# A cutroom desktop release from a tag, as NomadFS releases: push
+# desktop-vX.Y.Z (matching the version in desktop/build.zig) and desktop.yml
+# builds every platform; then one job signs the update manifest the
+# installed apps check, writes the checksums and publishes the GitHub
+# release with its notes from desktop/CHANGELOG.md.
+#
+# The apps read https://github.com/highercomve/lawn/releases/latest/download/latest.json,
+# so every non-prerelease release in this repository must be a desktop
+# release. A tag with a "-" (desktop-v0.2.0-rc1) is published as a
+# prerelease, which installed apps don't see.
+#
+# Secret: CUTROOM_UPDATE_KEY, the private key that signs latest.json. Its
+# public half is update_public_key in desktop/build.zig.
+#
+# Re-run a tag with "Run workflow": a release that exists gets its files
+# replaced.
+name: Desktop release
+
+on:
+  push:
+    tags: ["desktop-v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag to build and release (desktop-vX.Y.Z)
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-release-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  ZIG_VERSION: 0.16.0
+  TAG: ${{ github.event.inputs.tag || github.ref_name }}
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - id: v
+        name: Tag matches every version field
+        run: |
+          v=$(sed -n 's/^ *const version = "\(.*\)";/\1/p' desktop/build.zig | head -n1)
+          [ "desktop-v$v" = "$TAG" ] || { echo "::error::$TAG doesn't match desktop/build.zig ($v)"; exit 1; }
+          grep -q "\.version = \"$v\"" desktop/build.zig.zon || { echo "::error::desktop/build.zig.zon isn't at $v"; exit 1; }
+          grep -q "^## $v " desktop/CHANGELOG.md || { echo "::error::desktop/CHANGELOG.md has no '## $v' entry"; exit 1; }
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: version
+    uses: ./.github/workflows/desktop.yml
+    with:
+      ref: ${{ github.event.inputs.tag || github.ref_name }}
+
+  release:
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    # The update tool is built by desktop/build.zig, which configures the
+    # GTK app too: the same system packages as the Linux build.
+    container: ghcr.io/archlinux/archlinux:latest
+    permissions:
+      contents: write
+    env:
+      V: ${{ needs.version.outputs.version }}
+    steps:
+      - name: System packages
+        run: pacman -Syu --noconfirm --needed git pkgconf gtk4 wayland wayland-protocols libxkbcommon libx11 jq
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: ${{ env.ZIG_VERSION }}
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          pattern: desktop-*
+      - name: Assets
+        run: |
+          find artifacts -maxdepth 2 | sort
+          mkdir -p assets
+          find artifacts -mindepth 2 -maxdepth 2 -type f -exec cp -t assets {} +
+          ls -la assets
+      - name: Update manifest (latest.json)
+        env:
+          UPDATE_KEY: ${{ secrets.CUTROOM_UPDATE_KEY }}
+        run: |
+          [ -n "$UPDATE_KEY" ] || { echo "::error::CUTROOM_UPDATE_KEY is not set"; exit 1; }
+          umask 077
+          key="$RUNNER_TEMP/update.key"
+          printf '%s\n' "$UPDATE_KEY" > "$key"
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"
+          mkdir -p "$RUNNER_TEMP/m"
+          sign() { # <asset> <target> <format>
+            (cd desktop && zig build sign-update -- "../assets/$1" --app-id it.devcrowd.Cutroom \
+              --version "$V" --target "$2" --format "$3" --url "$base/$1" --key "$key" --out "$RUNNER_TEMP/m/update-$2.json")
+          }
+          sign "cutroom-$V-x86_64.AppImage" x86_64-linux appimage
+          sign "cutroom-$V-x86_64-windows-update.exe" x86_64-windows raw
+          sign "cutroom-$V-macos-arm64.app.tar.gz" aarch64-macos app.tar.gz
+          rm -f "$key"
+          now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          (cd desktop && zig build combine-manifests -- "$RUNNER_TEMP"/m/update-*.json --pub-date "$now" --out ../assets/latest.json)
+          jq -r '.platforms | keys | join(", ")' assets/latest.json
+      - name: Checksums
+        run: |
+          (cd assets && find . -maxdepth 1 -type f -printf '%f\n' | sort | xargs sha256sum --) > "$RUNNER_TEMP/SHA256SUMS"
+          mv "$RUNNER_TEMP/SHA256SUMS" assets/
+          cat assets/SHA256SUMS
+      - name: Release notes (desktop/CHANGELOG.md)
+        run: |
+          awk -v v="$V" '$0 ~ "^## "v" " {f=1; next} /^## / {f=0} f' desktop/CHANGELOG.md > notes.md
+          [ -s notes.md ] || { echo "::error::no notes for $V in desktop/CHANGELOG.md"; exit 1; }
+      - name: Publish
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.TAG }}
+          name: cutroom desktop ${{ env.V }}
+          body_path: notes.md
+          files: assets/*
+          fail_on_unmatched_files: true
+          prerelease: ${{ contains(env.V, '-') }}
+          make_latest: ${{ !contains(env.V, '-') }}
+          generate_release_notes: false
