@@ -69,11 +69,13 @@ export function mountTransfers(root) {
   }
 
   function buildRow(v) {
-    const meter = bar(percent(v.loaded, v.total), v.status === "failed" ? "fail" : "");
-    const meta = h("p.mono.job-meta", metaText(v));
+    const live = isLive(v);
+    const meter = live ? bar(percent(v.loaded, v.total), "") : null;
+    const showMeta = live || !v.message;
+    const meta = showMeta ? h("p.mono.job-meta", metaText(v)) : null;
     const active = h("div.job-active", activeList(v));
     const buttons = [];
-    if (isLive(v))
+    if (live)
       buttons.push(
         h("button.btn", { onclick: () => run("transfer_cancel", { id: v.id }) }, "Cancel"),
       );
@@ -83,7 +85,7 @@ export function mountTransfers(root) {
       );
     if (v.kind === "download" && v.status === "done" && v.destination) {
       buttons.push(
-        h("button.btn", { onclick: () => run("transfer_reveal", { id: v.id }) }, "Show in folder"),
+        h("button.btn.link", { onclick: () => run("transfer_reveal", { id: v.id }) }, "Show in folder"),
       );
     }
     const shown = v.errors.slice(0, 5);
@@ -128,10 +130,10 @@ export function mountTransfers(root) {
       h("div", h("p.eyebrow", "Uploads and downloads"), h("h1.display", "Transfers")),
       h(
         "div.head-actions",
-        h("span.mono.muted", live > 0 ? `${live} running` : all.length ? "Nothing running" : ""),
+        h("span.mono.muted", live > 0 ? `${live} running` : ""),
         finished > 0
           ? h(
-              "button.btn",
+              "button.btn.link",
               {
                 onclick: () =>
                   run("transfer_clear", undefined, async () => {
@@ -185,8 +187,8 @@ export function mountTransfers(root) {
       rows.set(v.id, fresh);
       return drawHead();
     }
-    setBar(row.bar, percent(v.loaded, v.total));
-    row.meta.textContent = metaText(v);
+    if (row.bar) setBar(row.bar, percent(v.loaded, v.total));
+    if (row.meta) row.meta.textContent = metaText(v);
     row.active.replaceChildren(...activeList(v));
   }
 

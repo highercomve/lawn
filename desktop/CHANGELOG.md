@@ -15,6 +15,10 @@ with that version (.github/workflows/desktop-release.yml).
 - Preview a drive's files: pictures and text in the app, videos with the
   computer's own decoders (a playable copy is made by cutroom only when they
   can't play it), and "Open in another app".
+- A full-screen button on the player (or F, a double click, Esc to leave).
+- A calmer design with far fewer lines: no boxes around notes, panels,
+  previews or the player; secondary actions as text; text tabs; status
+  chips; dimmer control outlines in dark mode.
 - Linux: the deb and rpm depend on the GStreamer plugins the player uses.
 - Windows: an MSIX package for the Microsoft Store. A copy installed from
   it leaves updates to the Store instead of updating itself.

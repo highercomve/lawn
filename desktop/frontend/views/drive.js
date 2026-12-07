@@ -179,23 +179,6 @@ export function mountDrive(root, { projectId, folderId }) {
     if (id !== null) say("ok", "Upload started. Progress is under Transfers.", "#/transfers");
   }
 
-  async function uploadCut() {
-    let path;
-    try {
-      path = await cmd("pick_video");
-    } catch (error) {
-      return say("error", errorText(error));
-    }
-    if (!path) return;
-    const id = await startTransfer("upload_video", { projectId, path }, null);
-    if (id !== null)
-      say(
-        "ok",
-        "Uploading the cut. Progress is under Transfers; it appears in the project once cutroom has processed it.",
-        "#/transfers",
-      );
-  }
-
   async function downloadFolderHere(name) {
     let dest;
     try {
@@ -356,7 +339,8 @@ export function mountDrive(root, { projectId, folderId }) {
           ? "Plays in your computer's player: use Open in another app."
           : "Opens in your computer's player after a copy is downloaded: use Open in another app.",
       );
-    else body = h("p.preview-msg", d.message || "The app can't show this kind of file.");
+    else body = h("p.preview-msg", "This file type can't be previewed here.");
+    const inline = !p.loading && !p.error && (d.kind === "image" || d.kind === "text" || (d.kind === "video" && d.url));
     return h(
       "section.preview",
       h(
@@ -364,10 +348,14 @@ export function mountDrive(root, { projectId, folderId }) {
         h("h2.preview-name", p.file.filename),
         h("span.mono.muted", formatBytes(p.file.size)),
         h("span.spacer"),
-        h("button.btn.small.primary", { onclick: () => openElsewhere(p.file) }, "Open in another app"),
-        h("button.btn.small", { onclick: () => downloadOne(p.file) }, "Download"),
         h(
-          "button.btn.small",
+          inline ? "button.btn.small.link" : "button.btn.small.primary",
+          { onclick: () => openElsewhere(p.file) },
+          "Open in another app",
+        ),
+        h("button.btn.small.link", { onclick: () => downloadOne(p.file) }, "Download"),
+        h(
+          "button.btn.small.link",
           {
             onclick: () => {
               closePreview();
@@ -469,26 +457,27 @@ export function mountDrive(root, { projectId, folderId }) {
     if (canWrite()) {
       buttons.push(
         h("button.btn.primary", { onclick: uploadFile }, "Upload file"),
-        h("button.btn.primary", { onclick: uploadFolder }, "Upload folder"),
-        h("button.btn", { onclick: uploadCut }, "Upload a cut"),
-        h(
-          "button.btn",
-          {
-            onclick: () => {
-              model.creating = !model.creating;
-              model.createError = "";
-              draw();
-            },
-          },
-          "New folder",
-        ),
+        h("button.btn.link", { onclick: uploadFolder }, "Upload folder"),
+        model.creating
+          ? null
+          : h(
+              "button.btn.link",
+              {
+                onclick: () => {
+                  model.creating = true;
+                  model.createError = "";
+                  draw();
+                },
+              },
+              "New folder",
+            ),
       );
     }
     buttons.push(
       h("span.spacer"),
-      h("button.btn", { onclick: () => downloadFolderHere(here_) }, "Download this folder"),
+      h("button.btn.link", { onclick: () => downloadFolderHere(here_) }, "Download this folder"),
     );
-    return h("div.toolbar" + (model.folder && model.folder.path.length ? "" : ".under-tabs"), buttons);
+    return h("div.toolbar", buttons);
   }
 
   function createForm() {
@@ -508,10 +497,11 @@ export function mountDrive(root, { projectId, folderId }) {
     input.value = model.newName;
     return h(
       "div.create",
+      h("label.field-label", "Folder name"),
       input,
       h("button.btn.primary", { onclick: createFolder }, "Create"),
       h(
-        "button.btn",
+        "button.btn.link",
         {
           onclick: () => {
             model.creating = false;
@@ -554,25 +544,32 @@ export function mountDrive(root, { projectId, folderId }) {
       h("a.row-name", { href: `#/p/${projectId}/${folder._id}` }, folder.name),
       h("span.mono.muted.row-meta", "Folder"),
       h("span.mono.muted.row-date", timeAgo(folder._creationTime)),
-      h("button.btn.small", { onclick: () => downloadSubfolder(folder) }, "Download"),
+      h("button.btn.small.link", { onclick: () => downloadSubfolder(folder) }, "Download"),
     );
   }
 
   function fileRow(file) {
+    const current = model.preview && model.preview.file._id === file._id;
     return h(
-      "div.row.file",
+      "div.row.file" + (current ? ".previewed" : ""),
       h(
         "span.row-name",
         h(
-          "button.linkish" + (model.preview && model.preview.file._id === file._id ? ".current" : ""),
+          "button.linkish" + (current ? ".current" : ""),
           { title: "Preview", onclick: () => showPreview(file) },
           file.filename,
         ),
       ),
       h("span.mono.muted.row-meta", formatBytes(file.size)),
       h("span.mono.muted.row-date", timeAgo(file._creationTime)),
-      h("button.btn.small", { onclick: () => downloadOne(file) }, "Download"),
+      h("button.btn.small.link", { onclick: () => downloadOne(file) }, "Download"),
     );
+  }
+
+  /** The last row has no hairline under it (a footer may follow it). */
+  function lastMarked(rows) {
+    if (rows.length) rows[rows.length - 1].classList.add("last");
+    return rows;
   }
 
   function listing() {
@@ -613,8 +610,7 @@ export function mountDrive(root, { projectId, folderId }) {
         h("span.row-date", "Added"),
         h("span.row-act", ""),
       ),
-      sorted.map(folderRow),
-      model.files.map(fileRow),
+      lastMarked([...sorted.map(folderRow), ...model.files.map(fileRow)]),
       model.done
         ? h(
             "p.hint.table-foot",
@@ -640,7 +636,7 @@ export function mountDrive(root, { projectId, folderId }) {
     clear(topSlot);
     append(topSlot, [
       bar.render(model.project, model.crumbs, model.loading),
-      model.folder ? breadcrumb() : null,
+      model.folder && model.folder.path.length ? breadcrumb() : null,
       model.folder || model.project ? toolbar() : null,
       createForm(),
       noticeBox(),

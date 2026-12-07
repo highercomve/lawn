@@ -24,14 +24,12 @@ export function errorWithBilling(text, teamId) {
   const team = teamById(teamId);
   if (!text || !text.includes(BILLING_TEXT) || !team || !state.info) return h("p.error-text", text);
   return h(
-    "p.error-text",
-    "Creating projects needs an active Basic or Pro plan. ",
+    "div.billing-error",
+    h("p.error-text", "Creating projects needs an active Basic or Pro plan."),
     h(
-      "a",
+      "button.btn.link",
       {
-        href: "#",
-        onclick: (e) => {
-          e.preventDefault();
+        onclick: () => {
           openInBrowser(`${state.info.baseUrl}/dashboard/${team.slug}/settings`).catch(() => {});
         },
       },
@@ -132,13 +130,14 @@ export function projectBar({ projectId, tab, redraw, refresh, onRenamed }) {
     input.value = ui.name;
     return h(
       "div.create",
+      h("label.field-label", label),
       input,
       h(
         "button.btn.primary",
         { onclick: () => submit(project), disabled: ui.busy },
         ui.busy ? "Saving..." : verb,
       ),
-      h("button.btn", { onclick: () => open(null) }, "Cancel"),
+      h("button.btn.link", { onclick: () => open(null) }, "Cancel"),
       ui.error ? errorWithBilling(ui.error, project.teamId) : null,
     );
   }
@@ -155,11 +154,11 @@ export function projectBar({ projectId, tab, redraw, refresh, onRenamed }) {
       h(
         "div.actions",
         h(
-          "button.btn.danger",
+          "button.btn.danger-solid",
           { onclick: () => remove(project), disabled: ui.busy },
           ui.busy ? "Deleting..." : "Delete project",
         ),
-        h("button.btn", { onclick: () => open(null) }, "Keep it"),
+        h("button.btn.link", { onclick: () => open(null) }, "Keep project"),
       ),
     );
   }
@@ -174,24 +173,24 @@ export function projectBar({ projectId, tab, redraw, refresh, onRenamed }) {
     const canWrite = role && role !== "viewer";
     const actions = [
       h(
-        "button.btn",
+        "button.btn.link",
         { onclick: refresh, disabled: loading },
         loading ? "Loading..." : "Refresh",
       ),
     ];
+    // The button that opened a form or the delete confirmation hides while it's open.
     if (project && canWrite) {
-      actions.push(
-        h("button.btn", { onclick: () => open("rename", project.name) }, "Rename"),
-        h("button.btn", { onclick: () => open("inside") }, "New project inside"),
-      );
+      if (ui.mode !== "rename")
+        actions.push(h("button.btn.link", { onclick: () => open("rename", project.name) }, "Rename"));
+      if (ui.mode !== "inside")
+        actions.push(h("button.btn.link", { onclick: () => open("inside") }, "New sub-project"));
     }
-    if (project && (role === "admin" || role === "owner")) {
-      actions.push(h("button.btn.danger", { onclick: () => open("delete") }, "Delete"));
+    if (project && (role === "admin" || role === "owner") && ui.mode !== "delete") {
+      actions.push(h("button.btn.link.danger", { onclick: () => open("delete") }, "Delete"));
     }
     let form = null;
-    if (project && ui.mode === "rename") form = nameForm(project, "Project name", rename, "Rename");
-    if (project && ui.mode === "inside")
-      form = nameForm(project, "New project name", createInside, "Create");
+    if (project && ui.mode === "rename") form = nameForm(project, "Project name", rename, "Save name");
+    if (project && ui.mode === "inside") form = nameForm(project, "Name", createInside, "Create");
     if (project && ui.mode === "delete") form = deleteForm(project);
     return [
       h(

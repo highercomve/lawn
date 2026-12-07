@@ -103,7 +103,7 @@ export function mountVideos(root, { projectId }) {
   function toolbar() {
     if (!model.project || model.project.role === "viewer") return null;
     return h(
-      "div.toolbar.under-tabs",
+      "div.toolbar",
       h("button.btn.primary", { onclick: uploadCut }, "Upload a cut"),
       h("span.spacer"),
       h("span.mono.muted", plural(model.videos.length, "video", "videos") + (model.done ? "" : "+")),
@@ -133,6 +133,12 @@ export function mountVideos(root, { projectId }) {
     const notes = video.commentCountIsCapped
       ? "200+ notes"
       : plural(video.commentCount || 0, "note", "notes");
+    const chip =
+      video.status === "ready"
+        ? { review: "review", rework: "rework", done: "done" }[video.workflowStatus] || "review"
+        : video.status === "failed"
+          ? "failed"
+          : "busy";
     const status =
       video.status === "ready"
         ? WORKFLOW_TEXT[video.workflowStatus] || video.workflowStatus
@@ -145,8 +151,8 @@ export function mountVideos(root, { projectId }) {
         h("span.video-title", video.title || "Untitled"),
         video.versionNumber > 1 ? h("span.tag", `v${video.versionNumber}`) : null,
       ),
-      h("span.mono.muted.row-status", status),
-      h("span.mono.muted.row-meta", notes),
+      h("span.row-status", h(`span.chip.chip-${chip}`, status)),
+      h("span.mono.soft.row-meta", notes),
       h("span.mono.muted.row-date", timeAgo(video._creationTime)),
     );
   }
@@ -167,7 +173,7 @@ export function mountVideos(root, { projectId }) {
         h("h2", "No videos yet"),
         model.project && model.project.role !== "viewer"
           ? h("p", "Upload a cut to start collecting notes on it.")
-          : h("p", "Nothing has been uploaded here yet."),
+          : h("p", "Videos appear here after the team uploads them."),
       );
     }
     return h(

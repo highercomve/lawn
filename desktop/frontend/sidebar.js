@@ -44,6 +44,7 @@ export function mountSidebar(el) {
     } catch (error) {
       creating.busy = false;
       creating.error = errorText(error);
+      creating.editedAfterError = false;
       drawTree();
     }
   }
@@ -56,23 +57,43 @@ export function mountSidebar(el) {
             "button.side-add",
             {
               onclick: () => {
-                creating = { teamId: team._id, name: "", busy: false, error: "" };
+                creating = {
+                  teamId: team._id,
+                  name: "",
+                  busy: false,
+                  error: "",
+                  editedAfterError: false,
+                };
                 drawTree();
               },
             },
             "+ New project",
           );
     }
+    const errEl = creating.error ? errorWithBilling(creating.error, team._id) : null;
+    const billingErr = Boolean(errEl && errEl.classList.contains("billing-error"));
+    const submitBtn = h(
+      "button.btn.small.side-create-submit",
+      {
+        onclick: createProject,
+        disabled: creating.busy || (billingErr && !creating.editedAfterError),
+      },
+      creating.busy ? "Creating..." : "Create",
+    );
     const input = h("input.text.side-input", {
-      "aria-label": "New project name",
+      "aria-label": "Project name",
       type: "text",
       placeholder: "Project name",
       maxlength: 120,
       oninput: (e) => {
         creating.name = e.target.value;
+        if (!creating.editedAfterError) {
+          creating.editedAfterError = true;
+          submitBtn.disabled = creating.busy;
+        }
       },
       onkeydown: (e) => {
-        if (e.key === "Enter") createProject();
+        if (e.key === "Enter" && !submitBtn.disabled) createProject();
         if (e.key === "Escape") {
           creating = null;
           drawTree();
@@ -82,16 +103,13 @@ export function mountSidebar(el) {
     input.value = creating.name;
     return h(
       "div.side-create",
+      h("label.side-create-label", "Project name"),
       input,
       h(
         "div.side-create-actions",
+        submitBtn,
         h(
-          "button.btn.small.inverse",
-          { onclick: createProject, disabled: creating.busy },
-          creating.busy ? "Creating..." : "Create",
-        ),
-        h(
-          "button.btn.small.inverse",
+          "button.btn.small.side-create-cancel",
           {
             onclick: () => {
               creating = null;
@@ -101,7 +119,7 @@ export function mountSidebar(el) {
           "Cancel",
         ),
       ),
-      creating.error ? errorWithBilling(creating.error, team._id) : null,
+      errEl,
     );
   }
 
@@ -240,6 +258,7 @@ export function mountSidebar(el) {
       dockText.textContent =
         failed > 0 ? `${plural(failed, "transfer", "transfers")} failed` : "No transfers running";
       dock.classList.remove("busy");
+      dockBar.style.display = "none";
       setBar(dockBar, 0);
       return;
     }
@@ -247,6 +266,7 @@ export function mountSidebar(el) {
     const total = active.reduce((s, t) => s + t.total, 0);
     dockText.textContent = `${plural(active.length, "transfer", "transfers")} running, ${percent(loaded, total)}%`;
     dock.classList.add("busy");
+    dockBar.style.display = "";
     setBar(dockBar, percent(loaded, total));
   }
 

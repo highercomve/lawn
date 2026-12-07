@@ -105,7 +105,7 @@ export function mountInbox(root) {
           draft.sending ? "Sending..." : "Send reply",
         ),
         h(
-          "button.btn",
+          "button.btn.link",
           {
             onclick: () => {
               replying.delete(item.commentId);
@@ -143,7 +143,7 @@ export function mountInbox(root) {
           resolving ? "Resolving..." : "Mark resolved",
         ),
         h(
-          "button.btn",
+          "button.btn.link",
           {
             onclick: () => {
               sent.delete(item.commentId);
@@ -156,8 +156,8 @@ export function mountInbox(root) {
           },
           "Reply",
         ),
-        h("a.btn", { href: `#/v/${item.videoId}` }, "Open video"),
-        h("button.btn", { onclick: () => open(item) }, "Open in browser"),
+        h("a.btn.link", { href: `#/v/${item.videoId}` }, "Open video"),
+        h("button.btn.link", { onclick: () => open(item) }, "Open in browser"),
       ),
     );
   }
@@ -219,7 +219,7 @@ export function mountInbox(root) {
           "div.head-actions",
           items ? h("span.mono.muted", plural(items.length, "open note", "open notes")) : null,
           h(
-            "button.btn",
+            "button.btn.link",
             { onclick: refresh, disabled: loading },
             loading ? "Refreshing..." : "Refresh",
           ),

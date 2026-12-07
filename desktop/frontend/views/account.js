@@ -71,7 +71,7 @@ export function mountAccount(root) {
           upd.busy && upd.progress === null ? "Checking..." : "Check now",
         ),
         h(
-          "button.btn",
+          "button.btn.link",
           { onclick: () => setAutoCheck(!auto) },
           auto ? "Turn off automatic checks" : "Turn on automatic checks",
         ),
@@ -101,7 +101,8 @@ export function mountAccount(root) {
         "div.scroll",
         h(
           "section.panel",
-          row("Signed in as", user ? user.email || user.name || "" : "-"),
+          h("h2", "Signed in"),
+          row("Email", user ? user.email || user.name || "" : "-"),
           row("Server", info.baseUrl || ""),
           row("This computer", info.deviceName || ""),
           row("Saved sign-in", info.dataDir || ""),

@@ -24,25 +24,27 @@ export function createPlayer({ onAllFailed, requireVideo = false, keys = true } 
   const video = h("video.player-video", { preload: "metadata" });
   const playBtn = h("button.btn.small.primary.player-play", { "aria-label": "Play" }, "Play");
   const time = h("span.mono.player-time", "0:00 / 0:00");
-  // A fixed 0-1000 scale: the native slider keeps the range it was made with.
+  // Pad the native range so the thumb stays visible at either playback endpoint.
   const SCALE = 1000;
+  const clampPosition = (value) => Math.max(0, Math.min(SCALE, value));
   const scrub = h("input.player-scrub", {
     type: "range",
-    min: 0,
-    max: SCALE,
+    min: -15,
+    max: SCALE + 15,
     step: "any",
     value: 0,
     "aria-label": "Position in the video",
   });
   const markerStrip = h("div.player-markers");
   const muteBtn = h("button.btn.small", "Mute");
-  const speedBtn = h("button.btn.small.mono", { title: "Playback speed" }, "1x");
+  const speedBtn = h("button.btn.small.mono", { title: "Playback speed" }, "Speed 1x");
+  const fullBtn = h("button.btn.small", { title: "Full screen (F)" }, "Full screen");
   const status = h("p.player-status");
   const el = h(
     "section.player",
     h("div.player-frame", video),
     h("div.player-track", markerStrip, scrub),
-    h("div.player-controls", playBtn, time, h("span.spacer"), muteBtn, speedBtn),
+    h("div.player-controls", playBtn, time, h("span.spacer"), muteBtn, speedBtn, fullBtn),
     status,
   );
 
@@ -59,7 +61,7 @@ export function createPlayer({ onAllFailed, requireVideo = false, keys = true } 
   function drawTime() {
     time.textContent = `${timecode(video.currentTime)} / ${timecode(duration())}`;
     const d = duration();
-    if (!dragging) scrub.value = String(d ? ((video.currentTime || 0) / d) * SCALE : 0);
+    if (!dragging) scrub.value = String(clampPosition(d ? ((video.currentTime || 0) / d) * SCALE : 0));
   }
 
   function drawPlay() {
@@ -83,7 +85,7 @@ export function createPlayer({ onAllFailed, requireVideo = false, keys = true } 
             seek(m.t);
             if (onSeekMarker) onSeekMarker(m);
           },
-        }),
+        }, h("span.player-marker-tick")),
       );
     }
   }
@@ -117,6 +119,47 @@ export function createPlayer({ onAllFailed, requireVideo = false, keys = true } 
     else video.pause();
   }
 
+  // -------------------------------------------------------- full screen
+  // The renderer has no requestFullscreen(): the player fills the window
+  // (everything around it is hidden, so no field or menu can sit over the
+  // video) and the window goes full screen.
+  let full = false;
+  const hidden = []; // [element, previous inline style]
+  const path = [];
+
+  function setFull(on) {
+    if (on === full || disposed) return;
+    full = on;
+    if (on) {
+      for (let node = el; node && node !== document.body; node = node.parentElement) {
+        node.classList.add("player-path");
+        path.push(node);
+        for (const sib of node.parentElement ? node.parentElement.children : []) {
+          if (sib === node) continue;
+          hidden.push([sib, sib.getAttribute("style")]);
+          sib.style.display = "none";
+        }
+      }
+    } else {
+      for (const [node, style] of hidden.splice(0)) {
+        if (style === null) node.removeAttribute("style");
+        else node.setAttribute("style", style);
+      }
+      for (const node of path.splice(0)) node.classList.remove("player-path");
+    }
+    el.classList.toggle("full", on);
+    fullBtn.textContent = on ? "Exit full screen" : "Full screen";
+    try {
+      window.oriel.window.current().fullscreen(on).catch(() => {});
+    } catch (_) {
+      // No window API: the player still fills the window.
+    }
+    drawMarkers();
+  }
+
+  fullBtn.addEventListener("click", () => setFull(!full));
+  video.addEventListener("dblclick", () => setFull(!full));
+
   // ------------------------------------------------------------ events
 
   video.addEventListener("loadedmetadata", () => {
@@ -143,7 +186,7 @@ export function createPlayer({ onAllFailed, requireVideo = false, keys = true } 
     muteBtn.textContent = video.muted ? "Unmute" : "Mute";
   });
   video.addEventListener("ratechange", () => {
-    speedBtn.textContent = `${video.playbackRate}x`;
+    speedBtn.textContent = `Speed ${video.playbackRate}x`;
   });
 
   playBtn.addEventListener("click", toggle);
@@ -154,23 +197,34 @@ export function createPlayer({ onAllFailed, requireVideo = false, keys = true } 
     const at = SPEEDS.indexOf(video.playbackRate);
     video.playbackRate = SPEEDS[(at + 1) % SPEEDS.length];
   });
-  const scrubTime = () => (Number(scrub.value) / SCALE) * duration();
+  const scrubTime = () => (clampPosition(Number(scrub.value)) / SCALE) * duration();
   scrub.addEventListener("input", () => {
     dragging = true;
     time.textContent = `${timecode(scrubTime())} / ${timecode(duration())}`;
   });
   scrub.addEventListener("change", () => {
     dragging = false;
-    seek(scrubTime());
+    const position = clampPosition(Number(scrub.value));
+    seek((position / SCALE) * duration());
+    scrub.value = String(position);
   });
 
   function onKey(e) {
     if (disposed || !el.isConnected) return;
+    if (e.key === "Escape" && full) {
+      setFull(false);
+      e.preventDefault();
+      return;
+    }
     const tag = e.target && e.target.tagName ? e.target.tagName.toLowerCase() : "";
     if (tag === "input" || tag === "textarea" || tag === "select" || tag === "button") return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     let handled = true;
     switch (e.key) {
+      case "f":
+      case "F":
+        setFull(!full);
+        break;
       case " ":
       case "k":
       case "K":
@@ -229,6 +283,7 @@ export function createPlayer({ onAllFailed, requireVideo = false, keys = true } 
       return !video.paused && !video.ended;
     },
     dispose() {
+      setFull(false);
       disposed = true;
       if (keys) document.removeEventListener("keydown", onKey);
       video.pause();

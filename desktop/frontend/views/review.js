@@ -39,7 +39,9 @@ export function mountReview(root, { videoId }) {
   const noticeSlot = h("div.slot");
   const playerSlot = h("div.slot");
   const notesSlot = h("div.slot");
-  view.append(headSlot, factsSlot, noticeSlot, playerSlot, h("div.scroll", notesSlot));
+  const processingSlot = h("div.slot");
+  const scroll = h("div.scroll", playerSlot, processingSlot, notesSlot);
+  view.append(headSlot, factsSlot, noticeSlot, scroll);
   root.append(view);
   let player = null;
 
@@ -254,6 +256,8 @@ export function mountReview(root, { videoId }) {
 
   // ------------------------------------------------------------- drawing
 
+  const isProcessing = () => !player && model.video?.status === "processing";
+
   function header() {
     const v = model.video;
     const found = v ? findProject(v.projectId) : null;
@@ -271,15 +275,17 @@ export function mountReview(root, { videoId }) {
       ),
       h(
         "div.head-actions",
-        h(
-          "button.btn",
-          { onclick: load, disabled: model.loading },
-          model.loading ? "Loading..." : "Refresh",
-        ),
+        isProcessing()
+          ? null
+          : h(
+              "button.btn.link",
+              { onclick: load, disabled: model.loading },
+              model.loading ? "Loading..." : "Refresh",
+            ),
         v && v.status === "ready" && state.info && state.info.os === "linux"
-          ? h("button.btn", { onclick: playElsewhere }, "Play in another app")
+          ? h("button.btn.link", { onclick: playElsewhere }, "Play in another app")
           : null,
-        v ? h("button.btn", { onclick: openWeb }, "Open in browser") : null,
+        v ? h("button.btn.link", { onclick: openWeb }, "Open in browser") : null,
       ),
     );
   }
@@ -316,7 +322,7 @@ export function mountReview(root, { videoId }) {
     return h(
       "div.toolbar.facts",
       v.status === "ready"
-        ? h("div.status-set", statusButtons)
+        ? h("div.status-set", { role: "group", "aria-label": "Review status" }, statusButtons)
         : h("span.tag", STATUS_TEXT[v.status] || v.status),
       versions,
       h("span.spacer"),
@@ -340,7 +346,7 @@ export function mountReview(root, { videoId }) {
     const text = h("textarea.reply", {
       "aria-label": "New note",
       rows: 3,
-      placeholder: "Write a note for this moment of the video.",
+      placeholder: player ? "Write a note at this moment of the video" : "Write a note",
       oninput: (e) => {
         d.text = e.target.value;
       },
@@ -352,10 +358,13 @@ export function mountReview(root, { videoId }) {
       },
     });
     text.value = d.text;
+    // Without a player there's no moment to start from: the timecode is
+    // typed by hand, so the field starts empty.
+    if (!player && d.at === "0:00") d.at = "";
     const at = h("input.text.tc-input", {
-      "aria-label": "Time in the video",
+      "aria-label": player ? "Time in the video" : "Timecode",
       type: "text",
-      placeholder: "0:00",
+      placeholder: player ? "0:00" : "m:ss",
       maxlength: 9,
       oninput: (e) => {
         d.at = e.target.value;
@@ -367,7 +376,7 @@ export function mountReview(root, { videoId }) {
     at.value = d.at;
     const now = player
       ? h(
-          "button.btn.small",
+          "button.btn.link",
           {
             title: "Use the player's time",
             onclick: () => {
@@ -383,7 +392,7 @@ export function mountReview(root, { videoId }) {
       text,
       h(
         "div.actions",
-        h("label.mono.muted", "At"),
+        h("label.mono.muted", player ? "At" : "Timecode"),
         at,
         now,
         h(
@@ -391,8 +400,8 @@ export function mountReview(root, { videoId }) {
           { onclick: addNote, disabled: d.sending },
           d.sending ? "Adding..." : "Add note",
         ),
-        d.error ? h("p.error-text", d.error) : null,
       ),
+      d.error ? h("p.error-text", d.error) : null,
     );
   }
 
@@ -420,7 +429,7 @@ export function mountReview(root, { videoId }) {
           draft.sending ? "Sending..." : "Send reply",
         ),
         h(
-          "button.btn",
+          "button.btn.link",
           {
             onclick: () => {
               model.replying.delete(note._id);
@@ -438,7 +447,7 @@ export function mountReview(root, { videoId }) {
     if (model.confirmDelete === note._id) {
       return [
         h(
-          "button.btn.danger",
+          "button.btn.danger-solid",
           { onclick: () => remove(note), disabled: Boolean(busy) },
           note.replies && note.replies.length
             ? `Delete with ${plural(note.replies.length, "reply", "replies")}`
@@ -458,7 +467,7 @@ export function mountReview(root, { videoId }) {
     }
     return [
       h(
-        "button.btn",
+        "button.btn.link.danger",
         {
           onclick: () => {
             model.confirmDelete = note._id;
@@ -471,7 +480,7 @@ export function mountReview(root, { videoId }) {
     ];
   }
 
-  function reply(r) {
+  function reply(r, editing) {
     return h(
       "div.reply-item",
       h(
@@ -479,23 +488,30 @@ export function mountReview(root, { videoId }) {
         h("span.note-author", r.userName || "Someone"),
         h("span.spacer"),
         h("span.mono.muted", timeAgo(r._creationTime)),
+        // No actions while the thread's reply box is open.
+        editing ? null : h("span.reply-actions", deleteButtons(r)),
       ),
       h("p.note-text", r.text),
       model.failed.has(r._id) ? h("p.error-text", model.failed.get(r._id)) : null,
-      h("div.actions", deleteButtons(r)),
     );
   }
 
   function noteCard(note) {
     const busy = model.busy.get(note._id);
-    return h(
+    const card = h(
       "article.note" + (note.resolved ? ".resolved" : ""),
       h(
         "div.note-top",
         player
           ? h(
               "button.mono.tc.tc-seek",
-              { title: "Go to this moment", onclick: () => player.seek(note.timestampSeconds) },
+              {
+                title: "Go to this moment",
+                onclick: () => {
+                  player.seek(note.timestampSeconds);
+                  playerSlot.scrollIntoView({ block: "start" });
+                },
+              },
               timecode(note.timestampSeconds),
             )
           : h("span.mono.tc", timecode(note.timestampSeconds)),
@@ -506,31 +522,36 @@ export function mountReview(root, { videoId }) {
       ),
       h("p.note-text", note.text),
       model.failed.has(note._id) ? h("p.error-text", model.failed.get(note._id)) : null,
-      (note.replies || []).length ? h("div.replies", note.replies.map(reply)) : null,
+      (note.replies || []).length ? h("div.replies", note.replies.map((r) => reply(r, model.replying.has(note._id)))) : null,
       replyBox(note),
-      h(
+      // While its reply box is open, the box's Send reply and Cancel are the
+      // thread's only actions.
+      model.replying.has(note._id)
+        ? null
+        : h(
         "div.actions",
-        h(
-          "button.btn" + (note.resolved ? "" : ".primary"),
-          { onclick: () => toggleResolved(note), disabled: Boolean(busy) },
-          busy === "resolving" ? "Saving..." : note.resolved ? "Reopen" : "Mark resolved",
-        ),
-        h(
-          "button.btn",
-          {
-            onclick: () => {
-              model.replying.set(
-                note._id,
-                model.replying.get(note._id) || { text: "", sending: false, error: "" },
-              );
-              draw();
-            },
-          },
-          "Reply",
-        ),
+          [
+              h(
+                "button.btn" + (note.resolved ? ".link" : ".primary"),
+                { onclick: () => toggleResolved(note), disabled: Boolean(busy) },
+                busy === "resolving" ? "Saving..." : note.resolved ? "Reopen" : "Mark resolved",
+              ),
+              h(
+                "button.btn.link",
+                {
+                  onclick: () => {
+                    model.replying.set(note._id, { text: "", sending: false, error: "" });
+                    draw(note._id);
+                  },
+                },
+                "Reply",
+              ),
+            ],
         deleteButtons(note),
       ),
     );
+    card.setAttribute("data-note-id", note._id);
+    return card;
   }
 
   function notes() {
@@ -549,7 +570,7 @@ export function mountReview(root, { videoId }) {
         `${plural(model.threads.length, "note", "notes")}, ${open} open`,
       ),
       model.threads.length === 0
-        ? h("div.empty-state", h("h2", "No notes yet"), h("p", "Add the first one above."))
+        ? h("div.review-empty", h("h2", "No notes yet"), h("p", "Add the first one above."))
         : h("div.list", model.threads.map(noteCard)),
     ];
   }
@@ -573,18 +594,32 @@ export function mountReview(root, { videoId }) {
     );
   }
 
-  function draw() {
+  function processing() {
+    if (!isProcessing()) return null;
+    return h(
+      "div.review-processing",
+      h("p", "This video is still processing. The player appears here when it's ready."),
+      h("button.btn.link", { onclick: load, disabled: model.loading }, "Refresh"),
+    );
+  }
+
+  function draw(revealNoteId) {
     if (disposed) return;
     for (const [slot, content] of [
       [headSlot, header()],
       [factsSlot, facts()],
       [noticeSlot, noticeBox()],
+      [processingSlot, processing()],
       [notesSlot, [newNote(), notes()]],
     ]) {
       clear(slot);
       append(slot, [content]);
     }
     drawMarkers();
+    if (revealNoteId) {
+      const card = notesSlot.querySelector(`[data-note-id="${revealNoteId}"]`);
+      card?.scrollIntoView({ block: "nearest" });
+    }
   }
 
   load();
