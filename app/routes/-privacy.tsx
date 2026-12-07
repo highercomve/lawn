@@ -103,6 +103,14 @@ export default function PrivacyPage() {
                 keep only a fingerprint (hash) of each key, not the key itself.
               </li>
               <li>
+                <strong>How you found cutroom and how far you've got:</strong> when you sign up we
+                record the page you first landed on, the site that linked you there and any campaign
+                tag in that link (such as <code>?ref=</code>), whether you signed up on a phone or a
+                computer, and when you last opened the dashboard. We also note when your team
+                reaches each step of getting started, such as its first upload or first client
+                comment.
+              </li>
+              <li>
                 <strong>Server logs:</strong> like any website, our server records requests (IP
                 address, time, page, browser) to keep cutroom running and secure.
               </li>
@@ -116,6 +124,11 @@ export default function PrivacyPage() {
                 invite join your team.
               </li>
               <li>To bill your team and answer your support requests.</li>
+              <li>
+                To help you get started: a few short emails with tips when you seem stuck on a step,
+                such as a trial that is about to end. Every one has an unsubscribe link.
+              </li>
+              <li>To see which pages and links bring people to cutroom.</li>
               <li>To keep cutroom secure and to find and fix problems.</li>
             </ul>
             <p>
@@ -140,6 +153,10 @@ export default function PrivacyPage() {
               <li>
                 <strong>Chunkify:</strong> converts uploaded videos so they play smoothly in the
                 browser.
+              </li>
+              <li>
+                <strong>Resend:</strong> sends cutroom's emails (your email address, name and the
+                message).
               </li>
               <li>
                 <strong>DigitalOcean:</strong> the server that runs cutroom and its database.
@@ -181,7 +198,8 @@ export default function PrivacyPage() {
           <Section id="cookies" title="Cookies and local storage">
             <p>
               cutroom uses cookies only to keep you signed in. Your browser also remembers a few
-              preferences, such as light or dark mode, in its local storage. There are no
+              preferences, such as light or dark mode, in its local storage, along with the first
+              cutroom page you visited and the site that sent you, until you sign up. There are no
               advertising or tracking cookies.
             </p>
           </Section>

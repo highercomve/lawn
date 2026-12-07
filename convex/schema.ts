@@ -78,10 +78,56 @@ export default defineSchema({
     // When set (ms), the comp plan ends then (billing.expireCompPlans, hourly).
     // Used for free trials that don't ask for a card.
     compUntil: v.optional(v.number()),
+    // Activation milestones (ms) that no other row records.
+    checkoutStartedAt: v.optional(v.number()),
+    subscribedAt: v.optional(v.number()),
   })
     .index("by_slug", ["slug"])
     .index("by_polar_subscription_id", ["polarSubscriptionId"])
     .index("by_comp_until", ["compUntil"]),
+
+  // One row per signed-in person: where they came from and when they were last
+  // seen. Written by activation.touch from the dashboard.
+  userActivity: defineTable({
+    userClerkId: v.string(),
+    email: v.string(),
+    name: v.string(),
+    firstSeenAt: v.number(),
+    lastSeenAt: v.number(),
+    device: v.optional(v.union(v.literal("mobile"), v.literal("desktop"))),
+    // First visit before signing up, captured in the browser.
+    source: v.optional(
+      v.object({
+        ref: v.optional(v.string()),
+        utmSource: v.optional(v.string()),
+        utmMedium: v.optional(v.string()),
+        utmCampaign: v.optional(v.string()),
+        referrer: v.optional(v.string()),
+        landingPath: v.optional(v.string()),
+        firstVisitAt: v.optional(v.number()),
+      }),
+    ),
+    // Secret for the unsubscribe link in help emails.
+    emailToken: v.string(),
+    emailOptOut: v.optional(v.boolean()),
+  })
+    .index("by_user_clerk_id", ["userClerkId"])
+    .index("by_email_token", ["emailToken"]),
+
+  // Help emails sent to a person (lifecycleEmails.ts). One row per send, so
+  // each kind goes out at most once.
+  lifecycleEmails: defineTable({
+    userClerkId: v.string(),
+    kind: v.string(),
+    teamId: v.optional(v.id("teams")),
+    email: v.string(),
+    sentAt: v.number(),
+    status: v.union(v.literal("sent"), v.literal("failed")),
+    error: v.optional(v.string()),
+    resendId: v.optional(v.string()),
+  })
+    .index("by_user_clerk_id_and_kind", ["userClerkId", "kind"])
+    .index("by_sent_at", ["sentAt"]),
 
   teamMembers: defineTable({
     teamId: v.id("teams"),

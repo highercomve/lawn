@@ -1,0 +1,220 @@
+// Help emails sent to people getting started (lifecycleEmails.ts). Short,
+// plain and written like a person: each one names one next step and invites a
+// reply. Copy rules: the trial is 7 days, the money-back guarantee 14 days.
+import type { EmailKind } from "./activationRules";
+
+export type RenderedEmail = { subject: string; text: string; html: string };
+
+export type EmailContext = {
+  firstName: string;
+  teamName: string;
+  appOrigin: string;
+  /** Path inside the app for the main button, e.g. /dashboard/acme. */
+  teamPath: string;
+  unsubscribeUrl: string | null;
+  /** The signature line, e.g. "Sergio". */
+  signature: string;
+  daysLeft?: number;
+  planEndsAt?: number | null;
+};
+
+type Block = { kind: "p"; text: string } | { kind: "list"; items: [string, string][] };
+
+function escapeHtml(value: string) {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function render(
+  ctx: EmailContext,
+  subject: string,
+  blocks: Block[],
+  button: { label: string; url: string },
+): RenderedEmail {
+  const greeting = ctx.firstName ? `Hi ${ctx.firstName},` : "Hi,";
+  const footer = ctx.unsubscribeUrl
+    ? `You're getting this because you signed up for Cutroom. Don't want these tips? Unsubscribe: ${ctx.unsubscribeUrl}`
+    : "You're getting this because you signed up for Cutroom.";
+
+  const textBody = blocks
+    .map((block) =>
+      block.kind === "p"
+        ? block.text
+        : block.items.map(([title, body], i) => `${i + 1}. ${title} ${body}`).join("\n\n"),
+    )
+    .join("\n\n");
+  const text = `${greeting}\n\n${textBody}\n\n${button.label}: ${button.url}\n\nIf anything gets in the way, just reply to this email. I read every one.\n\n${ctx.signature}\nCutroom, by DevCrowdIT\n\n--\n${footer}\n`;
+
+  const htmlBlocks = blocks
+    .map((block) =>
+      block.kind === "p"
+        ? `<p style="margin:0 0 16px">${escapeHtml(block.text)}</p>`
+        : `<ol style="margin:0 0 16px;padding-left:20px">${block.items
+            .map(
+              ([title, body]) =>
+                `<li style="margin:0 0 10px"><strong>${escapeHtml(title)}</strong> ${escapeHtml(body)}</li>`,
+            )
+            .join("")}</ol>`,
+    )
+    .join("");
+  const unsubscribe = ctx.unsubscribeUrl
+    ? ` <a href="${escapeHtml(ctx.unsubscribeUrl)}" style="color:#888">Unsubscribe</a>`
+    : "";
+  const html = `<!doctype html><html><body style="margin:0;padding:24px;background:#f0f0e8;color:#1a1a1a;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.5">
+<div style="max-width:560px;margin:0 auto">
+<p style="margin:0 0 16px">${escapeHtml(greeting)}</p>
+${htmlBlocks}
+<p style="margin:24px 0"><a href="${escapeHtml(button.url)}" style="display:inline-block;background:#2d5a2d;color:#f0f0e8;padding:12px 20px;font-weight:900;text-decoration:none;border:2px solid #1a1a1a">${escapeHtml(button.label)}</a></p>
+<p style="margin:0 0 16px">If anything gets in the way, just reply to this email. I read every one.</p>
+<p style="margin:0 0 32px">${escapeHtml(ctx.signature)}<br><span style="color:#888">Cutroom, by DevCrowdIT</span></p>
+<p style="margin:0;border-top:2px solid #1a1a1a;padding-top:12px;font-size:12px;color:#888">You're getting this because you signed up for Cutroom.${unsubscribe}</p>
+</div></body></html>`;
+
+  return { subject, text, html };
+}
+
+function formatDay(ms: number) {
+  return new Date(ms).toLocaleDateString("en-US", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    timeZone: "UTC",
+  });
+}
+
+const WHAT_TO_TRY: [string, string][] = [
+  [
+    "Send a cut to a client.",
+    "Create a project, upload a video and click Share. Your client opens the link and comments on the exact frame, without needing an account.",
+  ],
+  [
+    "Get feedback at exact timestamps.",
+    'Every comment is pinned to a moment in the video, so "make this faster" always points somewhere.',
+  ],
+  [
+    "Upload the next version.",
+    "Add v2 to the same video and mark it Review, Rework or Done, so everyone knows where it stands.",
+  ],
+];
+
+function desktopItem(appOrigin: string): [string, string] {
+  return [
+    "Move whole folders with the desktop app.",
+    `For large uploads and downloads (footage, exports, project files), get the desktop app for Windows, macOS or Linux: ${appOrigin}/desktop. It also tells you when a client leaves a comment.`,
+  ];
+}
+
+export function renderLifecycleEmail(kind: EmailKind, ctx: EmailContext): RenderedEmail {
+  const teamUrl = `${ctx.appOrigin}${ctx.teamPath}`;
+  switch (kind) {
+    case "start_trial":
+      return render(
+        ctx,
+        "Your Cutroom team is ready, one step left",
+        [
+          {
+            kind: "p",
+            text: `Thanks for signing up for Cutroom. Your team ${ctx.teamName} is set up. To create projects and upload, start the 7-day free trial from Billing.`,
+          },
+          {
+            kind: "p",
+            text: "Checkout asks for a card, but nothing is charged during the 7 days, you can cancel any time from the billing portal, and if you do pay and it isn't for you, you get a full refund within 14 days.",
+          },
+          { kind: "p", text: "Here's what you can do once it's on:" },
+          { kind: "list", items: [...WHAT_TO_TRY, desktopItem(ctx.appOrigin)] },
+        ],
+        { label: "Start the free trial", url: `${teamUrl}/settings` },
+      );
+    case "first_upload":
+      return render(
+        ctx,
+        "Upload your first cut to Cutroom",
+        [
+          {
+            kind: "p",
+            text: `Your team ${ctx.teamName} is ready for its first video. Create a project, then drag a file onto the page. Any common format works (MP4, MOV, WebM, MKV), and Cutroom prepares it for smooth playback.`,
+          },
+          {
+            kind: "p",
+            text: `For big files or whole folders, the desktop app for Windows, macOS and Linux uploads them for you: ${ctx.appOrigin}/desktop`,
+          },
+        ],
+        { label: "Open your team", url: teamUrl },
+      );
+    case "first_share":
+      return render(
+        ctx,
+        "Send your cut to a client",
+        [
+          {
+            kind: "p",
+            text: "Your video is uploaded. The next step is getting feedback on it: open the video, click Share, and send the link to your client.",
+          },
+          {
+            kind: "list",
+            items: [
+              ["No account needed.", "Your client opens the link and comments right away."],
+              [
+                "Comments land on the frame.",
+                "Each note is pinned to a timestamp, so you know exactly what it refers to.",
+              ],
+              [
+                "You stay in control.",
+                "Add a password or an expiry date, and choose whether the client can download.",
+              ],
+            ],
+          },
+        ],
+        { label: "Open your team", url: teamUrl },
+      );
+    case "trial_ending": {
+      const days = ctx.daysLeft ?? 1;
+      const until = ctx.planEndsAt ? `, until ${formatDay(ctx.planEndsAt)}` : "";
+      return render(
+        ctx,
+        `${days} ${days === 1 ? "day" : "days"} left of your Cutroom trial`,
+        [
+          {
+            kind: "p",
+            text: `Your team ${ctx.teamName} has ${days} ${days === 1 ? "day" : "days"} left on Cutroom${until}. Here's what's worth trying before then:`,
+          },
+          { kind: "list", items: [...WHAT_TO_TRY, desktopItem(ctx.appOrigin)] },
+        ],
+        { label: "Open your team", url: teamUrl },
+      );
+    }
+  }
+}
+
+export function renderOpenOnComputerEmail(ctx: {
+  firstName: string;
+  url: string;
+  appOrigin: string;
+  signature: string;
+}): RenderedEmail {
+  return render(
+    {
+      firstName: ctx.firstName,
+      teamName: "",
+      appOrigin: ctx.appOrigin,
+      teamPath: "",
+      unsubscribeUrl: null,
+      signature: ctx.signature,
+    },
+    "Your Cutroom link",
+    [
+      {
+        kind: "p",
+        text: "Here's the link you asked for. Open it on your computer to upload and review.",
+      },
+      {
+        kind: "p",
+        text: `For big files and whole folders there's also the desktop app for Windows, macOS and Linux: ${ctx.appOrigin}/desktop`,
+      },
+    ],
+    { label: "Open Cutroom", url: ctx.url },
+  );
+}

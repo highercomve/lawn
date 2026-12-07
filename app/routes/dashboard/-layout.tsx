@@ -1,5 +1,5 @@
 import { useAuth } from "@clerk/tanstack-react-start";
-import { useConvex, useConvexAuth, useQuery } from "convex/react";
+import { useConvex, useConvexAuth, useMutation, useQuery } from "convex/react";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
@@ -22,6 +22,18 @@ import { prewarmVideo } from "./-video.data";
 import { resolveDashboardAccess } from "@/lib/dashboardAccess";
 import { CommandPaletteProvider } from "@/lib/commandPalette";
 import { CommandPalette } from "./-commandPalette";
+import { deviceKind, readFirstTouch, shouldReportActivity } from "@/lib/signupSource";
+
+/** Tells the server this person is active, with how they first arrived (activation.touch). */
+function useReportActivity(enabled: boolean) {
+  const touch = useMutation(api.activation.touch);
+  useEffect(() => {
+    if (!enabled || !shouldReportActivity()) return;
+    void touch({ device: deviceKind(navigator.userAgent), source: readFirstTouch() }).catch(
+      () => undefined,
+    );
+  }, [enabled, touch]);
+}
 
 const VIDEO_FILE_EXTENSIONS = /\.(mp4|mov|m4v|webm|avi|mkv)$/i;
 
@@ -401,6 +413,7 @@ export default function DashboardLayout() {
     publicLookupRequired: Boolean(rawVideoId),
     publicId: publicPlaybackId,
   });
+  useReportActivity(isLoaded && Boolean(userId) && !isConvexAuthLoading && isConvexAuthenticated);
   const routeProjectId = access.kind === "dashboard" ? workspaceContext?.project?._id : undefined;
   const routeVideoId = access.kind === "dashboard" ? workspaceContext?.video?._id : undefined;
   const resolvedTeamSlug = access.kind === "dashboard" ? workspaceContext?.team.slug : undefined;

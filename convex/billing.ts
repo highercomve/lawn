@@ -85,6 +85,8 @@ export const createSubscriptionCheckout = action({
     const email =
       typeof identity.email === "string" && identity.email.length > 0 ? identity.email : undefined;
 
+    await ctx.runMutation(internal.activation.markCheckoutStarted, { teamId: team._id });
+
     // The team's _id is the Polar customer's external ID, so subscriptions,
     // webhooks and the customer portal all resolve back to this team.
     const checkout = await createCheckouts(getPolarCore())({
@@ -296,6 +298,10 @@ export const syncTeamSubscriptionFromPolar = internalMutation({
       polarSubscriptionId: args.polarSubscriptionId,
       polarProductId: args.polarProductId ?? team.polarProductId,
       billingStatus: args.status,
+      // First time the team had a trial or paid plan, for the activation funnel.
+      subscribedAt:
+        team.subscribedAt ??
+        (hasActiveTeamSubscriptionStatus(args.status) ? Date.now() : undefined),
       billingPeriodEnd: args.currentPeriodEnd,
       billingCancelAtPeriodEnd: args.cancelAtPeriodEnd ?? false,
     });

@@ -22,6 +22,7 @@ import { ProjectCard } from "@/components/projects/ProjectCard";
 import { MoveProjectDialog } from "@/components/projects/MoveProjectDialog";
 import { useTeamData } from "./-team.data";
 import { DashboardHeader } from "@/components/DashboardHeader";
+import { GettingStarted } from "@/components/onboarding/GettingStarted";
 import { useMoveActions } from "@/lib/dnd/useMoveActions";
 import { useFolderDropTarget } from "@/lib/dnd/useFolderDropTarget";
 import type { DragPayload } from "@/lib/dnd/payload";
@@ -188,27 +189,13 @@ export default function TeamPage() {
 
       {/* Content */}
       <div className="flex-1 overflow-auto p-6">
-        {!isLoadingData && !hasActiveSubscription && canAccessBilling && (
-          <Card className="mb-6 border-[#1a1a1a]">
-            <CardHeader>
-              <CardTitle>Set up billing to create projects</CardTitle>
-              <CardDescription>
-                This team has no active subscription. Go to Billing to start Basic or Pro before
-                creating projects.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Button
-                variant="primary"
-                onClick={() => {
-                  if (!billingPath) return;
-                  navigate({ to: billingPath });
-                }}
-              >
-                Go to Billing
-              </Button>
-            </CardContent>
-          </Card>
+        {!isLoadingData && team && (
+          <GettingStarted
+            teamId={team._id}
+            teamSlug={team.slug}
+            role={team.role}
+            onCreateProject={() => setCreateDialogOpen(true)}
+          />
         )}
         {!isLoadingData && projects.length === 0 ? (
           <div className="animate-in fade-in flex h-full items-center justify-center duration-300">

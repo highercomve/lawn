@@ -9,6 +9,8 @@
  */
 
 import type * as accessTokens from "../accessTokens.js";
+import type * as activation from "../activation.js";
+import type * as activationRules from "../activationRules.js";
 import type * as agentHttp from "../agentHttp.js";
 import type * as agentScopes from "../agentScopes.js";
 import type * as apiKeys from "../apiKeys.js";
@@ -22,8 +24,10 @@ import type * as comments from "../comments.js";
 import type * as crons from "../crons.js";
 import type * as desktopAuth from "../desktopAuth.js";
 import type * as desktopHttp from "../desktopHttp.js";
+import type * as emailTemplates from "../emailTemplates.js";
 import type * as functions from "../functions.js";
 import type * as http from "../http.js";
+import type * as lifecycleEmails from "../lifecycleEmails.js";
 import type * as migrations from "../migrations.js";
 import type * as mux from "../mux.js";
 import type * as muxActions from "../muxActions.js";
@@ -33,6 +37,7 @@ import type * as projectAssets from "../projectAssets.js";
 import type * as projects from "../projects.js";
 import type * as refundPolicy from "../refundPolicy.js";
 import type * as refunds from "../refunds.js";
+import type * as resend from "../resend.js";
 import type * as s3 from "../s3.js";
 import type * as s3Multipart from "../s3Multipart.js";
 import type * as search from "../search.js";
@@ -60,6 +65,8 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   accessTokens: typeof accessTokens;
+  activation: typeof activation;
+  activationRules: typeof activationRules;
   agentHttp: typeof agentHttp;
   agentScopes: typeof agentScopes;
   apiKeys: typeof apiKeys;
@@ -73,8 +80,10 @@ declare const fullApi: ApiFromModules<{
   crons: typeof crons;
   desktopAuth: typeof desktopAuth;
   desktopHttp: typeof desktopHttp;
+  emailTemplates: typeof emailTemplates;
   functions: typeof functions;
   http: typeof http;
+  lifecycleEmails: typeof lifecycleEmails;
   migrations: typeof migrations;
   mux: typeof mux;
   muxActions: typeof muxActions;
@@ -84,6 +93,7 @@ declare const fullApi: ApiFromModules<{
   projects: typeof projects;
   refundPolicy: typeof refundPolicy;
   refunds: typeof refunds;
+  resend: typeof resend;
   s3: typeof s3;
   s3Multipart: typeof s3Multipart;
   search: typeof search;

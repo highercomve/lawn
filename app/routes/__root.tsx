@@ -1,7 +1,8 @@
 import { HeadContent, Outlet, Scripts, createRootRoute } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 
 import { NotFound } from "@/components/ui/NotFound";
+import { captureFirstTouch } from "@/lib/signupSource";
 import appCss from "../app.css?url";
 import geistMonoLatin from "@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2?url";
 
@@ -50,6 +51,10 @@ export const Route = createRootRoute({
 });
 
 function RootComponent() {
+  useEffect(() => {
+    captureFirstTouch();
+  }, []);
+
   return (
     <RootDocument>
       <Outlet />

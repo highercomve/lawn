@@ -11,6 +11,7 @@
 #   scripts/deploy-prod.sh convex     push env vars + Convex functions only
 #   scripts/deploy-prod.sh dashboard  open the Convex dashboard via SSH tunnel
 #   scripts/deploy-prod.sh teams      list teams and their billing state
+#   scripts/deploy-prod.sh funnel     every signup, how far they got, who is stuck
 #   scripts/deploy-prod.sh comp <slug> <plan|none> [note] [until]   free plan, optionally ending on a date
 #   scripts/deploy-prod.sh comp <team-slug> <basic|pro|studio|none> [note]
 #                                     give a team a plan without payment
@@ -162,9 +163,10 @@ deploy_convex() {
 
   local seed
   seed="$(mktemp)"
-  grep -E '^(POLAR_|CLERK_|MUX_|S3_|CHUNKIFY_|COCONUT_|VIDEO_PROCESSOR=|REVIEW_MEDIA_SIGNING_KEY=|AUTUMN_|DESKTOP_)' "$CONFIG" | grep -vE '^[A-Z_]+=$' > "$seed" || true
+  grep -E '^(POLAR_|CLERK_|MUX_|S3_|CHUNKIFY_|COCONUT_|VIDEO_PROCESSOR=|REVIEW_MEDIA_SIGNING_KEY=|AUTUMN_|DESKTOP_|RESEND_|EMAIL_|LIFECYCLE_|ADMIN_)' "$CONFIG" | grep -vE '^[A-Z_]+=$' > "$seed" || true
   sed -i.bak '/^CLERK_JWT_ISSUER_DOMAIN=/d' "$seed" && rm -f "$seed.bak"
   echo "CLERK_JWT_ISSUER_DOMAIN=$(clerk_issuer)" >> "$seed"
+  echo "APP_ORIGIN=https://$APP_DOMAIN" >> "$seed"
   log "setting $(grep -c '=' "$seed" | tr -d ' ') Convex environment variable(s)..."
   if ! convex env set --force --from-file "$seed" >/dev/null; then
     rm -f "$seed"
@@ -233,6 +235,12 @@ case "${1:-deploy}" in
     convex run billing:listTeamsBilling
     close_tunnel
     ;;
+  funnel)
+    ensure_admin_key
+    open_tunnel
+    convex run activation:funnelForOperators
+    close_tunnel
+    ;;
   comp)
     [ $# -ge 3 ] || die "usage: deploy-prod.sh comp <team-slug> <basic|pro|studio|none> [note] [until, e.g. 2026-12-14T12:00:00Z]"
     case "$3" in basic|pro|studio) plan="\"$3\"" ;; none) plan=null ;; *) die "plan must be basic, pro, studio or none" ;; esac
@@ -248,5 +256,5 @@ case "${1:-deploy}" in
     ;;
   logs) remote_compose logs -f --tail 100 ;;
   ssh) ssh "${SSH_OPTS[@]}" "$DEPLOY_HOST" ;;
-  *) die "unknown command '$1' (use: deploy, web, mcp, convex, dashboard, teams, comp, logs, ssh)" ;;
+  *) die "unknown command '$1' (use: deploy, web, mcp, convex, dashboard, teams, funnel, comp, logs, ssh)" ;;
 esac

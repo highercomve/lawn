@@ -129,4 +129,43 @@ http.route({ path: "/desktop/jwks.json", method: "GET", handler: desktop.jwks })
 // Agent API keys (see agentHttp.ts).
 http.route({ path: "/agent/token", method: "POST", handler: agent.token });
 
+// Unsubscribe link in help emails (lifecycleEmails.ts). GET shows a button,
+// so link scanners can't unsubscribe anyone; POST unsubscribes, which also
+// serves one-click unsubscribe (RFC 8058) from the List-Unsubscribe header.
+function unsubscribePage(title: string, body: string, form = "") {
+  return new Response(
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title></head><body style="margin:0;padding:48px 24px;background:#f0f0e8;color:#1a1a1a;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif"><main style="max-width:480px;margin:0 auto;border:2px solid #1a1a1a;padding:32px"><h1 style="margin:0 0 12px;font-weight:900;letter-spacing:-0.02em">${title}</h1><p style="margin:0 0 20px;line-height:1.5">${body}</p>${form}</main></body></html>`,
+    { status: 200, headers: { "Content-Type": "text/html; charset=utf-8" } },
+  );
+}
+
+http.route({
+  path: "/email/unsubscribe",
+  method: "GET",
+  handler: httpAction(async (_ctx, request) => {
+    const token = new URL(request.url).searchParams.get("token") ?? "";
+    const safeToken = token.replace(/[^a-f0-9]/gi, "");
+    return unsubscribePage(
+      "Stop Cutroom tips?",
+      "You'll stop getting emails with tips for getting started. Emails about your account and billing still arrive.",
+      `<form method="post" action="?token=${safeToken}"><button type="submit" style="background:#2d5a2d;color:#f0f0e8;border:2px solid #1a1a1a;padding:12px 20px;font-weight:900;font-size:15px;cursor:pointer">Unsubscribe</button></form>`,
+    );
+  }),
+});
+
+http.route({
+  path: "/email/unsubscribe",
+  method: "POST",
+  handler: httpAction(async (ctx, request) => {
+    const token = new URL(request.url).searchParams.get("token") ?? "";
+    const done = await ctx.runMutation(internal.activation.optOutByToken, { token });
+    return done
+      ? unsubscribePage("You're unsubscribed", "You won't get any more Cutroom tips.")
+      : unsubscribePage(
+          "Link not recognized",
+          "This unsubscribe link isn't valid. Reply to any Cutroom email and we'll take you off the list.",
+        );
+  }),
+});
+
 export default http;
