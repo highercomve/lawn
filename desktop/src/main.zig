@@ -175,7 +175,7 @@ pub const Commands = struct {
             .arch = @tagName(builtin.cpu.arch),
             .deviceName = main_device_name,
             .keepInTray = keep_in_tray,
-            .trayAvailable = oriel.tray.available,
+            .trayAvailable = tray_host_available,
             .dataDir = if (state) |s| try a.dupe(u8, s.data_path) else "",
             .pathSeparator = std.fs.path.sep_str,
         };
@@ -404,6 +404,26 @@ pub const Commands = struct {
 
 const keep_in_tray = build_options.keep_in_tray and oriel.tray.available;
 
+var tray_host_available = false;
+var tray_watch: if (oriel.tray.available) ?*oriel.tray.HostWatch else void = if (oriel.tray.available) null else {};
+
+fn updateTrayHost(available: bool) void {
+    tray_host_available = available;
+    if (oriel.App.getWindow("main")) |window| {
+        const was_hiding = window.hideOnClose();
+        window.setHideOnClose(keep_in_tray and available);
+        if (was_hiding and !available) window.show();
+    }
+}
+
+fn stopTrayWatch() void {
+    if (comptime !oriel.tray.available) return;
+    if (tray_watch) |watch| {
+        tray_watch = null;
+        watch.deinit();
+    }
+}
+
 var tray: if (oriel.tray.available) ?*oriel.tray.Tray else void = if (oriel.tray.available) null else {};
 
 fn showMain() void {
@@ -417,6 +437,7 @@ fn onTrayMenu(id: []const u8, _: ?bool) void {
     if (std.mem.eql(u8, id, "open")) return showMain();
     if (std.mem.eql(u8, id, "quit")) {
         if (state) |s| s.stop.store(true, .release);
+        stopTrayWatch();
         if (comptime oriel.tray.available) {
             if (tray) |t| {
                 tray = null;
@@ -471,6 +492,11 @@ fn createTray() void {
         log.warn("no tray icon: {s}", .{@errorName(err)});
         return;
     };
+    tray_watch = oriel.tray.HostWatch.create(gpa, updateTrayHost) catch |err| {
+        log.warn("cannot check the tray host: {s}", .{@errorName(err)});
+        return;
+    };
+    updateTrayHost(tray_watch.?.available());
 }
 
 // ------------------------------------------------------------ notifications
@@ -638,6 +664,7 @@ var device_name_buf: [128]u8 = undefined;
 pub fn main(init: std.process.Init) !u8 {
     main_io = init.io;
     main_device_name = deviceNameFor(&device_name_buf, init.environ_map);
+    defer stopTrayWatch();
     return oriel.main(init, .{ .commands = Commands, .events = Events }, .{
         .app = app.build,
         .window = .{
@@ -646,12 +673,35 @@ pub fn main(init: std.process.Init) !u8 {
             .height = 760,
             .min_width = 880,
             .min_height = 560,
-            .hide_on_close = keep_in_tray,
         },
         .security = .{
             // The page is the app's own embedded code and talks to nothing:
             // every network call is Zig's. No remote origins, and the browser
             // is reached only through `open_in_browser`.
+            .local_commands = &.{
+                "app_info",
+                "auth_status",
+                "signin_start",
+                "signin_poll",
+                "signin_cancel",
+                "signout",
+                "convex_call",
+                "inbox_refresh",
+                "inbox_mark_read",
+                "pick_folder",
+                "pick_file",
+                "pick_video",
+                "upload_paths",
+                "upload_video",
+                "download_folder",
+                "download_file",
+                "transfer_list",
+                "transfer_cancel",
+                "transfer_retry",
+                "transfer_clear",
+                "transfer_reveal",
+                "open_in_browser",
+            },
             .external_links = .deny,
             .open_external_schemes = &.{"https"},
         },

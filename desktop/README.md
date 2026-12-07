@@ -46,11 +46,10 @@ Build options:
 | Option                  | Default                               | Meaning                                                                                                                                                                 |
 | ----------------------- | ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `-Dcutroom_url=<url>`   | `https://cutroom.devcrowd.it`         | The server. `https://host[:port]` only; plain `http` is accepted for `localhost` alone (checked at compile time).                                                       |
-| `-Dkeep_in_tray=<bool>` | Windows and macOS: true, Linux: false | Closing the window hides it to the tray instead of quitting. Off on Linux because a GNOME session without the AppIndicator extension has no tray to bring it back from. |
+| `-Dkeep_in_tray=<bool>` | true                                  | Closing the window hides it when a tray host is available. Set to false to quit on close. |
 | `-Dnative_ui=<bool>`    | true                                  | `false` draws with the system web view instead (same page, same Zig).                                                                                                   |
 
-Oriel is pinned in `build.zig.zon` to the `v0.20.20` tag the CLI scaffolds, by
-URL and hash. No local path.
+Oriel is pinned in `build.zig.zon` to the `v0.20.23` tag by URL and hash.
 
 ## Packages
 
@@ -161,13 +160,11 @@ makes access tokens last 10 s past the renewal margin, and
 On a headless machine, run it on a virtual display
 (`GDK_BACKEND=x11 GSK_RENDERER=cairo xvfb-run -a zig-out-mock/bin/cutroom`) and
 drive the page with `ORIEL_NUI_EXPORT_SCRIPT=<file.js>`, an async script the
-native renderer runs once the page has booted. Oriel's agent tooling
-(`oriel agent`) does not support `-Dnative_ui` yet.
+native renderer runs once the page has booted. Linux native development builds
+also support `oriel agent`.
 
 ## Known limits (version 1)
 
-- Dropping a **folder** on the window does nothing: Oriel's native renderer skips
-  directories in drops. Use Upload folder. Dropped files work.
 - The file picker chooses one file at a time (the drop zone takes several).
 - Upload progress counts bytes handed to the network, so it can run slightly
   ahead of what storage has acknowledged.
@@ -177,7 +174,7 @@ native renderer runs once the page has booted. Oriel's agent tooling
 - Network calls have no overall timeout: `std.http.Client` in Zig 0.16 has no
   read timeout, so a connection that goes silent without closing waits until the
   OS gives up. Cancel works between 64 KiB steps.
-- On Linux closing the window quits the app by default (see `-Dkeep_in_tray`),
-  so notifications arrive only while it runs; minimize instead of closing.
+- On a Linux desktop without a tray host, closing the window quits the app.
+  Minimize the window to keep receiving notifications.
 - Screen readers see only the native fields on Linux and Windows (a limit of
   Oriel's native renderer there).

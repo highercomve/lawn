@@ -265,7 +265,7 @@ export function mountDrive(root, { projectId, folderId }) {
     if (files.length === 0) {
       return say(
         "warn",
-        "Nothing that can be uploaded was dropped. Dropping a whole folder isn't supported in this version: use Upload folder instead.",
+        "No files or folders were found in that drop. Try Upload file or Upload folder.",
       );
     }
     const paths = [];
@@ -276,7 +276,7 @@ export function mountDrive(root, { projectId, folderId }) {
     if (paths.length === 0) {
       return say(
         "warn",
-        "The dropped files couldn't be read from disk (they may have been moved). Use Upload file instead.",
+        "The dropped files or folders couldn't be read from disk. Try Upload file or Upload folder.",
       );
     }
     uploadPaths(paths);
@@ -508,7 +508,7 @@ export function mountDrive(root, { projectId, folderId }) {
       createForm(),
       noticeBox(),
       h("div.scroll", listing()),
-      h("div.drop-hint", "Drop files to upload them here"),
+      h("div.drop-hint", "Drop files or folders to upload them here"),
     ]);
   }
 

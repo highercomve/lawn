@@ -10,7 +10,7 @@ const oriel = @import("oriel");
 ///
 /// Options:
 ///   -Dcutroom_url=<https url>   the cutroom server (default https://cutroom.devcrowd.it)
-///   -Dkeep_in_tray=<bool>       closing the window hides it (default: Windows and macOS)
+///   -Dkeep_in_tray=<bool>       hide on close when a tray host is available
 ///   -Dnative_ui=<bool>          draw with native views (default true; false uses the web view)
 pub fn build(b: *std.Build) void {
     // On macOS, a target without a version builds for macOS 13+ (not just
@@ -19,8 +19,7 @@ pub fn build(b: *std.Build) void {
     const optimize = b.standardOptimizeOption(.{});
 
     const cutroom_url = b.option([]const u8, "cutroom_url", "The cutroom server: an https URL (default https://cutroom.devcrowd.it)") orelse "https://cutroom.devcrowd.it";
-    const keep_in_tray = b.option(bool, "keep_in_tray", "Closing the window hides it to the tray (default: on Windows and macOS)") orelse
-        (target.result.os.tag != .linux);
+    const keep_in_tray = b.option(bool, "keep_in_tray", "Hide on close when a tray host is available") orelse true;
     const native_ui = b.option(bool, "native_ui", "Draw the page with native views instead of a web view (default true)") orelse true;
 
     const version = "0.1.0";
