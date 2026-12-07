@@ -3,7 +3,7 @@
 import { h, clear, append, bar } from "../dom.js";
 import { cmd, errorText } from "../bridge.js";
 import { state, on } from "../state.js";
-import { upd, checkUpdate, runUpdate, autoCheckOn, setAutoCheck } from "../updates.js";
+import { upd, checkUpdate, runUpdate, autoCheckOn, setAutoCheck, isStoreCopy } from "../updates.js";
 
 function megabytes(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
@@ -42,6 +42,12 @@ export function mountAccount(root) {
   }
 
   function updatesPanel() {
+    if (isStoreCopy())
+      return h(
+        "section.panel",
+        h("h2", "Updates"),
+        h("p", "The Microsoft Store installed this copy, so the Store keeps it up to date."),
+      );
     const auto = autoCheckOn();
     return h(
       "section.panel",

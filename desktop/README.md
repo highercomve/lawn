@@ -63,6 +63,17 @@ setup nsis` installs NSIS without admin rights). The native renderer means the
 `.deb` and `.rpm` depend on GTK 4 only, not WebKitGTK. The Windows installer is
 per-user and unsigned (`osslsigncode`, see Oriel's `docs/signing.md`).
 
+**Microsoft Store (MSIX).** `oriel package -Dtarget=x86_64-windows` also writes
+`cutroom-<version>.msix`. Without options it is an unsigned test package
+(identity `DevCrowdIT.Cutroom`): install it with
+`Add-AppxPackage -Path cutroom-0.1.0.msix -AllowUnsigned`, as CI's
+`windows-run` job does. For the Store, fill `store_identity` in `build.zig`
+from Partner Center (the app's Product identity page) and build with
+`-Dmsix_store=true`; Partner Center signs the uploaded package, so no
+certificate is needed. A copy installed from the package runs with a package
+identity, and the app then leaves updates to the Store (`src/updates.zig`,
+mode `"store"`): Store apps may not update themselves.
+
 **macOS** cannot be built from Linux: the macOS shell links AppKit from the SDK
 (Oriel's `docs/desktop.md`). From Linux you can type-check it:
 `zig build check -Dtarget=aarch64-macos -Dnative_ui`. On a Mac with Xcode or the

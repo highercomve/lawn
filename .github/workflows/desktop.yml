@@ -7,7 +7,8 @@
 #   windows   cross-built on Linux: the installer and the update payload
 #             (the executable alone, which an installed app swaps in)
 #   windows-run  on a real Windows machine: the installer installs silently
-#             and the app must start and stay up
+#             and the app must start and stay up, from the installer and
+#             from the MSIX (an unsigned test package)
 #   macos     the .app (ad-hoc signed: no Apple Developer ID yet), the .dmg
 #             and the .app.tar.gz the updater swaps in; must stay up
 #
@@ -99,10 +100,20 @@ jobs:
           # What an installed app downloads to update itself: the executable alone.
           cp "../out/windows/package/cutroom-$v-x86_64-windows.exe" "../dist/cutroom-$v-x86_64-windows-update.exe"
           ls -la ../dist
+          # The MSIX, with an unsigned test identity: checked by windows-run,
+          # never published (the Store's package is built with -Dmsix_store).
+          mkdir -p ../msix
+          cp "../out/windows/package/cutroom-$v.msix" "../msix/cutroom-$v-windows-x86_64-test.msix"
       - uses: actions/upload-artifact@v4
         with:
           name: desktop-windows
           path: dist/*
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          # Not desktop-*: desktop-release.yml publishes those.
+          name: msix-test
+          path: msix/*
           if-no-files-found: error
 
   windows-run:
@@ -137,6 +148,29 @@ jobs:
           if ($app.HasExited) { "the app exited with $($app.ExitCode)"; exit 1 }
           "the app is running"
           Stop-Process -Id $app.Id -Force
+      - uses: actions/download-artifact@v4
+        with:
+          name: msix-test
+          path: msix
+      - name: Install the MSIX and start the app from it
+        timeout-minutes: 10
+        shell: pwsh
+        run: |
+          $msix = (Get-ChildItem msix -Filter '*.msix' | Select-Object -First 1).FullName
+          "package: $msix"
+          # The test package is unsigned (the Store signs its own copy).
+          Add-AppxPackage -Path $msix -AllowUnsigned
+          $pkg = Get-AppxPackage -Name 'DevCrowdIT.Cutroom'
+          if (-not $pkg) { "not installed"; exit 1 }
+          $pkg | Format-List Name, PackageFullName, InstallLocation, SignatureKind | Out-String
+          # Started the way the Start menu starts it: with its package identity.
+          Start-Process "shell:AppsFolder\$($pkg.PackageFamilyName)!App"
+          Start-Sleep 20
+          $app = Get-Process cutroom -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$($pkg.InstallLocation)*" }
+          if (-not $app) { "the app isn't running from the package"; Get-Process cutroom -ErrorAction SilentlyContinue | Format-List Id, Path | Out-String; exit 1 }
+          "the app is running from $($app.Path)"
+          $app | Stop-Process -Force
+          Remove-AppxPackage $pkg.PackageFullName
 
   macos:
     runs-on: macos-latest

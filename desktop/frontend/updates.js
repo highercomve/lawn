@@ -9,7 +9,8 @@ const CHECK_EVERY_MS = 6 * 60 * 60 * 1000;
 const FIRST_CHECK_MS = 15 * 1000;
 
 // What this copy can do ("install": it replaces itself; "manual": deb,
-// rpm or a build from source), then what the last check found.
+// rpm or a build from source; "store": the Microsoft Store updates it, so
+// the app never checks), then what the last check found.
 export const upd = {
   info: null,
   version: null, // the newer version, when there is one
@@ -50,6 +51,11 @@ function changed(status) {
   emit("sidebar");
 }
 
+/** Installed from the Microsoft Store, which keeps it up to date. */
+export function isStoreCopy() {
+  return !!upd.info && upd.info.mode === "store";
+}
+
 export function autoCheckOn() {
   try {
     return localStorage.getItem("updateAuto") !== "0";
@@ -70,7 +76,7 @@ export function setAutoCheck(on) {
 /** Asks the release server. `quiet` (the automatic checks) leaves the
  *  status alone when the check fails. */
 export async function checkUpdate(quiet) {
-  if (upd.busy || upd.ready) return;
+  if (upd.busy || upd.ready || isStoreCopy()) return;
   upd.busy = true;
   changed(quiet ? undefined : "Checking for updates...");
   try {
@@ -130,6 +136,12 @@ export function startUpdates() {
     upd.progress = Math.round((downloaded / total) * 100);
     emit("updates");
   });
+  cmd("update_info")
+    .then((info) => {
+      upd.info = info;
+      emit("updates");
+    })
+    .catch(() => {});
   setTimeout(() => autoCheckOn() && checkUpdate(true), FIRST_CHECK_MS);
   setInterval(() => autoCheckOn() && checkUpdate(true), CHECK_EVERY_MS);
 }

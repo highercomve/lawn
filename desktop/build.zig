@@ -6,7 +6,7 @@ const oriel = @import("oriel");
 ///   zig build -Dnative_ui run          run it (the native renderer is the default)
 ///   zig build test                     unit tests (no network, no window)
 ///   zig build -Dtarget=x86_64-windows  cross-compile for Windows
-///   zig build package                  deb, rpm, AppImage / setup.exe / .app, .dmg
+///   zig build package                  deb, rpm, AppImage / setup.exe, .msix / .app, .dmg
 ///   zig build package-executable       the checked executable alone (Windows update payload)
 ///   zig build sign-update / combine-manifests   the signed latest.json (release CI)
 ///
@@ -14,6 +14,7 @@ const oriel = @import("oriel");
 ///   -Dcutroom_url=<https url>   the cutroom server (default https://cutroom.devcrowd.it)
 ///   -Dkeep_in_tray=<bool>       hide on close when a tray host is available
 ///   -Dnative_ui=<bool>          draw with native views (default true; false uses the web view)
+///   -Dmsix_store=<bool>         the .msix for the Microsoft Store (store_identity), not a test one
 pub fn build(b: *std.Build) void {
     // On macOS, a target without a version builds for macOS 13+ (not just
     // the Mac building it); pass this target to every executable you add.
@@ -23,6 +24,7 @@ pub fn build(b: *std.Build) void {
     const cutroom_url = b.option([]const u8, "cutroom_url", "The cutroom server: an https URL (default https://cutroom.devcrowd.it)") orelse "https://cutroom.devcrowd.it";
     const keep_in_tray = b.option(bool, "keep_in_tray", "Hide on close when a tray host is available") orelse true;
     const native_ui = b.option(bool, "native_ui", "Draw the page with native views instead of a web view (default true)") orelse true;
+    const msix_store = b.option(bool, "msix_store", "Give the .msix the Microsoft Store's identity (store_identity) instead of an unsigned test one") orelse false;
 
     const version = "0.1.0";
 
@@ -81,6 +83,10 @@ pub fn build(b: *std.Build) void {
             .license = "Proprietary",
             .categories = "AudioVideo;Video;Network;",
             .version = version,
+            // Windows: the NSIS setup.exe (updates itself from GitHub) and the
+            // MSIX for the Microsoft Store, which signs it and updates it.
+            .formats = if (target.result.os.tag == .windows) &.{ .nsis, .msix } else null,
+            .msix = msixOptions(msix_store),
         },
         // The inbox's "new notes" notification (a declaration, no OS prompt on Linux and Windows).
         .permissions = .{ .notifications = "cutroom tells you when someone leaves a note on your video." },
@@ -98,6 +104,20 @@ pub fn build(b: *std.Build) void {
     const run_tests = b.addRunArtifact(tests);
     const test_step = b.step("test", "Run the unit tests");
     test_step.dependOn(&run_tests.step);
+}
+
+/// The Microsoft Store's identity for the app, from Partner Center (the
+/// app's Product identity page: Package/Identity/Name, Publisher and
+/// PublisherDisplayName). Not secret. Null until the app is reserved there.
+const store_identity: ?struct { name: []const u8, publisher: []const u8, display_name: []const u8 } = null;
+
+/// The .msix's identity. Without -Dmsix_store it is an unsigned test
+/// package (installs with `Add-AppxPackage -AllowUnsigned`); with it, the
+/// Store's identity, for a package uploaded to Partner Center, which signs it.
+fn msixOptions(store: bool) @FieldType(oriel.PackageOptions, "msix") {
+    if (!store) return .{ .identity_name = "DevCrowdIT.Cutroom", .publisher_display_name = "DevCrowdIT" };
+    const id = store_identity orelse @panic("-Dmsix_store needs store_identity in build.zig (from Partner Center)");
+    return .{ .identity_name = id.name, .publisher = id.publisher, .publisher_display_name = id.display_name };
 }
 
 /// The commit being built (`+` when the tree has uncommitted changes).

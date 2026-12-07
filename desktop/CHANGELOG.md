@@ -3,6 +3,11 @@
 Each release is a `desktop-vX.Y.Z` tag; its notes are the section below
 with that version (.github/workflows/desktop-release.yml).
 
+## Unreleased
+
+- Windows: an MSIX package for the Microsoft Store. A copy installed from
+  it leaves updates to the Store instead of updating itself.
+
 ## 0.1.0 (2026-12-07)
 
 The first release of the desktop app, drawn with Oriel's native renderer.
