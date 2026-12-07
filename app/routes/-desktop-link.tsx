@@ -15,7 +15,7 @@ function normalize(input: string) {
 function Shell({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="flex min-h-screen items-center justify-center bg-[#f0f0e8] p-4 text-[#1a1a1a]">
-      <div className="w-full max-w-md border-2 border-[#1a1a1a] bg-white p-6 shadow-[8px_8px_0px_0px_#1a1a1a] md:p-8">
+      <div className="w-full max-w-md border-2 border-[#1a1a1a] bg-[var(--surface)] p-6 shadow-[8px_8px_0px_0px_var(--shadow-color)] md:p-8">
         <div className="mb-6 font-mono text-xs font-bold tracking-widest text-[#888] uppercase">
           cutroom desktop
         </div>
@@ -135,8 +135,8 @@ export default function DesktopLinkPage() {
           Account: <span className="font-bold">{user.primaryEmailAddress?.emailAddress}</span>
         </p>
       )}
-      {status && <p className="mb-6 text-sm font-bold text-[#b91c1c]">{status}</p>}
-      {error && <p className="mb-6 text-sm font-bold text-[#b91c1c]">{error}</p>}
+      {status && <p className="mb-6 text-sm font-bold text-[var(--destructive)]">{status}</p>}
+      {error && <p className="mb-6 text-sm font-bold text-[var(--destructive)]">{error}</p>}
       <div className="flex gap-3">
         <Button
           className="flex-1"

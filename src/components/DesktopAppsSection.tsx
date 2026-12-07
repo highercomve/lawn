@@ -47,7 +47,7 @@ export function DesktopAppsSection() {
               <button
                 type="button"
                 onClick={() => void signOut(session._id, session.deviceName)}
-                className="shrink-0 text-xs font-bold tracking-wider text-[#b91c1c] uppercase underline underline-offset-2"
+                className="shrink-0 text-xs font-bold tracking-wider text-[var(--destructive)] uppercase underline underline-offset-2"
               >
                 Sign out
               </button>

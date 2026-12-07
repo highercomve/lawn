@@ -200,7 +200,7 @@ export function ApiKeysSection() {
               </label>
             ))}
           </fieldset>
-          {error && <p className="mt-3 text-xs font-bold text-[#b91c1c]">{error}</p>}
+          {error && <p className="mt-3 text-xs font-bold text-[var(--destructive)]">{error}</p>}
           <div className="mt-4 flex items-center gap-4">
             <Button
               type="submit"
@@ -250,7 +250,7 @@ export function ApiKeysSection() {
               <button
                 type="button"
                 onClick={() => void revoke(apiKey._id, apiKey.name)}
-                className="shrink-0 text-xs font-bold tracking-wider text-[#b91c1c] uppercase underline underline-offset-2"
+                className="shrink-0 text-xs font-bold tracking-wider text-[var(--destructive)] uppercase underline underline-offset-2"
               >
                 Revoke
               </button>
