@@ -49,7 +49,7 @@ Build options:
 | `-Dkeep_in_tray=<bool>` | true                                  | Closing the window hides it when a tray host is available. Set to false to quit on close. |
 | `-Dnative_ui=<bool>`    | true                                  | `false` draws with the system web view instead (same page, same Zig).                                                                                                   |
 
-Oriel is pinned in `build.zig.zon` to the `v0.20.23` tag by URL and hash.
+Oriel is pinned in `build.zig.zon` to the `v0.20.24` tag by URL and hash.
 
 ## Packages
 
@@ -67,10 +67,11 @@ per-user and unsigned (`osslsigncode`, see Oriel's `docs/signing.md`).
 `cutroom-<version>.msix`. Without options it is an unsigned test package
 (identity `DevCrowdIT.Cutroom`): install it with
 `Add-AppxPackage -Path cutroom-0.1.0.msix -AllowUnsigned`, as CI's
-`windows-run` job does. For the Store, fill `store_identity` in `build.zig`
-from Partner Center (the app's Product identity page) and build with
-`-Dmsix_store=true`; Partner Center signs the uploaded package, so no
-certificate is needed. A copy installed from the package runs with a package
+`windows-run` job does. For the Store, build with `-Dmsix_store=true`: it
+takes `store_identity` in `build.zig` (copied from Partner Center's Product
+identity page; Store ID 9P3HS5M57WQN) and leaves the package unsigned, since
+Partner Center signs what is uploaded. CI uploads it as the `msix-store`
+artifact. A copy installed from the package runs with a package
 identity, and the app then leaves updates to the Store (`src/updates.zig`,
 mode `"store"`): Store apps may not update themselves.
 

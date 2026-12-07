@@ -104,6 +104,11 @@ jobs:
           # never published (the Store's package is built with -Dmsix_store).
           mkdir -p ../msix
           cp "../out/windows/package/cutroom-$v.msix" "../msix/cutroom-$v-windows-x86_64-test.msix"
+          # The Microsoft Store upload: the Store's identity, unsigned (Partner
+          # Center signs it). It can't be installed locally.
+          zig build package-msix -Doptimize=ReleaseSafe -Dtarget=x86_64-windows-gnu -Dcpu=baseline -Dmsix_store=true -p ../out/store
+          mkdir -p ../store
+          cp "../out/store/package/cutroom-$v.msix" "../store/cutroom-$v-windows-x86_64-store.msix"
       - uses: actions/upload-artifact@v4
         with:
           name: desktop-windows
@@ -114,6 +119,12 @@ jobs:
           # Not desktop-*: desktop-release.yml publishes those.
           name: msix-test
           path: msix/*
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          # Uploaded to Partner Center (Microsoft Store), not to GitHub.
+          name: msix-store
+          path: store/*
           if-no-files-found: error
 
   windows-run:

@@ -108,8 +108,13 @@ pub fn build(b: *std.Build) void {
 
 /// The Microsoft Store's identity for the app, from Partner Center (the
 /// app's Product identity page: Package/Identity/Name, Publisher and
-/// PublisherDisplayName). Not secret. Null until the app is reserved there.
-const store_identity: ?struct { name: []const u8, publisher: []const u8, display_name: []const u8 } = null;
+/// PublisherDisplayName). Not secret. Store ID 9P3HS5M57WQN:
+/// https://apps.microsoft.com/detail/9P3HS5M57WQN
+const store_identity: ?struct { name: []const u8, publisher: []const u8, display_name: []const u8 } = .{
+    .name = "DevCrowdIT.Cutroom",
+    .publisher = "CN=03AE4E82-A6BC-4EE8-A163-3327A5E4870E",
+    .display_name = "DevCrowdIT",
+};
 
 /// The .msix's identity. Without -Dmsix_store it is an unsigned test
 /// package (installs with `Add-AppxPackage -AllowUnsigned`); with it, the
@@ -117,7 +122,7 @@ const store_identity: ?struct { name: []const u8, publisher: []const u8, display
 fn msixOptions(store: bool) @FieldType(oriel.PackageOptions, "msix") {
     if (!store) return .{ .identity_name = "DevCrowdIT.Cutroom", .publisher_display_name = "DevCrowdIT" };
     const id = store_identity orelse @panic("-Dmsix_store needs store_identity in build.zig (from Partner Center)");
-    return .{ .identity_name = id.name, .publisher = id.publisher, .publisher_display_name = id.display_name };
+    return .{ .identity_name = id.name, .publisher = id.publisher, .publisher_display_name = id.display_name, .store = true };
 }
 
 /// The commit being built (`+` when the tree has uncommitted changes).
