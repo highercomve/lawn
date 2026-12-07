@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as DashboardRouteRouteImport } from './routes/dashboard/route'
 import { Route as MonoRouteImport } from './routes/mono'
 import { Route as PricingRouteImport } from './routes/pricing'
+import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as SignUpRouteImport } from './routes/sign-up'
 import { Route as CompareFrameioRouteImport } from './routes/compare.frameio'
@@ -60,6 +61,11 @@ const MonoRoute = MonoRouteImport.update({
 const PricingRoute = PricingRouteImport.update({
   id: '/pricing',
   path: '/pricing',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PrivacyRoute = PrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SignInRoute = SignInRouteImport.update({
@@ -220,6 +226,7 @@ export interface FileRoutesByFullPath {
   '/dashboard': typeof DashboardRouteRouteWithChildren
   '/mono': typeof MonoRoute
   '/pricing': typeof PricingRoute
+  '/privacy': typeof PrivacyRoute
   '/sign-in': typeof SignInRouteWithChildren
   '/sign-up': typeof SignUpRouteWithChildren
   '/compare/frameio': typeof CompareFrameioRoute
@@ -253,6 +260,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/mono': typeof MonoRoute
   '/pricing': typeof PricingRoute
+  '/privacy': typeof PrivacyRoute
   '/sign-in': typeof SignInRouteWithChildren
   '/sign-up': typeof SignUpRouteWithChildren
   '/compare/frameio': typeof CompareFrameioRoute
@@ -285,6 +293,7 @@ export interface FileRoutesById {
   '/dashboard': typeof DashboardRouteRouteWithChildren
   '/mono': typeof MonoRoute
   '/pricing': typeof PricingRoute
+  '/privacy': typeof PrivacyRoute
   '/sign-in': typeof SignInRouteWithChildren
   '/sign-up': typeof SignUpRouteWithChildren
   '/compare/frameio': typeof CompareFrameioRoute
@@ -321,6 +330,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/mono'
     | '/pricing'
+    | '/privacy'
     | '/sign-in'
     | '/sign-up'
     | '/compare/frameio'
@@ -354,6 +364,7 @@ export interface FileRouteTypes {
     | '/'
     | '/mono'
     | '/pricing'
+    | '/privacy'
     | '/sign-in'
     | '/sign-up'
     | '/compare/frameio'
@@ -385,6 +396,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/mono'
     | '/pricing'
+    | '/privacy'
     | '/sign-in'
     | '/sign-up'
     | '/compare/frameio'
@@ -420,6 +432,7 @@ export interface RootRouteChildren {
   DashboardRouteRoute: typeof DashboardRouteRouteWithChildren
   MonoRoute: typeof MonoRoute
   PricingRoute: typeof PricingRoute
+  PrivacyRoute: typeof PrivacyRoute
   SignInRoute: typeof SignInRouteWithChildren
   SignUpRoute: typeof SignUpRouteWithChildren
   CompareFrameioRoute: typeof CompareFrameioRoute
@@ -466,6 +479,13 @@ declare module '@tanstack/react-router' {
       path: '/pricing'
       fullPath: '/pricing'
       preLoaderRoute: typeof PricingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/privacy': {
+      id: '/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof PrivacyRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/sign-in': {
@@ -761,6 +781,7 @@ const rootRouteChildren: RootRouteChildren = {
   DashboardRouteRoute: DashboardRouteRouteWithChildren,
   MonoRoute: MonoRoute,
   PricingRoute: PricingRoute,
+  PrivacyRoute: PrivacyRoute,
   SignInRoute: SignInRouteWithChildren,
   SignUpRoute: SignUpRouteWithChildren,
   CompareFrameioRoute: CompareFrameioRoute,

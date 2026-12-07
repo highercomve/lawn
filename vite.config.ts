@@ -43,6 +43,7 @@ export default defineConfig({
         { path: "/pricing" },
         { path: "/tools/frameio-cost-calculator" },
         { path: "/desktop" },
+        { path: "/privacy" },
         { path: "/tools/video-revision-rounds" },
         { path: "/templates/video-client-feedback-email" },
         { path: "/guides/send-video-to-client-for-review" },

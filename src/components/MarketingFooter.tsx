@@ -167,6 +167,14 @@ export function MarketingFooter() {
                 </a>
               </li>
               <li>
+                <Link
+                  to="/privacy"
+                  className="inline-block py-2.5 transition-colors hover:text-[#7cb87c]"
+                >
+                  Privacy policy
+                </Link>
+              </li>
+              <li>
                 <a
                   href="mailto:support@devcrowd.it"
                   className="inline-block py-2.5 transition-colors hover:text-[#7cb87c]"
