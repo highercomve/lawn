@@ -24,6 +24,7 @@ import type * as comments from "../comments.js";
 import type * as crons from "../crons.js";
 import type * as desktopAuth from "../desktopAuth.js";
 import type * as desktopHttp from "../desktopHttp.js";
+import type * as desktopRelease from "../desktopRelease.js";
 import type * as emailTemplates from "../emailTemplates.js";
 import type * as functions from "../functions.js";
 import type * as http from "../http.js";
@@ -80,6 +81,7 @@ declare const fullApi: ApiFromModules<{
   crons: typeof crons;
   desktopAuth: typeof desktopAuth;
   desktopHttp: typeof desktopHttp;
+  desktopRelease: typeof desktopRelease;
   emailTemplates: typeof emailTemplates;
   functions: typeof functions;
   http: typeof http;

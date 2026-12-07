@@ -5,6 +5,7 @@ import { internal } from "./_generated/api";
 import { subscriptionSyncData } from "./polarClient";
 import * as desktop from "./desktopHttp";
 import * as agent from "./agentHttp";
+import { latestRelease } from "./desktopRelease";
 
 const http = httpRouter();
 
@@ -125,6 +126,9 @@ http.route({ path: "/desktop/link/poll", method: "POST", handler: desktop.linkPo
 http.route({ path: "/desktop/token", method: "POST", handler: desktop.token });
 http.route({ path: "/desktop/logout", method: "POST", handler: desktop.logout });
 http.route({ path: "/desktop/jwks.json", method: "GET", handler: desktop.jwks });
+
+// The newest desktop release line, put into /desktop by nginx (desktopRelease.ts).
+http.route({ path: "/desktop/latest-release", method: "GET", handler: latestRelease });
 
 // Agent API keys (see agentHttp.ts).
 http.route({ path: "/agent/token", method: "POST", handler: agent.token });

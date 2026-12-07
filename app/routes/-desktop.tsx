@@ -99,6 +99,23 @@ const features = [
 
 type Release = { version: string; date: string } | null;
 
+/**
+ * The release line as the server knows it: nginx replaces the SSI comment
+ * below with "Version X · date" from Convex (desktopRelease.ts) when it serves
+ * the prerendered page, so the newest version shows without a redeploy.
+ * Hydration leaves that HTML alone. Where nothing fills it (client-side
+ * navigation, a host without SSI) the span is empty and shows the fallback.
+ */
+function ServerReleaseLine() {
+  return (
+    <span
+      className="px-4 text-sm font-bold tracking-wider text-[#888] uppercase empty:before:content-['Free_with_your_cutroom_account']"
+      suppressHydrationWarning
+      dangerouslySetInnerHTML={{ __html: '<!--# include virtual="/_desktop-release" -->' }}
+    />
+  );
+}
+
 /** The newest release's version, from GitHub. The page works without it. */
 function useLatestRelease(): Release {
   const [release, setRelease] = useState<Release>(null);
@@ -180,11 +197,13 @@ export default function DesktopPage() {
             >
               DOWNLOAD
             </a>
-            <span className="px-4 text-sm font-bold tracking-wider text-[#888] uppercase">
-              {release
-                ? `Version ${release.version}${release.date ? ` · ${release.date}` : ""}`
-                : "Free with your cutroom account"}
-            </span>
+            {release ? (
+              <span className="px-4 text-sm font-bold tracking-wider text-[#888] uppercase">
+                {`Version ${release.version}${release.date ? ` · ${release.date}` : ""}`}
+              </span>
+            ) : (
+              <ServerReleaseLine />
+            )}
           </div>
         </div>
       </section>
