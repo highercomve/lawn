@@ -37,6 +37,7 @@ import {
   type MuxPlaybackRecovery,
 } from "@/lib/muxPlayback";
 import { useWatchData } from "./-watch.data";
+import { Logo } from "@/components/Logo";
 
 type PlaybackRecoveryRequest = {
   scopeKey: string;
@@ -301,12 +302,8 @@ export default function WatchPage() {
       {/* Header */}
       <header className="flex flex-shrink-0 items-center justify-between border-b-2 border-[#1a1a1a] bg-[#f0f0e8] px-5 py-3">
         <div className="flex items-center gap-4">
-          <Link
-            preload="intent"
-            to="/"
-            className="flex items-center gap-2 text-sm font-bold text-[#888] hover:text-[#1a1a1a]"
-          >
-            cutroom
+          <Link preload="intent" to="/" aria-label="cutroom home" className="text-[#1a1a1a]">
+            <Logo size="sm" />
           </Link>
           <div className="h-4 w-[2px] bg-[#1a1a1a]/20" />
           <h1 className="max-w-[150px] truncate text-base font-black sm:max-w-[300px]">

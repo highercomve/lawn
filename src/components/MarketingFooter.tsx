@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { Logo } from "./Logo";
 
 export function MarketingFooter() {
   return (
@@ -169,11 +170,7 @@ export function MarketingFooter() {
           </div>
         </div>
         <div className="flex flex-col items-start justify-between gap-4 border-t border-[#333] pt-8 md:flex-row md:items-center">
-          <span className="flex items-center gap-2 text-3xl font-black tracking-tighter">
-            cut
-            <span aria-hidden="true" className="inline-block h-7 w-1.5 bg-[#7cb87c]" />
-            room.
-          </span>
+          <Logo size="lg" />
           <span className="text-sm text-[#b8b8b0]">
             Video review for creative teams. Built and run by{" "}
             <a

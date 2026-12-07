@@ -22,6 +22,7 @@ import {
   type MuxPlaybackRecovery,
 } from "@/lib/muxPlayback";
 import { useShareData } from "./-share.data";
+import { Logo } from "@/components/Logo";
 
 type PlaybackRecoveryRequest = {
   scopeKey: string;
@@ -518,15 +519,8 @@ export default function SharePage() {
     <div className="min-h-screen bg-[#f0f0e8]">
       <header className="border-b-2 border-[#1a1a1a] bg-[#f0f0e8] px-6 py-4">
         <div className="mx-auto flex max-w-6xl items-center justify-between">
-          <Link
-            preload="intent"
-            to="/"
-            aria-label="cutroom home"
-            className="flex items-center gap-1.5 text-xl font-black tracking-tighter text-[#1a1a1a]"
-          >
-            cut
-            <span aria-hidden="true" className="inline-block h-5 w-1 bg-[#7cb87c]" />
-            room.
+          <Link preload="intent" to="/" aria-label="cutroom home" className="text-[#1a1a1a]">
+            <Logo size="sm" />
           </Link>
           <Button
             variant="outline"

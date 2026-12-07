@@ -33,7 +33,7 @@ export function MarketingLayout({ children }: { children: ReactNode }) {
       }}
     >
       <MarketingNav />
-      <main className="pt-16">{children}</main>
+      <main>{children}</main>
       <MarketingFooter />
     </div>
   );

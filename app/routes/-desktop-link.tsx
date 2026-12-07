@@ -5,6 +5,7 @@ import { useState, type ReactNode } from "react";
 import { api } from "@convex/_generated/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Logo } from "@/components/Logo";
 
 // The desktop app shows "ABCD-EFGH" and opens this page with ?code=.
 function normalize(input: string) {
@@ -16,8 +17,11 @@ function Shell({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="flex min-h-screen items-center justify-center bg-[#f0f0e8] p-4 text-[#1a1a1a]">
       <div className="w-full max-w-md border-2 border-[#1a1a1a] bg-[var(--surface)] p-6 shadow-[8px_8px_0px_0px_var(--shadow-color)] md:p-8">
-        <div className="mb-6 font-mono text-xs font-bold tracking-widest text-[#888] uppercase">
-          cutroom desktop
+        <div className="mb-6 flex items-center gap-3">
+          <Logo size="sm" />
+          <span className="font-mono text-xs font-bold tracking-widest text-[#888] uppercase">
+            Desktop
+          </span>
         </div>
         <h1 className="mb-4 text-3xl leading-none font-black tracking-tighter">{title}</h1>
         {children}

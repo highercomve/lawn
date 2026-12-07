@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { Link, createFileRoute } from "@tanstack/react-router";
+import { Logo } from "@/components/Logo";
 
 export const Route = createFileRoute("/mono")({
   component: HomepageMono,
@@ -23,9 +24,9 @@ export default function HomepageMono() {
       <nav className="sticky top-0 z-50 flex items-center justify-between bg-[#f0f0e8] px-6 py-4">
         <div className="flex items-center gap-4">
           <span
-            className={`text-xl font-black transition-opacity duration-200 ${scrolled ? "opacity-100" : "opacity-0"}`}
+            className={`transition-opacity duration-200 ${scrolled ? "opacity-100" : "opacity-0"}`}
           >
-            cutroom
+            <Logo />
           </span>
           <span
             className={`hidden border-l border-[#ccc] pl-4 text-xs text-[#888] transition-opacity duration-200 sm:inline ${scrolled ? "opacity-100" : "opacity-0"}`}
@@ -201,7 +202,7 @@ export default function HomepageMono() {
       {/* Footer */}
       <footer className="border-t-2 border-[#1a1a1a] px-6 py-8">
         <div className="mx-auto flex max-w-5xl items-center justify-between text-sm">
-          <span className="text-xl font-black">cutroom</span>
+          <Logo />
         </div>
       </footer>
     </div>

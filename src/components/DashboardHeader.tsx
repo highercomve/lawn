@@ -13,6 +13,7 @@ import type { FolderNode } from "@/lib/folderTree";
 import type { DragPayload } from "@/lib/dnd/payload";
 import { prewarmDashboardIndex } from "../../app/routes/dashboard/-index.data";
 import { TeamSwitcher } from "@/components/teams/TeamSwitcher";
+import { Logo } from "./Logo";
 
 function SearchButton() {
   const palette = useCommandPalette();
@@ -158,8 +159,9 @@ export function DashboardHeader({
             onTeamRoute && "hidden sm:inline",
           )}
           {...prewarmHomeIntentHandlers}
+          aria-label="cutroom home"
         >
-          cutroom.
+          <Logo size="sm" />
         </Link>
         {first && (
           <BreadcrumbSegment
