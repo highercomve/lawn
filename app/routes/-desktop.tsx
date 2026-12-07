@@ -8,7 +8,13 @@ const REPO = "https://github.com/highercomve/lawn";
 const latest = (file: string) => `${REPO}/releases/latest/download/${file}`;
 const RELEASES = `${REPO}/releases/latest`;
 
+// The Windows app in the Microsoft Store (Store ID 9P3HS5M57WQN). Set live
+// to true once Partner Center has published it: until then the page is gone
+// (HTTP 410) and the card shows the installer only.
+const MICROSOFT_STORE = { live: false, url: "https://apps.microsoft.com/detail/9P3HS5M57WQN" };
+
 type Download = { label: string; file: string; note: string };
+type StoreLink = { label: string; href: string; note: string };
 
 const platforms: Array<{
   id: string;
@@ -16,6 +22,8 @@ const platforms: Array<{
   needs: string;
   primary: Download;
   more?: Download[];
+  /** Shown above `primary`, which becomes the second choice. */
+  store?: StoreLink;
 }> = [
   {
     id: "windows",
@@ -26,6 +34,13 @@ const platforms: Array<{
       file: "cutroom-windows-x86_64-setup.exe",
       note: "Installer (.exe). Installs for your user, no admin rights needed.",
     },
+    store: MICROSOFT_STORE.live
+      ? {
+          label: "Get it from Microsoft Store",
+          href: MICROSOFT_STORE.url,
+          note: "Signed by Microsoft, so Windows doesn't warn you, and the Store keeps it up to date.",
+        }
+      : undefined,
   },
   {
     id: "macos",
@@ -233,11 +248,26 @@ export default function DesktopPage() {
                   <p className="mt-1 text-sm font-bold text-[#888]">{p.needs}</p>
                 </div>
                 <div className="flex flex-grow flex-col gap-4 p-6">
+                  {p.store && (
+                    <>
+                      <a
+                        href={p.store.href}
+                        className="border-2 border-[#1a1a1a] bg-[#2d5a2d] px-4 py-3 text-center font-black tracking-wider text-[#f0f0e8] uppercase transition-colors hover:bg-[#3a6a3a]"
+                      >
+                        {p.store.label}
+                      </a>
+                      <p className="text-sm leading-relaxed font-medium">{p.store.note}</p>
+                    </>
+                  )}
                   <a
                     href={latest(p.primary.file)}
-                    className="border-2 border-[#1a1a1a] bg-[#2d5a2d] px-4 py-3 text-center font-black tracking-wider text-[#f0f0e8] uppercase transition-colors hover:bg-[#3a6a3a]"
+                    className={
+                      p.store
+                        ? "border-2 border-[#1a1a1a] px-4 py-3 text-center font-black tracking-wider uppercase transition-colors hover:bg-[#e8e8e0]"
+                        : "border-2 border-[#1a1a1a] bg-[#2d5a2d] px-4 py-3 text-center font-black tracking-wider text-[#f0f0e8] uppercase transition-colors hover:bg-[#3a6a3a]"
+                    }
                   >
-                    {p.primary.label}
+                    {p.store ? "Or download the installer" : p.primary.label}
                   </a>
                   <p className="text-sm leading-relaxed font-medium">{p.primary.note}</p>
                   {p.more && (
@@ -294,6 +324,16 @@ export default function DesktopPage() {
             <h3 className="mb-6 border-b-2 border-[#1a1a1a] pb-3 text-2xl font-black tracking-tight uppercase md:text-3xl">
               Windows
             </h3>
+            {MICROSOFT_STORE.live && (
+              <p className="mb-6 text-base leading-relaxed font-medium">
+                From the{" "}
+                <a href={MICROSOFT_STORE.url} className="font-bold underline underline-offset-4">
+                  Microsoft Store
+                </a>{" "}
+                there's nothing to get past: click <strong>Get</strong> and open Cutroom from the
+                Start menu. These steps are for the installer:
+              </p>
+            )}
             <ol className="space-y-5">
               <Step n={1}>
                 Run <strong>cutroom-windows-x86_64-setup.exe</strong>.
