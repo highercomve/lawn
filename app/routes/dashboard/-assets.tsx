@@ -38,6 +38,7 @@ import {
   type Transfer,
 } from "@/lib/assets/useAssetTransfers";
 import { triggerDownload } from "@/lib/download";
+import { AssetPreviewDialog } from "@/components/assets/AssetPreviewDialog";
 import { projectAssetsPath, projectPath, teamHomePath } from "@/lib/routes";
 import { cn, formatBytes, formatRelativeTime } from "@/lib/utils";
 
@@ -82,6 +83,10 @@ export default function AssetsPage({
     null,
   );
   const [deleting, setDeleting] = useState<Item | null>(null);
+  const [previewing, setPreviewing] = useState<{
+    id: Id<"projectAssets">;
+    filename: string;
+  } | null>(null);
   const [error, setError] = useState("");
   const [fileDragDepth, setFileDragDepth] = useState(0);
 
@@ -370,9 +375,14 @@ export default function AssetsPage({
                           className="h-5 w-5 flex-shrink-0 text-[#888]"
                           aria-hidden="true"
                         />
-                        <span className="truncate" title={file.filename}>
+                        <button
+                          type="button"
+                          className="truncate text-left underline-offset-4 hover:underline"
+                          title={`Preview ${file.filename}`}
+                          onClick={() => setPreviewing({ id: file._id, filename: file.filename })}
+                        >
                           {file.filename}
-                        </span>
+                        </button>
                       </div>
                     </td>
                     <td className="hidden px-3 py-2 text-right font-mono whitespace-nowrap text-[#888] sm:table-cell">
@@ -492,6 +502,17 @@ export default function AssetsPage({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <AssetPreviewDialog
+        asset={previewing}
+        onClose={() => setPreviewing(null)}
+        onDownload={(asset) =>
+          void attempt(async () => {
+            const result = await download({ assetId: asset.id });
+            triggerDownload(result.url, result.filename);
+          }, `Could not download ${asset.filename}.`)
+        }
+      />
     </div>
   );
 }

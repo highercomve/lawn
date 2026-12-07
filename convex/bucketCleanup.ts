@@ -9,6 +9,7 @@ import {
   ListObjectVersionsCommand,
 } from "@aws-sdk/client-s3";
 import { internal } from "./_generated/api";
+import { previewOwnerKey } from "./assetTypes";
 import type { Id } from "./_generated/dataModel";
 import { internalAction, type ActionCtx } from "./_generated/server";
 import { BUCKET_NAME, getS3Client } from "./s3";
@@ -144,8 +145,10 @@ export const sweepOrphanedFiles = internalAction({
       const byKey = new Map<string, Entry[]>();
       for (const entry of entries) byKey.set(entry.Key, [...(byKey.get(entry.Key) ?? []), entry]);
       for (const [key, versions] of byKey) {
-        if (!used.has(key) && olderThanADay(versions, now))
-          removed += await deleteEntries(versions);
+        // A preview copy (`<key>.preview/...`) belongs to its original's file.
+        const owner = previewOwnerKey(key);
+        const inUse = used.has(key) || (owner !== null && used.has(owner));
+        if (!inUse && olderThanADay(versions, now)) removed += await deleteEntries(versions);
       }
     }
 

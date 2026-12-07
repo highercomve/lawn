@@ -12,6 +12,8 @@ import type * as accessTokens from "../accessTokens.js";
 import type * as agentHttp from "../agentHttp.js";
 import type * as agentScopes from "../agentScopes.js";
 import type * as apiKeys from "../apiKeys.js";
+import type * as assetPreviews from "../assetPreviews.js";
+import type * as assetTypes from "../assetTypes.js";
 import type * as auth from "../auth.js";
 import type * as billing from "../billing.js";
 import type * as billingHelpers from "../billingHelpers.js";
@@ -61,6 +63,8 @@ declare const fullApi: ApiFromModules<{
   agentHttp: typeof agentHttp;
   agentScopes: typeof agentScopes;
   apiKeys: typeof apiKeys;
+  assetPreviews: typeof assetPreviews;
+  assetTypes: typeof assetTypes;
   auth: typeof auth;
   billing: typeof billing;
   billingHelpers: typeof billingHelpers;

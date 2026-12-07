@@ -24,6 +24,20 @@ export default defineSchema({
   })
     .index("by_project", ["projectId", "ready"])
     .index("by_folder_name", ["projectId", "folderId", "ready", "filename"]),
+  // A playable copy (HLS) of a video asset the viewer can't play as-is, made
+  // on demand: at most one per asset file, under `<sourceKey>.preview/`.
+  assetPreviews: defineTable({
+    sourceKey: v.string(),
+    projectId: v.id("projects"),
+    provider: v.union(v.literal("chunkify"), v.literal("coconut")),
+    status: v.union(v.literal("preparing"), v.literal("ready"), v.literal("failed")),
+    jobId: v.optional(v.string()),
+    output: v.optional(
+      v.object({ prefix: v.string(), playlistKey: v.string(), posterKey: v.string() }),
+    ),
+    attempts: v.number(),
+    requestedBy: v.string(),
+  }).index("by_sourceKey", ["sourceKey"]),
   projectAssetFolders: defineTable({
     projectId: v.id("projects"),
     // Missing means a top-level folder.
