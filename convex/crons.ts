@@ -39,4 +39,6 @@ crons.interval(
   internal.desktopAuth.deleteExpiredLinkRequests,
 );
 
+crons.interval("end expired comp plans", { hours: 1 }, internal.billing.expireCompPlans);
+
 export default crons;

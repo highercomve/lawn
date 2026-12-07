@@ -307,16 +307,20 @@ export const syncTeamSubscriptionFromPolar = internalMutation({
 // Gives a team a plan without payment, or removes it (plan: null). Internal on
 // purpose: only callable with the deployment's admin key, e.g.
 //   scripts/deploy-prod.sh comp <team-slug> pro "testing"
+// With `until` (ms) the plan ends on its own then (expireCompPlans, hourly):
+//   scripts/deploy-prod.sh comp <team-slug> basic "trial" 2026-12-14T12:00:00Z
 export const setTeamCompPlan = internalMutation({
   args: {
     teamSlug: v.string(),
     plan: v.union(v.literal("basic"), v.literal("pro"), v.literal("studio"), v.null()),
     note: v.optional(v.string()),
+    until: v.optional(v.number()),
   },
   returns: v.object({
     teamId: v.id("teams"),
     name: v.string(),
     compPlan: v.union(v.string(), v.null()),
+    compUntil: v.union(v.number(), v.null()),
   }),
   handler: async (ctx, args) => {
     const team = await ctx.db
@@ -326,11 +330,38 @@ export const setTeamCompPlan = internalMutation({
     if (!team) {
       throw new Error(`No team with slug "${args.teamSlug}"`);
     }
+    if (args.plan && args.until !== undefined && args.until <= Date.now()) {
+      throw new Error("`until` must be in the future.");
+    }
+    const compUntil = args.plan ? args.until : undefined;
     await ctx.db.patch(team._id, {
       compPlan: args.plan ?? undefined,
       compNote: args.plan ? args.note : undefined,
+      compUntil,
     });
-    return { teamId: team._id, name: team.name, compPlan: args.plan };
+    return { teamId: team._id, name: team.name, compPlan: args.plan, compUntil: compUntil ?? null };
+  },
+});
+
+// Ends comp plans whose compUntil has passed. Runs hourly (crons.ts).
+export const expireCompPlans = internalMutation({
+  args: {},
+  returns: v.number(),
+  handler: async (ctx) => {
+    const now = Date.now();
+    const expired = await ctx.db
+      .query("teams")
+      .withIndex("by_comp_until", (q) => q.gte("compUntil", 0).lte("compUntil", now))
+      .take(100);
+    for (const team of expired) {
+      await ctx.db.patch(team._id, {
+        compPlan: undefined,
+        compNote: undefined,
+        compUntil: undefined,
+      });
+      console.log(`Comp plan ended for team ${team.slug}`);
+    }
+    return expired.length;
   },
 });
 
@@ -344,6 +375,7 @@ export const listTeamsBilling = internalQuery({
       plan: v.string(),
       billingStatus: v.union(v.string(), v.null()),
       compPlan: v.union(v.string(), v.null()),
+      compUntil: v.union(v.string(), v.null()),
     }),
   ),
   handler: async (ctx) => {
@@ -354,6 +386,7 @@ export const listTeamsBilling = internalQuery({
       plan: team.plan,
       billingStatus: team.billingStatus ?? null,
       compPlan: team.compPlan ?? null,
+      compUntil: team.compUntil ? new Date(team.compUntil).toISOString() : null,
     }));
   },
 });

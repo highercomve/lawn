@@ -11,6 +11,7 @@
 #   scripts/deploy-prod.sh convex     push env vars + Convex functions only
 #   scripts/deploy-prod.sh dashboard  open the Convex dashboard via SSH tunnel
 #   scripts/deploy-prod.sh teams      list teams and their billing state
+#   scripts/deploy-prod.sh comp <slug> <plan|none> [note] [until]   free plan, optionally ending on a date
 #   scripts/deploy-prod.sh comp <team-slug> <basic|pro|studio|none> [note]
 #                                     give a team a plan without payment
 #   scripts/deploy-prod.sh logs       follow the server logs
@@ -233,11 +234,16 @@ case "${1:-deploy}" in
     close_tunnel
     ;;
   comp)
-    [ $# -ge 3 ] || die "usage: deploy-prod.sh comp <team-slug> <basic|pro|studio|none> [note]"
+    [ $# -ge 3 ] || die "usage: deploy-prod.sh comp <team-slug> <basic|pro|studio|none> [note] [until, e.g. 2026-12-14T12:00:00Z]"
     case "$3" in basic|pro|studio) plan="\"$3\"" ;; none) plan=null ;; *) die "plan must be basic, pro, studio or none" ;; esac
+    until_arg=""
+    if [ -n "${5:-}" ]; then
+      until_ms="$(date -u -d "$5" +%s 2>/dev/null)" || die "could not read the date '$5'"
+      until_arg="$(printf ',"until":%s000' "$until_ms")"
+    fi
     ensure_admin_key
     open_tunnel
-    convex run billing:setTeamCompPlan "$(printf '{"teamSlug":"%s","plan":%s,"note":"%s"}' "$2" "$plan" "${4:-}")"
+    convex run billing:setTeamCompPlan "$(printf '{"teamSlug":"%s","plan":%s,"note":"%s"%s}' "$2" "$plan" "${4:-}" "$until_arg")"
     close_tunnel
     ;;
   logs) remote_compose logs -f --tail 100 ;;

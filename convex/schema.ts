@@ -75,9 +75,13 @@ export default defineSchema({
     // paying; Polar syncing never touches it.
     compPlan: v.optional(v.union(v.literal("basic"), v.literal("pro"), v.literal("studio"))),
     compNote: v.optional(v.string()),
+    // When set (ms), the comp plan ends then (billing.expireCompPlans, hourly).
+    // Used for free trials that don't ask for a card.
+    compUntil: v.optional(v.number()),
   })
     .index("by_slug", ["slug"])
-    .index("by_polar_subscription_id", ["polarSubscriptionId"]),
+    .index("by_polar_subscription_id", ["polarSubscriptionId"])
+    .index("by_comp_until", ["compUntil"]),
 
   teamMembers: defineTable({
     teamId: v.id("teams"),
