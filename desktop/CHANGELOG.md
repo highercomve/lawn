@@ -3,7 +3,7 @@
 Each release is a `desktop-vX.Y.Z` tag; its notes are the section below
 with that version (.github/workflows/desktop-release.yml).
 
-## 0.1.0 (unreleased)
+## 0.1.0 (2026-12-07)
 
 The first release of the desktop app, drawn with Oriel's native renderer.
 
