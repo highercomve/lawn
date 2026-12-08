@@ -15,6 +15,7 @@
 #   scripts/deploy-prod.sh comp <slug> <plan|none> [note] [until]   free plan, optionally ending on a date
 #   scripts/deploy-prod.sh comp <team-slug> <basic|pro|studio|none> [note]
 #                                     give a team a plan without payment
+#   scripts/deploy-prod.sh run <module:function> [json-args]   run an (internal) Convex function
 #   scripts/deploy-prod.sh logs       follow the server logs
 #   scripts/deploy-prod.sh ssh        shell on the server
 #
@@ -254,7 +255,16 @@ case "${1:-deploy}" in
     convex run billing:setTeamCompPlan "$(printf '{"teamSlug":"%s","plan":%s,"note":"%s"%s}' "$2" "$plan" "${4:-}" "$until_arg")"
     close_tunnel
     ;;
+  run)
+    [ $# -ge 2 ] || die "usage: deploy-prod.sh run <module:function> [json-args]"
+    ensure_admin_key
+    open_tunnel
+    run_args="${3:-}"
+    [ -n "$run_args" ] || run_args='{}'
+    convex run "$2" "$run_args"
+    close_tunnel
+    ;;
   logs) remote_compose logs -f --tail 100 ;;
   ssh) ssh "${SSH_OPTS[@]}" "$DEPLOY_HOST" ;;
-  *) die "unknown command '$1' (use: deploy, web, mcp, convex, dashboard, teams, funnel, comp, logs, ssh)" ;;
+  *) die "unknown command '$1' (use: deploy, web, mcp, convex, dashboard, teams, funnel, comp, run, logs, ssh)" ;;
 esac

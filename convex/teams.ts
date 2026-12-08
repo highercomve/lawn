@@ -1,7 +1,7 @@
 import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api";
-import { query } from "./_generated/server";
-import { mutation } from "./functions";
+import { query, type MutationCtx } from "./_generated/server";
+import { internalMutation, mutation } from "./functions";
 import {
   getUser,
   identityAvatarUrl,
@@ -25,6 +25,23 @@ function generateSlug(name: string): string {
     .substring(0, 50);
 }
 
+/** A slug for `name` that no team uses yet ("acme", then "acme-1", ...). */
+async function uniqueTeamSlug(ctx: MutationCtx, name: string): Promise<string> {
+  const base = generateSlug(name);
+  let slug = base;
+  let counter = 1;
+  while (
+    await ctx.db
+      .query("teams")
+      .withIndex("by_slug", (q) => q.eq("slug", slug))
+      .unique()
+  ) {
+    slug = `${base}-${counter}`;
+    counter++;
+  }
+  return slug;
+}
+
 function generateToken(): string {
   const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
   let result = "";
@@ -40,22 +57,7 @@ export const create = mutation({
   },
   handler: async (ctx, args) => {
     const user = await requireUser(ctx);
-
-    let slug = generateSlug(args.name);
-    let existingWithSlug = await ctx.db
-      .query("teams")
-      .withIndex("by_slug", (q) => q.eq("slug", slug))
-      .unique();
-
-    let counter = 1;
-    while (existingWithSlug) {
-      slug = `${generateSlug(args.name)}-${counter}`;
-      existingWithSlug = await ctx.db
-        .query("teams")
-        .withIndex("by_slug", (q) => q.eq("slug", slug))
-        .unique();
-      counter++;
-    }
+    const slug = await uniqueTeamSlug(ctx, args.name);
 
     const teamId = await ctx.db.insert("teams", {
       name: args.name,
@@ -78,6 +80,41 @@ export const create = mutation({
       teamId,
       slug,
     };
+  },
+});
+
+/**
+ * An operator creates a team on a user's behalf (the same team and owner row
+ * `create` makes), for example to give a new signup a comp plan before they
+ * have made a team themselves. Run from the CLI with the admin key.
+ */
+export const createForUser = internalMutation({
+  args: {
+    userClerkId: v.string(),
+    userEmail: v.string(),
+    userName: v.string(),
+    name: v.string(),
+  },
+  returns: v.object({ teamId: v.id("teams"), slug: v.string() }),
+  handler: async (ctx, args) => {
+    const name = args.name.trim();
+    if (!name) throw new Error("The team needs a name.");
+    const slug = await uniqueTeamSlug(ctx, name);
+    const teamId = await ctx.db.insert("teams", {
+      name,
+      slug,
+      ownerClerkId: args.userClerkId,
+      plan: "basic",
+      billingStatus: "not_subscribed",
+    });
+    await ctx.db.insert("teamMembers", {
+      teamId,
+      userClerkId: args.userClerkId,
+      userEmail: normalizedEmail(args.userEmail),
+      userName: args.userName,
+      role: "owner",
+    });
+    return { teamId, slug };
   },
 });
 
