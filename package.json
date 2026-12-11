@@ -78,6 +78,7 @@
     "concurrently": "^9.2.5",
     "convex-test": "0.0.75",
     "eslint": "^9.39.5",
+    "eslint-plugin-react-hooks": "^7.1.1",
     "prettier": "^3.10.1",
     "prettier-plugin-tailwindcss": "^0.8.1",
     "satori": "0.64.3",
