@@ -16,10 +16,17 @@ export type TeamMilestones = {
   hasPlan: boolean;
   isComplimentary: boolean;
   billingStatus: string | null;
-  /** Unix ms. Trial end for a trialing subscription, or the comp plan's end. */
+  /** Unix ms. When the plan stops unless they act: a Polar trial's end, or a
+   *  free period's end on a team that doesn't pay. Null otherwise. */
   planEndsAt: number | null;
   /** End of the team's no-card trial (ms), kept after it ends; null if it never had one. */
   trialEndsAt: number | null;
+  /** On the no-card trial right now (not an operator's timed comp). */
+  onFreeTrial: boolean;
+  /** Pays through Polar right now (active, trialing or past due). */
+  hasPaidSubscription: boolean;
+  /** Ever had a Polar (or card) subscription. */
+  everSubscribed: boolean;
   checkoutStartedAt: number | null;
   subscribedAt: number | null;
   firstProjectAt: number | null;
@@ -127,8 +134,12 @@ export function stuckState(teams: TeamMilestones[], signedUpAt: number, now: num
 
 // --- Help emails -----------------------------------------------------------
 
+// start_trial (asking pre-trial teams to start a card trial) was retired when
+// every new team got the no-card trial. Old rows of retired kinds no longer
+// count as campaigns, but they still count toward the gap between emails.
+export const RETIRED_EMAIL_KINDS = ["start_trial"] as const;
+
 export const EMAIL_KINDS = [
-  "start_trial",
   "first_upload",
   "first_share",
   "trial_ending",
@@ -147,8 +158,10 @@ export type EmailCandidate = {
   team: TeamMilestones;
   /** Whole days left on the trial or free plan, for trial_ending. */
   daysLeft?: number;
-  /** The plan ends unless they choose one (no card on file), for trial_ending. */
+  /** A free plan with nothing paid behind it: it ends unless they choose a plan, for trial_ending. */
   needsPlan?: boolean;
+  /** It's a trial (no-card or Polar), not an operator's free plan, for trial_ending. */
+  isTrial?: boolean;
 };
 
 export type PersonForEmail = {
@@ -156,13 +169,16 @@ export type PersonForEmail = {
   optedOut: boolean;
   isOperator: boolean;
   teams: TeamMilestones[];
+  /** Kinds claimed (claimed, sent or failed): each goes out at most once. */
   sentKinds: Set<string>;
+  /** Kinds Resend accepted (status "sent", with its id). */
+  deliveredKinds: Set<string>;
   lastEmailAt: number | null;
 };
 
 /**
  * The help email due for a person now, or null. Only teams the person owns
- * count: an invited teammate isn't the one who has to start the trial.
+ * count: an invited teammate isn't the one who chooses the plan.
  */
 export function dueEmail(
   person: PersonForEmail,
@@ -180,41 +196,51 @@ export function dueEmail(
   const fresh = (since: number, wait: number) => now - since >= wait && now - since < EMAIL_MAX_AGE;
   const unsent = (kind: EmailKind) => !person.sentKinds.has(kind);
 
-  // A trial about to end matters more than the next step.
-  if (team.hasPlan && team.planEndsAt !== null && unsent("trial_ending")) {
-    const left = team.planEndsAt - now;
-    const onTrial = team.isComplimentary || team.billingStatus === "trialing";
-    if (onTrial && left > 0 && left <= 2 * DAY) {
-      return {
-        kind: "trial_ending",
-        team,
-        daysLeft: Math.max(1, Math.ceil(left / DAY)),
-        needsPlan: team.isComplimentary,
-      };
-    }
+  // Trial emails look at every owned team, not just the furthest one: a trial
+  // about to end or just ended matters more than the next step.
+  const ending = owned.find((candidate) => {
+    if (!candidate.hasPlan || candidate.planEndsAt === null) return false;
+    const left = candidate.planEndsAt - now;
+    const onTrial = candidate.isComplimentary || candidate.billingStatus === "trialing";
+    return onTrial && left > 0 && left <= 2 * DAY;
+  });
+  if (ending?.planEndsAt != null && unsent("trial_ending")) {
+    return {
+      kind: "trial_ending",
+      team: ending,
+      daysLeft: Math.max(1, Math.ceil((ending.planEndsAt - now) / DAY)),
+      // A free plan on a team that doesn't pay stops at the end.
+      needsPlan: ending.isComplimentary && !ending.hasPaidSubscription,
+      isTrial: ending.onFreeTrial || ending.billingStatus === "trialing",
+    };
   }
 
-  // The no-card trial ended without a plan: say so, then ask once what was missing.
-  if (!team.hasPlan && team.trialEndsAt !== null && now >= team.trialEndsAt) {
-    const since = now - team.trialEndsAt;
-    if (unsent("trial_ended")) {
-      return since < 3 * DAY ? { kind: "trial_ended", team } : null;
+  // The no-card trial ended and they never subscribed: say so, then ask once
+  // what was missing. No onboarding nudges after that.
+  const lapsed = owned.find(
+    (candidate) =>
+      candidate.trialEndsAt !== null &&
+      now >= candidate.trialEndsAt &&
+      now - candidate.trialEndsAt < EMAIL_MAX_AGE &&
+      !candidate.hasPlan &&
+      !candidate.everSubscribed,
+  );
+  // Not when another of their teams has a plan: they didn't leave.
+  if (lapsed?.trialEndsAt != null && !owned.some((candidate) => candidate.hasPlan)) {
+    if (unsent("trial_ended")) return { kind: "trial_ended", team: lapsed };
+    // The follow-up only after the trial-ended email actually went out.
+    if (
+      unsent("trial_followup") &&
+      person.deliveredKinds.has("trial_ended") &&
+      now - lapsed.trialEndsAt >= 4 * DAY
+    ) {
+      return { kind: "trial_followup", team: lapsed };
     }
-    if (unsent("trial_followup") && since >= 4 * DAY && since < EMAIL_MAX_AGE) {
-      return { kind: "trial_followup", team };
-    }
+    // No onboarding nudges while that is the story.
     return null;
   }
 
   const stage = teamStage(team);
-  if (
-    stage === "no_plan" &&
-    team.trialEndsAt === null &&
-    unsent("start_trial") &&
-    fresh(team.createdAt, DAY)
-  ) {
-    return { kind: "start_trial", team };
-  }
   if (
     (stage === "no_project" || stage === "no_upload") &&
     unsent("first_upload") &&

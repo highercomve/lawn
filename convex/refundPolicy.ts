@@ -23,7 +23,8 @@ export type RefundableOrder = {
   id: string;
   createdAt: string;
   status: string;
-  billingReason: string;
+  /** What the order charged, in cents. A $0 order (e.g. at the start of a trial) is not a payment. */
+  totalAmount: number;
   refundableAmount: number;
 };
 
@@ -31,19 +32,22 @@ export type RefundDecision =
   { kind: "eligible"; order: RefundableOrder } | { kind: "rejected"; reason: string };
 
 // Only the team's first payment, within the window, can be refunded.
-// Renewals are not covered.
+// Renewals are not covered. "First payment" means the first order that
+// charged money: after a trial it can carry any billing reason, and a $0
+// order at checkout doesn't count.
 export function decideRefund(orders: RefundableOrder[], now: number): RefundDecision {
   const paid = orders
     .filter((order) => order.status === "paid" || order.status === "partially_refunded")
+    .filter((order) => order.totalAmount > 0)
     .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+  if (orders.some((order) => order.status === "refunded")) {
+    return { kind: "rejected", reason: "This team has already been refunded." };
+  }
   const first = paid[0];
   if (!first) {
     return { kind: "rejected", reason: "There is no payment on this team to refund." };
   }
-  if (orders.some((order) => order.status === "refunded")) {
-    return { kind: "rejected", reason: "This team has already been refunded." };
-  }
-  if (paid.length > 1 || first.billingReason === "subscription_cycle") {
+  if (paid.length > 1) {
     return {
       kind: "rejected",
       reason: "Only the first payment can be refunded. Renewals are not covered.",

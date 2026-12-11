@@ -70,24 +70,40 @@ export default defineSchema({
     billingPeriodEnd: v.optional(v.number()),
     billingCancelAtPeriodEnd: v.optional(v.boolean()),
     billingStatus: v.optional(v.string()),
-    // Complimentary plan set by an operator (billing:setTeamCompPlan, admin key
-    // only). While set, the team has this plan and counts as subscribed without
-    // paying; Polar syncing never touches it.
+    // Complimentary plan: set by an operator (billing:setTeamCompPlan, admin
+    // key only), or the no-card trial a new team gets (see trialEndsAt). While
+    // it counts, the team has this plan without paying. Polar syncing leaves an
+    // operator's comp alone; starting to pay ends only the no-card trial.
     compPlan: v.optional(v.union(v.literal("basic"), v.literal("pro"), v.literal("studio"))),
     compNote: v.optional(v.string()),
-    // When set (ms), the comp plan ends then (billing.expireCompPlans, hourly).
-    // Used for free trials that don't ask for a card.
+    // When set (ms), the comp plan stops counting then; billing.expireCompPlans
+    // (hourly) clears the fields afterwards.
     compUntil: v.optional(v.number()),
-    // The free trial every new team gets without a card (ms): a Basic comp plan
-    // until this time. Kept after it ends, so a team or owner gets one trial.
+    // The no-card trial (ms): a Basic comp plan with compUntil equal to this.
+    // Kept after the trial ends. Who used a trial is in freeTrials.
     trialEndsAt: v.optional(v.number()),
     // Activation milestones (ms) that no other row records.
     checkoutStartedAt: v.optional(v.number()),
     subscribedAt: v.optional(v.number()),
+    // First time Polar reported the subscription "active" (ms): normally the
+    // first payment (a 100% discount code is active at $0; the refund policy
+    // then finds nothing to refund). A Polar trial never sets it. The refund
+    // link depends on it.
+    firstPaidAt: v.optional(v.number()),
   })
     .index("by_slug", ["slug"])
     .index("by_polar_subscription_id", ["polarSubscriptionId"])
     .index("by_comp_until", ["compUntil"]),
+
+  // One row per person who used the no-card trial, or paid on a team they
+  // later deleted, so each gets one trial even after deleting the team
+  // (billingHelpers.startFreeTrial, recordTrialOrPlan). teamId and
+  // startedAt are for operators looking into a case.
+  freeTrials: defineTable({
+    userClerkId: v.string(),
+    teamId: v.id("teams"),
+    startedAt: v.number(),
+  }).index("by_user", ["userClerkId"]),
 
   // One row per signed-in person: where they came from and when they were last
   // seen. Written by activation.touch from the dashboard.
@@ -125,7 +141,8 @@ export default defineSchema({
     teamId: v.optional(v.id("teams")),
     email: v.string(),
     sentAt: v.number(),
-    status: v.union(v.literal("sent"), v.literal("failed")),
+    // claimed: reserved, send not finished; sent: Resend accepted it; failed.
+    status: v.union(v.literal("claimed"), v.literal("sent"), v.literal("failed")),
     error: v.optional(v.string()),
     resendId: v.optional(v.string()),
   })

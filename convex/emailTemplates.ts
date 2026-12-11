@@ -1,7 +1,13 @@
 // Help emails sent to people getting started (lifecycleEmails.ts). Short,
 // plain and written like a person: each one names one next step and invites a
-// reply. Copy rules: the trial is 7 days, the money-back guarantee 14 days.
+// reply. Copy rules: the trial is FREE_TRIAL_DAYS days; 14 days is only the
+// money-back guarantee, never a trial.
 import type { EmailKind } from "./activationRules";
+import {
+  TEAM_PLAN_MONTHLY_PRICE_USD,
+  TEAM_PLAN_STORAGE_LIMIT_BYTES,
+  type TeamPlan,
+} from "./billingHelpers";
 
 export type RenderedEmail = { subject: string; text: string; html: string };
 
@@ -15,8 +21,10 @@ export type EmailContext = {
   /** The signature line, e.g. "Sergio". */
   signature: string;
   daysLeft?: number;
-  /** No card on file: the plan stops at the end unless they choose one. */
+  /** A free plan: it stops at the end unless they choose one. */
   needsPlan?: boolean;
+  /** A trial (no-card or Polar), not an operator's free plan. */
+  isTrial?: boolean;
   planEndsAt?: number | null;
 };
 
@@ -102,11 +110,20 @@ const WHAT_TO_TRY: [string, string][] = [
   ],
 ];
 
-const PLAN_ITEMS: [string, string][] = [
-  ["Basic, $9 a month.", "500 GB of storage and unlimited members."],
-  ["Pro, $25 a month.", "2 TB of storage."],
-  ["Studio, $99 a month.", "10 TB of storage."],
-];
+const PLAN_NAMES: Record<TeamPlan, string> = { basic: "Basic", pro: "Pro", studio: "Studio" };
+
+function storageLabel(bytes: number) {
+  const gib = bytes / 1024 ** 3;
+  return gib >= 1024 ? `${gib / 1024} TB` : `${gib} GB`;
+}
+
+// Prices and storage come from the billing tables, so the emails can't drift.
+const PLAN_ITEMS: [string, string][] = (["basic", "pro", "studio"] as const).map((plan) => [
+  `${PLAN_NAMES[plan]}, $${TEAM_PLAN_MONTHLY_PRICE_USD[plan]} a month.`,
+  `${storageLabel(TEAM_PLAN_STORAGE_LIMIT_BYTES[plan])} of storage${plan === "basic" ? " and unlimited members" : ""}.`,
+]);
+
+const REFUND = "If you pay and it isn't for you, you get a full refund within 14 days.";
 
 const KEEPS_WORKING =
   "Nothing is deleted: your projects, videos, comments and review links stay as they are, and your clients can still open their links.";
@@ -121,24 +138,6 @@ function desktopItem(appOrigin: string): [string, string] {
 export function renderLifecycleEmail(kind: EmailKind, ctx: EmailContext): RenderedEmail {
   const teamUrl = `${ctx.appOrigin}${ctx.teamPath}`;
   switch (kind) {
-    case "start_trial":
-      return render(
-        ctx,
-        "Your Cutroom team is ready, one step left",
-        [
-          {
-            kind: "p",
-            text: `Thanks for signing up for Cutroom. Your team ${ctx.teamName} is set up. To create projects and upload, start the 7-day free trial from Billing.`,
-          },
-          {
-            kind: "p",
-            text: "Checkout asks for a card, but nothing is charged during the 7 days, you can cancel any time from the billing portal, and if you do pay and it isn't for you, you get a full refund within 14 days.",
-          },
-          { kind: "p", text: "Here's what you can do once it's on:" },
-          { kind: "list", items: [...WHAT_TO_TRY, desktopItem(ctx.appOrigin)] },
-        ],
-        { label: "Start the free trial", url: `${teamUrl}/settings` },
-      );
     case "first_upload":
       return render(
         ctx,
@@ -183,24 +182,30 @@ export function renderLifecycleEmail(kind: EmailKind, ctx: EmailContext): Render
       );
     case "trial_ending": {
       const days = ctx.daysLeft ?? 1;
+      const daysText = `${days} ${days === 1 ? "day" : "days"}`;
       const until = ctx.planEndsAt ? `, until ${formatDay(ctx.planEndsAt)}` : "";
+      // An operator's free plan isn't a trial: don't call it one.
+      // Without a flag: a plan that needs choosing (needsPlan) is a free plan, else a trial.
+      const isTrial = ctx.isTrial ?? !ctx.needsPlan;
+      const period = isTrial ? "trial" : "free plan";
+      const periodLong = isTrial ? "free trial" : "free plan";
       if (ctx.needsPlan) {
         return render(
           ctx,
-          `${days} ${days === 1 ? "day" : "days"} left of your Cutroom trial`,
+          `${daysText} left of your Cutroom ${period}`,
           [
             {
               kind: "p",
-              text: `Your team ${ctx.teamName} has ${days} ${days === 1 ? "day" : "days"} left of its free trial${until}. There's no card on file, so nothing will be charged.`,
+              text: `Your team ${ctx.teamName} has ${daysText} left of its ${periodLong}${until}. Nothing is charged unless you choose a plan.`,
             },
             {
               kind: "p",
-              text: `When the trial ends, creating projects and uploading stop until you choose a plan. ${KEEPS_WORKING}`,
+              text: `When it ends, creating projects and uploading stop until you choose a plan. ${KEEPS_WORKING}`,
             },
             { kind: "list", items: PLAN_ITEMS },
             {
               kind: "p",
-              text: "If you pay and it isn't for you, you get a full refund within 14 days.",
+              text: REFUND,
             },
           ],
           { label: "Choose a plan", url: `${teamUrl}/settings` },
@@ -208,11 +213,11 @@ export function renderLifecycleEmail(kind: EmailKind, ctx: EmailContext): Render
       }
       return render(
         ctx,
-        `${days} ${days === 1 ? "day" : "days"} left of your Cutroom trial`,
+        `${daysText} left of your Cutroom ${period}`,
         [
           {
             kind: "p",
-            text: `Your team ${ctx.teamName} has ${days} ${days === 1 ? "day" : "days"} left on Cutroom${until}. Here's what's worth trying before then:`,
+            text: `Your team ${ctx.teamName} has ${daysText} left on Cutroom${until}. Here's what's worth trying before then:`,
           },
           { kind: "list", items: [...WHAT_TO_TRY, desktopItem(ctx.appOrigin)] },
         ],
@@ -235,7 +240,7 @@ export function renderLifecycleEmail(kind: EmailKind, ctx: EmailContext): Render
           { kind: "list", items: PLAN_ITEMS },
           {
             kind: "p",
-            text: "If you pay and it isn't for you, you get a full refund within 14 days.",
+            text: REFUND,
           },
         ],
         { label: "Choose a plan", url: `${teamUrl}/settings` },

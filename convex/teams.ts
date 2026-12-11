@@ -10,7 +10,7 @@ import {
   requireUser,
   requireTeamAccess,
 } from "./auth";
-import { freeTrialFields, getTeamSubscriptionState } from "./billingHelpers";
+import { getTeamSubscriptionState, recordTrialOrPlan, startFreeTrial } from "./billingHelpers";
 import { deleteVideoAndDependents } from "./videos";
 
 function normalizedEmail(value: string) {
@@ -58,16 +58,12 @@ export const create = mutation({
   handler: async (ctx, args) => {
     const user = await requireUser(ctx);
     const slug = await uniqueTeamSlug(ctx, args.name);
-    // A new owner starts on Basic for 7 days without a card.
-    const trial = await freeTrialFields(ctx, user.subject, Date.now());
-
     const teamId = await ctx.db.insert("teams", {
       name: args.name,
       slug,
       ownerClerkId: user.subject,
       plan: "basic",
       billingStatus: "not_subscribed",
-      ...trial,
     });
 
     await ctx.db.insert("teamMembers", {
@@ -78,6 +74,8 @@ export const create = mutation({
       userAvatarUrl: identityAvatarUrl(user),
       role: "owner",
     });
+    // A new owner starts on the no-card trial (FREE_TRIAL_DAYS of Basic).
+    await startFreeTrial(ctx, teamId, user.subject, Date.now());
 
     return {
       teamId,
@@ -87,9 +85,10 @@ export const create = mutation({
 });
 
 /**
- * An operator creates a team on a user's behalf (the same team and owner row
- * `create` makes), for example to give a new signup a comp plan before they
- * have made a team themselves. Run from the CLI with the admin key.
+ * An operator creates a team on a user's behalf (the same team and owner rows
+ * `create` makes, but without the no-card trial: the operator sets the plan
+ * next with setTeamCompPlan). The owner keeps their one trial for a team they
+ * create themselves. Run from the CLI with the admin key.
  */
 export const createForUser = internalMutation({
   args: {
@@ -467,6 +466,8 @@ export const deleteTeam = mutation({
         "Cannot delete a team with an active subscription. Cancel billing first in team settings.",
       );
     }
+    // Keep the owner's trial or subscription history: one trial per person.
+    await recordTrialOrPlan(ctx, subscriptionState.team);
 
     // Delete all team members
     const members = await ctx.db

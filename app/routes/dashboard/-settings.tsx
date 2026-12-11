@@ -11,6 +11,13 @@ import { dashboardHomePath, teamHomePath } from "@/lib/routes";
 import { useRoutePrewarmIntent } from "@/lib/useRoutePrewarmIntent";
 import { useSettingsData } from "./-settings.data";
 import { prewarmTeam } from "./-team.data";
+import { PLAN_RANK } from "@convex/planRank";
+import {
+  currentOffer,
+  isCheckoutTermsChanged,
+  refusedOffer,
+  type RefusedOffer,
+} from "@/lib/checkoutOffer";
 import { DashboardHeader } from "@/components/DashboardHeader";
 import { ApiKeysSection } from "@/components/ApiKeysSection";
 import { DesktopAppsSection } from "@/components/DesktopAppsSection";
@@ -20,7 +27,6 @@ type BillingPlan = "basic" | "pro" | "studio";
 
 const GIBIBYTE = 1024 ** 3;
 const TEBIBYTE = 1024 ** 4;
-const TEAM_TRIAL_DAYS = 7;
 
 const BILLING_PLANS: Record<
   BillingPlan,
@@ -50,12 +56,6 @@ const BILLING_PLANS: Record<
     seats: "Unlimited",
   },
 };
-
-const PLAN_RANK = {
-  basic: 0,
-  pro: 1,
-  studio: 2,
-} as const satisfies Record<BillingPlan, number>;
 
 function normalizeTeamPlan(plan: string): BillingPlan {
   switch (plan) {
@@ -104,6 +104,8 @@ export default function TeamSettingsPage() {
   const [isRefunding, setIsRefunding] = useState(false);
   const [billingError, setBillingError] = useState<string | null>(null);
   const [billingNotice, setBillingNotice] = useState<string | null>(null);
+  // Terms a refused checkout returned (see src/lib/checkoutOffer.ts).
+  const [refused, setRefused] = useState<RefusedOffer | null>(null);
   const prewarmTeamIntentHandlers = useRoutePrewarmIntent(() => {
     if (!team?.slug) return;
     return prewarmTeam(convex, { teamSlug: team.slug });
@@ -178,17 +180,23 @@ export default function TeamSettingsPage() {
   const isTrialing = subscriptionStatus === "trialing";
   const hasPortalAccess = isOwner && Boolean(billing?.hasBillingAccount);
   const isComplimentary = billing?.isComplimentary ?? false;
-  // The no-card trial every new team gets (a Basic comp plan with an end date).
-  const freeTrialEndsAt = billing?.freeTrialEndsAt ?? null;
-  const onFreeTrial = freeTrialEndsAt !== null;
-  const freeTrialEnded = !hasActiveSubscription && (billing?.hadFreeTrial ?? false);
-  const currentPlanLabel = onFreeTrial
-    ? `${planConfig.label} (free trial)`
-    : hasActiveSubscription
-      ? `${planConfig.label}${isComplimentary ? " (complimentary)" : ""}`
-      : "Unpaid";
-  const canDeleteTeam = isOwner && (!hasActiveSubscription || onFreeTrial);
-  const canChoosePlan = isOwner && (!hasActiveSubscription || onFreeTrial);
+  const subscribedPlan = billing?.subscribedPlan ?? null;
+  const complimentaryUntil = billing?.complimentaryUntil ?? null;
+  // A free period without a card (the no-card trial or a timed comp) ends at
+  // freeUntil unless the owner chooses a plan. The server derives all three.
+  const freeUntil = billing?.freeUntil ?? null;
+  const onFreeTrial = billing?.onFreeTrial ?? false;
+  const freeTrialEnded = billing?.freeTrialEnded ?? false;
+  const planSuffix = onFreeTrial ? " (free trial)" : isComplimentary ? " (complimentary)" : "";
+  const currentPlanLabel = hasActiveSubscription ? `${planConfig.label}${planSuffix}` : "Unpaid";
+  // From the same rule as teams.deleteTeam.
+  const canDeleteTeam = billing?.canDeleteTeam ?? false;
+  // Days Polar's checkout would give now (at most the trial length), and
+  // whether subscribing would end a longer trial before its date.
+  const offer = currentOffer(team._id, billing, refused);
+  const checkoutTrialDays = offer.terms.trialDays;
+  const freePeriodCutShort = offer.terms.endsFreePeriodEarly;
+  const canChoosePlan = isOwner && (!hasActiveSubscription || freeUntil !== null);
 
   const storageUsed = billing?.storageUsedBytes ?? 0;
   const storageLimit = planConfig.storageLimitBytes;
@@ -207,7 +215,7 @@ export default function TeamSettingsPage() {
   };
 
   const handleDeleteTeam = async () => {
-    if (hasActiveSubscription) {
+    if (!canDeleteTeam) {
       setBillingError(
         "Cancel the team's active subscription in billing before deleting this team.",
       );
@@ -236,6 +244,8 @@ export default function TeamSettingsPage() {
     if (typeof window === "undefined") return;
     setBillingError(null);
     setBillingNotice(null);
+    // The refusal's "click again" has been answered; its terms stay.
+    setRefused((previous) => (previous ? { ...previous, message: null } : previous));
     setIsCheckingOutPlan(targetPlan);
 
     try {
@@ -247,6 +257,9 @@ export default function TeamSettingsPage() {
         plan: targetPlan,
         successUrl,
         cancelUrl,
+        // Before Billing loads there is no offer to hold checkout to.
+        expectedTrialDays: billing ? checkoutTrialDays : undefined,
+        expectedEndsFreePeriodEarly: billing ? freePeriodCutShort : undefined,
       });
 
       if (!session.url) {
@@ -255,8 +268,19 @@ export default function TeamSettingsPage() {
 
       window.location.assign(session.url);
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Unable to start checkout.";
-      setBillingError(message);
+      const data = (error as { data?: unknown }).data;
+      if (isCheckoutTermsChanged(data)) {
+        // Its message is shown with its terms, and goes when they do.
+        setRefused(refusedOffer(team._id, billing, data));
+        return;
+      }
+      setBillingError(
+        typeof data === "string"
+          ? data
+          : error instanceof Error
+            ? error.message
+            : "Unable to start checkout.",
+      );
     } finally {
       setIsCheckingOutPlan(null);
     }
@@ -290,7 +314,7 @@ export default function TeamSettingsPage() {
 
   const handleRequestRefund = async () => {
     const confirmed = confirm(
-      `Refund your first payment for ${team.name}? The subscription ends now and uploads stop. Your videos stay viewable. This can only be done once per person.`,
+      `Refund your first payment for ${team.name}? The subscription ends now; uploading needs an active plan. Your videos stay viewable. This can only be done once per person.`,
     );
     if (!confirmed) return;
     setBillingError(null);
@@ -407,17 +431,32 @@ export default function TeamSettingsPage() {
               <div className="flex items-center gap-2">
                 <span className="text-xl font-black text-[#1a1a1a]">{currentPlanLabel}</span>
                 {hasActiveSubscription ? (
-                  <Badge variant={isTrialing || onFreeTrial ? "warning" : "success"}>
-                    {isTrialing || onFreeTrial ? "Trialing" : "Active"}
+                  <Badge variant={isTrialing || freeUntil !== null ? "warning" : "success"}>
+                    {isTrialing || onFreeTrial
+                      ? "Trialing"
+                      : freeUntil !== null
+                        ? "Free"
+                        : "Active"}
                   </Badge>
                 ) : (
                   <Badge variant="warning">{subscriptionStatus}</Badge>
                 )}
               </div>
-              {freeTrialEndsAt !== null && (
+              {freeUntil !== null && (
                 <p className="mt-2 text-xs text-[#888]">
-                  Trial ends {formatUtcDateFromUnixSeconds(freeTrialEndsAt / 1000)} UTC. No card on
-                  file.
+                  Free until {formatUtcDateFromUnixSeconds(freeUntil / 1000)} UTC. Nothing is
+                  charged unless you choose a plan.
+                </p>
+              )}
+              {isComplimentary && subscribedPlan !== null && (
+                <p className="mt-2 text-xs text-[#888]">
+                  {complimentaryUntil !== null
+                    ? `Complimentary until ${formatUtcDateFromUnixSeconds(complimentaryUntil / 1000)} UTC. `
+                    : ""}
+                  Your {BILLING_PLANS[subscribedPlan].label} subscription is billed underneath
+                  {billing?.cancelAtPeriodEnd && typeof billing.currentPeriodEnd === "number"
+                    ? ` and ends ${formatUtcDateFromUnixSeconds(billing.currentPeriodEnd)} UTC.`
+                    : "."}
                 </p>
               )}
               {isTrialing && typeof billing?.currentPeriodEnd === "number" && (
@@ -459,12 +498,16 @@ export default function TeamSettingsPage() {
               <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
                 {(Object.keys(BILLING_PLANS) as BillingPlan[]).map((planId) => {
                   const config = BILLING_PLANS[planId];
-                  const isCurrentPlan = planId === plan && hasActiveSubscription && !onFreeTrial;
+                  const isCurrentPlan =
+                    planId === (subscribedPlan ?? plan) &&
+                    hasActiveSubscription &&
+                    freeUntil === null;
+                  // Upgrades start from the plan Polar bills for, even under a
+                  // higher comp (the comp ends on its date; the paid plan stays).
                   const isUpgradePlan =
                     isOwner &&
-                    hasActiveSubscription &&
-                    !isComplimentary &&
-                    PLAN_RANK[planId] > PLAN_RANK[plan];
+                    subscribedPlan !== null &&
+                    PLAN_RANK[planId] > PLAN_RANK[subscribedPlan];
                   return (
                     <div
                       key={planId}
@@ -508,9 +551,7 @@ export default function TeamSettingsPage() {
                           <CreditCard className="mr-2 h-4 w-4" />
                           {isCheckingOutPlan === planId
                             ? "Redirecting..."
-                            : onFreeTrial || freeTrialEnded
-                              ? `Choose ${config.label}`
-                              : `Start ${TEAM_TRIAL_DAYS}-day trial`}
+                            : `Choose ${config.label}`}
                         </Button>
                       )}
                       {isUpgradePlan && (
@@ -543,7 +584,8 @@ export default function TeamSettingsPage() {
                 </Button>
               )}
 
-              {isOwner && hasActiveSubscription && !isComplimentary && (
+              {/* The team paid through Polar; requestRefund's order policy decides the rest. */}
+              {billing?.canRequestRefund && (
                 <p className="mt-3 text-sm text-[#888]">
                   14-day money-back guarantee on your first payment.{" "}
                   <button
@@ -557,6 +599,9 @@ export default function TeamSettingsPage() {
                 </p>
               )}
 
+              {canChoosePlan && offer.refusalMessage && (
+                <p className="mt-3 text-sm font-bold text-[#dc2626]">{offer.refusalMessage}</p>
+              )}
               {billingError && (
                 <p className="mt-3 text-sm font-bold text-[#dc2626]">{billingError}</p>
               )}
@@ -564,11 +609,16 @@ export default function TeamSettingsPage() {
                 <p className="mt-3 text-sm font-bold text-[#2d5a2d]">{billingNotice}</p>
               )}
 
-              {onFreeTrial && (
+              {freeUntil !== null && (
                 <p className="mt-3 text-sm text-[#888]">
-                  Your team is on the free {TEAM_TRIAL_DAYS}-day trial of Basic. Choose a plan
-                  before it ends to keep creating projects and uploading; the days left carry over.
-                  When it ends, your projects, videos and review links stay as they are.
+                  {onFreeTrial
+                    ? `Your team is on the free trial of ${planConfig.label}.`
+                    : `Your team has a complimentary ${planConfig.label} plan until its end date; if you also choose a plan, you get whichever of the two is higher.`}{" "}
+                  {checkoutTrialDays > 0
+                    ? `Choose a plan now and billing starts in ${checkoutTrialDays} ${checkoutTrialDays === 1 ? "day" : "days"}${freePeriodCutShort ? "; the rest of the free period ends then" : ""}.`
+                    : "Choosing a plan now starts billing right away."}{" "}
+                  If the free period ends without a plan, your projects, videos and review links
+                  stay as they are.
                 </p>
               )}
 
@@ -581,8 +631,7 @@ export default function TeamSettingsPage() {
 
               {!hasActiveSubscription && !freeTrialEnded && (
                 <p className="mt-3 text-sm text-[#888]">
-                  An active subscription is required to create projects and upload videos. Eligible
-                  teams receive a {TEAM_TRIAL_DAYS}-day trial before billing starts.
+                  An active subscription is required to create projects and upload videos.
                 </p>
               )}
             </div>

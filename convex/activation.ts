@@ -13,16 +13,16 @@ import {
   requireUser,
   requireWebsiteUser,
 } from "./auth";
-import { getTeamSubscriptionState } from "./billingHelpers";
+import { everSubscribed, getTeamSubscriptionState, isOnFreeTrial } from "./billingHelpers";
 import { emailConfigured } from "./resend";
 import {
   dueEmail,
   EMAIL_KINDS,
+  RETIRED_EMAIL_KINDS,
   STAGE_LABELS,
   stuckState,
   teamStage,
   userStage,
-  type EmailKind,
   type TeamMilestones,
 } from "./activationRules";
 
@@ -47,6 +47,7 @@ export async function teamMilestones(
   ctx: QueryCtx,
   team: Doc<"teams">,
   role: Role,
+  now: number,
 ): Promise<TeamMilestones> {
   const [members, projects, subscription] = await Promise.all([
     ctx.db
@@ -57,7 +58,7 @@ export async function teamMilestones(
       .query("projects")
       .withIndex("by_team", (q) => q.eq("teamId", team._id))
       .take(MAX_PROJECTS_SCANNED),
-    getTeamSubscriptionState(ctx, team._id),
+    getTeamSubscriptionState(ctx, team._id, now),
   ]);
   const memberIds = new Set(members.map((member) => member.userClerkId));
 
@@ -104,8 +105,17 @@ export async function teamMilestones(
     hasPlan: subscription.hasActiveSubscription,
     isComplimentary: subscription.isComplimentary,
     billingStatus: team.billingStatus ?? null,
-    planEndsAt: subscription.isComplimentary ? (team.compUntil ?? null) : trialEnd,
+    // When the plan stops unless they act: a Polar trial's end, or a free
+    // period's end. A comp on a team that pays doesn't count: the plan goes on.
+    planEndsAt: subscription.hasPaidSubscription
+      ? trialEnd
+      : subscription.isComplimentary
+        ? (team.compUntil ?? null)
+        : null,
+    onFreeTrial: isOnFreeTrial(team, now),
     trialEndsAt: team.trialEndsAt ?? null,
+    hasPaidSubscription: subscription.hasPaidSubscription,
+    everSubscribed: everSubscribed(team),
     checkoutStartedAt: team.checkoutStartedAt ?? null,
     subscribedAt:
       team.subscribedAt ?? (subscription.hasActiveSubscription ? team._creationTime : null),
@@ -138,14 +148,30 @@ export function lifecycleEmailsStartAt(): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-const EMAIL_KIND_SET: Record<EmailKind, true> = {
-  start_trial: true,
-  first_upload: true,
-  first_share: true,
-  trial_ending: true,
-  trial_ended: true,
-  trial_followup: true,
-};
+function lastSentAt(emails: { sentAt: number }[]): number | null {
+  return emails.length > 0 ? Math.max(...emails.map((email) => email.sentAt)) : null;
+}
+
+const CURRENT_KINDS = new Set<string>(EMAIL_KINDS);
+
+/**
+ * A person's help-email rows, read per kind (current and retired), so other
+ * emails such as the requested "email me a link" can never crowd them out.
+ */
+async function campaignEmails(ctx: QueryCtx, userClerkId: string) {
+  const kinds = [...EMAIL_KINDS, ...RETIRED_EMAIL_KINDS];
+  const rows = await Promise.all(
+    kinds.map((kind) =>
+      ctx.db
+        .query("lifecycleEmails")
+        .withIndex("by_user_clerk_id_and_kind", (q) =>
+          q.eq("userClerkId", userClerkId).eq("kind", kind),
+        )
+        .take(5),
+    ),
+  );
+  return rows.flat();
+}
 
 const personValidator = v.object({
   userClerkId: v.string(),
@@ -184,6 +210,9 @@ const personValidator = v.object({
       billingStatus: v.union(v.string(), v.null()),
       planEndsAt: v.union(v.number(), v.null()),
       trialEndsAt: v.union(v.number(), v.null()),
+      onFreeTrial: v.boolean(),
+      hasPaidSubscription: v.boolean(),
+      everSubscribed: v.boolean(),
       checkoutStartedAt: v.union(v.number(), v.null()),
       subscribedAt: v.union(v.number(), v.null()),
       firstProjectAt: v.union(v.number(), v.null()),
@@ -202,6 +231,7 @@ const personValidator = v.object({
       teamSlug: v.string(),
       daysLeft: v.union(v.number(), v.null()),
       needsPlan: v.boolean(),
+      isTrial: v.boolean(),
       planEndsAt: v.union(v.number(), v.null()),
     }),
     v.null(),
@@ -240,7 +270,7 @@ export async function loadFunnel(ctx: QueryCtx, now: number): Promise<FunnelPers
   async function milestonesFor(teamId: Id<"teams">, role: Role): Promise<TeamMilestones | null> {
     if (!milestonesByTeam.has(teamId)) {
       const team = await ctx.db.get(teamId);
-      milestonesByTeam.set(teamId, team ? await teamMilestones(ctx, team, role) : null);
+      milestonesByTeam.set(teamId, team ? await teamMilestones(ctx, team, role, now) : null);
     }
     const cached = milestonesByTeam.get(teamId);
     return cached ? { ...cached, role } : null;
@@ -261,9 +291,14 @@ export async function loadFunnel(ctx: QueryCtx, now: number): Promise<FunnelPers
       .query("lifecycleEmails")
       .withIndex("by_user_clerk_id_and_kind", (q) => q.eq("userClerkId", userClerkId))
       .take(50);
-    const sent = emails.filter((email) => email.kind in EMAIL_KIND_SET);
+    // Every help email (retired kinds too) counts for the gap; only current
+    // kinds count as campaigns already sent.
     const optedOut = activity?.emailOptOut === true;
     const operator = isOperator(userClerkId);
+    // No campaign reads when no email can go out to this person.
+    const campaigns =
+      startsAt === null || optedOut || operator ? [] : await campaignEmails(ctx, userClerkId);
+    const sent = campaigns.filter((email) => CURRENT_KINDS.has(email.kind));
     const next =
       startsAt === null
         ? null
@@ -274,7 +309,14 @@ export async function loadFunnel(ctx: QueryCtx, now: number): Promise<FunnelPers
               isOperator: operator,
               teams,
               sentKinds: new Set(sent.map((email) => email.kind)),
-              lastEmailAt: sent.length > 0 ? Math.max(...sent.map((email) => email.sentAt)) : null,
+              // Delivered = Resend accepted it (finish marked it "sent"). A
+              // claim whose send never finished stays "claimed".
+              deliveredKinds: new Set(
+                sent
+                  .filter((email) => email.status === "sent" && email.resendId !== undefined)
+                  .map((email) => email.kind),
+              ),
+              lastEmailAt: lastSentAt(campaigns),
             },
             now,
             startsAt,
@@ -309,6 +351,7 @@ export async function loadFunnel(ctx: QueryCtx, now: number): Promise<FunnelPers
             teamSlug: next.team.teamSlug,
             daysLeft: next.daysLeft ?? null,
             needsPlan: next.needsPlan ?? false,
+            isTrial: next.isTrial ?? false,
             planEndsAt: next.team.planEndsAt,
           }
         : null,
@@ -454,7 +497,7 @@ export const checklist = query({
     const { membership } = await requireTeamAccess(ctx, args.teamId);
     const team = await ctx.db.get(args.teamId);
     if (!team) return null;
-    const milestones = await teamMilestones(ctx, team, membership.role);
+    const milestones = await teamMilestones(ctx, team, membership.role, Date.now());
     const firstProject = await ctx.db
       .query("projects")
       .withIndex("by_team_and_parent", (q) => q.eq("teamId", team._id).eq("parentId", undefined))
@@ -467,7 +510,7 @@ export const checklist = query({
       hasClientComment: milestones.firstClientCommentAt !== null,
       firstProjectId: firstProject?._id ?? null,
       planEndsAt: milestones.planEndsAt,
-      planIsFree: milestones.isComplimentary,
+      planIsFree: milestones.isComplimentary && !milestones.hasPaidSubscription,
       canEmailLink: emailConfigured(),
     };
   },

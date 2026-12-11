@@ -5,7 +5,7 @@ import {
   listSubscriptions,
   updateSubscriptions,
 } from "@polar-sh/sdk/2026-10/services/subscriptions";
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { internalQuery, query, type ActionCtx } from "./_generated/server";
@@ -15,6 +15,14 @@ import {
   getPolarProductIdForPlan,
   getTeamStorageUsedBytes,
   getTeamSubscriptionState,
+  checkoutEndsFreePeriodEarly,
+  checkoutTrialDays,
+  withinRefundWindow,
+  everSubscribed,
+  FREE_TRIAL_PLAN,
+  freePeriodEndsAt,
+  isFreeTrialComp,
+  PLAN_RANK,
   hasActiveTeamSubscriptionStatus,
   isOnFreeTrial,
   normalizeStoredTeamPlan,
@@ -24,35 +32,7 @@ import {
   type TeamPlan,
 } from "./billingHelpers";
 import { getPolarCore, subscriptionSyncData, type PolarSubscription } from "./polarClient";
-
-const TEAM_TRIAL_DAYS = 7;
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-/**
- * Trial days for a Polar checkout. A team that got the no-card trial keeps
- * only what is left of it (none once it has ended); a team that never had one
- * gets the usual 7 days.
- */
-export function checkoutTrialDays(
-  team: {
-    polarSubscriptionId?: string;
-    stripeSubscriptionId?: string;
-    compPlan?: string;
-    compUntil?: number;
-    trialEndsAt?: number;
-  },
-  now: number,
-): number {
-  if (team.trialEndsAt !== undefined) {
-    return isOnFreeTrial(team) ? Math.max(0, Math.ceil((team.trialEndsAt - now) / DAY_MS)) : 0;
-  }
-  return !team.polarSubscriptionId && !team.stripeSubscriptionId ? TEAM_TRIAL_DAYS : 0;
-}
-const PLAN_RANK = {
-  basic: 0,
-  pro: 1,
-  studio: 2,
-} as const satisfies Record<TeamPlan, number>;
+import { termsChangedMessage, type CheckoutTermsChanged } from "./checkoutTerms";
 
 const teamPlanValidator = v.union(v.literal("basic"), v.literal("pro"), v.literal("studio"));
 const teamRoleValidator = v.union(
@@ -89,6 +69,11 @@ export const createSubscriptionCheckout = action({
     plan: teamPlanValidator,
     successUrl: v.string(),
     cancelUrl: v.string(),
+    // The terms Billing showed. If either changed since (a day passed, an
+    // operator extended the trial), checkout stops so the owner sees the new
+    // terms before paying.
+    expectedTrialDays: v.optional(v.number()),
+    expectedEndsFreePeriodEarly: v.optional(v.boolean()),
   },
   returns: v.object({
     sessionId: v.string(),
@@ -104,7 +89,25 @@ export const createSubscriptionCheckout = action({
       );
     }
 
-    const trialDays = checkoutTrialDays(team, Date.now());
+    const now = Date.now();
+    const terms = {
+      trialDays: checkoutTrialDays(team, now),
+      endsFreePeriodEarly: checkoutEndsFreePeriodEarly(team, now),
+    };
+    const changed =
+      (args.expectedTrialDays !== undefined && args.expectedTrialDays !== terms.trialDays) ||
+      (args.expectedEndsFreePeriodEarly !== undefined &&
+        args.expectedEndsFreePeriodEarly !== terms.endsFreePeriodEarly);
+    if (changed) {
+      // Data, not just text: the page shows the new terms and sends them on
+      // the next click (its own snapshot doesn't refresh when a day passes).
+      const refusal = {
+        kind: "checkout_terms_changed",
+        ...terms,
+        message: termsChangedMessage(terms),
+      } satisfies CheckoutTermsChanged;
+      throw new ConvexError(refusal);
+    }
     const email =
       typeof identity.email === "string" && identity.email.length > 0 ? identity.email : undefined;
 
@@ -120,7 +123,12 @@ export const createSubscriptionCheckout = action({
       success_url: args.successUrl,
       return_url: args.cancelUrl,
       allow_discount_codes: true,
-      ...(trialDays > 0 ? { trial_interval: "day", trial_interval_count: trialDays } : {}),
+      // No trial days: say so, or Polar would apply the product's own trial.
+      // The days are counted when the session is made; a checkout completed
+      // later can run up to a day past the free period, which we accept.
+      ...(terms.trialDays > 0
+        ? { trial_interval: "day", trial_interval_count: terms.trialDays }
+        : { allow_trial: false }),
     });
 
     return { sessionId: checkout.id, url: checkout.url };
@@ -251,19 +259,45 @@ export const getTeamBilling = query({
     currentPeriodEnd: v.union(v.number(), v.null()),
     cancelAtPeriodEnd: v.boolean(),
     isComplimentary: v.boolean(),
-    // The no-card trial: when it ends (ms) while it runs, and whether the team had one.
-    freeTrialEndsAt: v.union(v.number(), v.null()),
-    hadFreeTrial: v.boolean(),
+    // The plan Polar bills for (null when not paying): upgrades start from it.
+    subscribedPlan: v.union(teamPlanValidator, v.null()),
+    // When a comp that outranks the paid plan ends (ms), or null.
+    complimentaryUntil: v.union(v.number(), v.null()),
+    // A free period without a card (the no-card trial or a timed comp): when
+    // it ends (ms), or null. The plan stops then unless they choose one.
+    freeUntil: v.union(v.number(), v.null()),
+    onFreeTrial: v.boolean(),
+    // The no-card trial ended and the team never subscribed.
+    freeTrialEnded: v.boolean(),
+    // Trial days a checkout would give now (0: charged right away), and
+    // whether choosing a plan now ends a trial with more days left than that.
+    checkoutTrialDays: v.number(),
+    checkoutEndsFreePeriodEarly: v.boolean(),
+    // Offer the 14-day refund: the team paid, it's within 14 days of the first
+    // payment and nothing was refunded (requestRefund's order policy decides).
+    canRequestRefund: v.boolean(),
+    // Only a paid subscription blocks deleting the team (teams.deleteTeam).
+    canDeleteTeam: v.boolean(),
     role: teamRoleValidator,
     canManageBilling: v.boolean(),
   }),
   handler: async (ctx, args) => {
     const { membership } = await requireTeamAccess(ctx, args.teamId);
-    const { team, plan, hasActiveSubscription, isComplimentary } = await getTeamSubscriptionState(
-      ctx,
-      args.teamId,
-    );
+    const now = Date.now();
+    const {
+      team,
+      plan,
+      subscribedPlan,
+      hasActiveSubscription,
+      hasPaidSubscription,
+      isComplimentary,
+    } = await getTeamSubscriptionState(ctx, args.teamId, now);
     const storageUsedBytes = await getTeamStorageUsedBytes(ctx, args.teamId);
+    const refunds = await ctx.db
+      .query("refundRequests")
+      .withIndex("by_team_id", (q) => q.eq("teamId", args.teamId))
+      .take(20);
+    const refunded = refunds.some((row) => row.status === "completed");
 
     return {
       plan,
@@ -276,8 +310,17 @@ export const getTeamBilling = query({
       currentPeriodEnd: team.billingPeriodEnd ?? null,
       cancelAtPeriodEnd: team.billingCancelAtPeriodEnd ?? false,
       isComplimentary,
-      freeTrialEndsAt: isOnFreeTrial(team) ? (team.trialEndsAt ?? null) : null,
-      hadFreeTrial: team.trialEndsAt !== undefined,
+      subscribedPlan,
+      complimentaryUntil: isComplimentary && hasPaidSubscription ? (team.compUntil ?? null) : null,
+      freeUntil: hasPaidSubscription ? null : freePeriodEndsAt(team, now),
+      onFreeTrial: isOnFreeTrial(team, now),
+      freeTrialEnded:
+        team.trialEndsAt !== undefined && !hasActiveSubscription && !everSubscribed(team),
+      // Checkout is refused while a subscription is active, so no offer then.
+      checkoutTrialDays: hasPaidSubscription ? 0 : checkoutTrialDays(team, now),
+      checkoutEndsFreePeriodEarly: !hasPaidSubscription && checkoutEndsFreePeriodEarly(team, now),
+      canRequestRefund: membership.role === "owner" && withinRefundWindow(team, now) && !refunded,
+      canDeleteTeam: membership.role === "owner" && !hasPaidSubscription,
       role: membership.role,
       canManageBilling: membership.role === "owner",
     };
@@ -319,8 +362,15 @@ export const syncTeamSubscriptionFromPolar = internalMutation({
     }
 
     const mappedPlan = resolvePlanFromPolarProductId(args.polarProductId);
-    // Subscribing ends the no-card trial: from now on Polar decides the plan.
-    const endTrial = isOnFreeTrial(team) && hasActiveTeamSubscriptionStatus(args.status);
+    // Starting to pay ends the no-card trial (also an extended one): from then
+    // on Polar decides the plan. Only on that transition. An operator's comp
+    // is never touched by Polar events; the operator ends it (setTeamCompPlan)
+    // or it ends on its own date. That way no checkout, renewal or webhook
+    // order can remove a grant made by hand.
+    const endTrial =
+      isFreeTrialComp(team) &&
+      hasActiveTeamSubscriptionStatus(args.status) &&
+      !hasActiveTeamSubscriptionStatus(team.billingStatus);
 
     await ctx.db.patch(team._id, {
       plan: mappedPlan ?? normalizeStoredTeamPlan(team.plan),
@@ -328,10 +378,12 @@ export const syncTeamSubscriptionFromPolar = internalMutation({
       polarSubscriptionId: args.polarSubscriptionId,
       polarProductId: args.polarProductId ?? team.polarProductId,
       billingStatus: args.status,
-      // First time the team had a trial or paid plan, for the activation funnel.
+      // First time a Polar subscription was active (a card trial or paid), for the
+      // funnel and everSubscribed. Never set by the no-card trial.
       subscribedAt:
         team.subscribedAt ??
         (hasActiveTeamSubscriptionStatus(args.status) ? Date.now() : undefined),
+      firstPaidAt: team.firstPaidAt ?? (args.status === "active" ? Date.now() : undefined),
       billingPeriodEnd: args.currentPeriodEnd,
       billingCancelAtPeriodEnd: args.cancelAtPeriodEnd ?? false,
       ...(endTrial ? { compPlan: undefined, compNote: undefined, compUntil: undefined } : {}),
@@ -371,10 +423,19 @@ export const setTeamCompPlan = internalMutation({
       throw new Error("`until` must be in the future.");
     }
     const compUntil = args.plan ? args.until : undefined;
+    // A timed Basic comp for a team that had the no-card trial and never paid
+    // extends that trial, so it stays a trial (billing page, emails). Any
+    // other plan is an ordinary comp.
+    const extendsTrial =
+      args.plan === FREE_TRIAL_PLAN &&
+      compUntil !== undefined &&
+      team.trialEndsAt !== undefined &&
+      !everSubscribed(team);
     await ctx.db.patch(team._id, {
       compPlan: args.plan ?? undefined,
       compNote: args.plan ? args.note : undefined,
       compUntil,
+      ...(extendsTrial ? { trialEndsAt: compUntil } : {}),
     });
     return { teamId: team._id, name: team.name, compPlan: args.plan, compUntil: compUntil ?? null };
   },

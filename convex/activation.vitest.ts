@@ -29,6 +29,9 @@ function milestones(overrides: Partial<TeamMilestones> = {}): TeamMilestones {
     billingStatus: null,
     planEndsAt: null,
     trialEndsAt: null,
+    onFreeTrial: false,
+    hasPaidSubscription: false,
+    everSubscribed: false,
     checkoutStartedAt: null,
     subscribedAt: null,
     firstProjectAt: null,
@@ -47,6 +50,8 @@ function person(teams: TeamMilestones[], overrides: Partial<PersonForEmail> = {}
     isOperator: false,
     teams,
     sentKinds: new Set(),
+    // Unless a test says otherwise, every claimed email was delivered.
+    deliveredKinds: overrides.sentKinds ?? new Set(),
     lastEmailAt: null,
     ...overrides,
   };
@@ -76,18 +81,21 @@ describe("activation rules", () => {
     expect(stuckState([], NOW - 2 * HOUR, NOW)?.stage).toBe("no_team");
   });
 
-  test("a team without a plan gets the start-trial email after a day, once", () => {
-    const team = milestones({ createdAt: NOW - 2 * DAY });
-    expect(dueEmail(person([team]), NOW, START)?.kind).toBe("start_trial");
+  test("a team with a plan and no upload gets the first-upload email after a day, once", () => {
+    const team = milestones({ hasPlan: true, subscribedAt: NOW - 2 * DAY });
+    expect(dueEmail(person([team]), NOW, START)?.kind).toBe("first_upload");
     expect(
-      dueEmail(person([team], { sentKinds: new Set(["start_trial"]) }), NOW, START),
+      dueEmail(person([team], { sentKinds: new Set(["first_upload"]) }), NOW, START),
     ).toBeNull();
     // Too soon.
-    expect(dueEmail(person([milestones({ createdAt: NOW - HOUR })]), NOW, START)).toBeNull();
+    const fresh = milestones({ hasPlan: true, subscribedAt: NOW - HOUR });
+    expect(dueEmail(person([fresh]), NOW, START)).toBeNull();
+    // No plan and no trial (a pre-trial team): nothing to nudge toward.
+    expect(dueEmail(person([milestones({ createdAt: NOW - 2 * DAY })]), NOW, START)).toBeNull();
   });
 
   test("no emails for operators, opted-out people, or signups before the start date", () => {
-    const team = milestones({ createdAt: NOW - 2 * DAY });
+    const team = milestones({ hasPlan: true, subscribedAt: NOW - 2 * DAY });
     expect(dueEmail(person([team], { isOperator: true }), NOW, START)).toBeNull();
     expect(dueEmail(person([team], { optedOut: true }), NOW, START)).toBeNull();
     expect(dueEmail(person([team], { signedUpAt: START - DAY }), NOW, START)).toBeNull();
@@ -95,7 +103,7 @@ describe("activation rules", () => {
 
   test("two help emails are never sent within the minimum gap", () => {
     const team = milestones({ hasPlan: true, subscribedAt: NOW - 2 * DAY });
-    const recent = person([team], { sentKinds: new Set(["start_trial"]), lastEmailAt: NOW - HOUR });
+    const recent = person([team], { sentKinds: new Set(["first_share"]), lastEmailAt: NOW - HOUR });
     expect(dueEmail(recent, NOW, START)).toBeNull();
     expect(dueEmail({ ...recent, lastEmailAt: NOW - DAY }, NOW, START)?.kind).toBe("first_upload");
   });
@@ -241,6 +249,7 @@ describe("activation functions", () => {
           slug: "acme",
           ownerClerkId: "owner",
           plan: "basic",
+          compPlan: "basic",
         });
         await ctx.db.insert("teamMembers", {
           teamId,
@@ -262,11 +271,11 @@ describe("activation functions", () => {
       vi.stubEnv("LIFECYCLE_EMAILS_START", "2026-11-30");
       const due = await t.query(internal.lifecycleEmails.listDue, { now });
       expect(due).toHaveLength(1);
-      expect(due[0]).toMatchObject({ kind: "start_trial", firstName: "Olga", teamSlug: "acme" });
+      expect(due[0]).toMatchObject({ kind: "first_upload", firstName: "Olga", teamSlug: "acme" });
 
       const claim = await t.mutation(internal.lifecycleEmails.claim, {
         userClerkId: "owner",
-        kind: "start_trial",
+        kind: "first_upload",
         email: "owner@example.com",
       });
       expect(claim).not.toBeNull();
@@ -274,7 +283,7 @@ describe("activation functions", () => {
       expect(
         await t.mutation(internal.lifecycleEmails.claim, {
           userClerkId: "owner",
-          kind: "start_trial",
+          kind: "first_upload",
           email: "owner@example.com",
         }),
       ).toBeNull();
@@ -293,12 +302,9 @@ describe("activation functions", () => {
 });
 
 describe("no-card trial emails", () => {
+  // A no-card trial that ended without a subscription.
   const ended = (ago: number) =>
-    milestones({
-      trialEndsAt: NOW - ago,
-      subscribedAt: NOW - 8 * DAY,
-      firstProjectAt: NOW - 7 * DAY,
-    });
+    milestones({ trialEndsAt: NOW - ago, firstProjectAt: NOW - 7 * DAY });
 
   test("a no-card trial ending soon gets the trial-ending email that asks for a plan", () => {
     const team = milestones({
@@ -306,29 +312,242 @@ describe("no-card trial emails", () => {
       isComplimentary: true,
       planEndsAt: NOW + DAY,
       trialEndsAt: NOW + DAY,
+      onFreeTrial: true,
       subscribedAt: NOW - 6 * DAY,
     });
     expect(dueEmail(person([team]), NOW, START)).toMatchObject({
       kind: "trial_ending",
       daysLeft: 1,
       needsPlan: true,
+      isTrial: true,
+    });
+  });
+
+  test("an operator's free plan ending is not called a trial", () => {
+    const team = milestones({
+      hasPlan: true,
+      isComplimentary: true,
+      planEndsAt: NOW + DAY,
+      subscribedAt: NOW - 6 * DAY,
+    });
+    expect(dueEmail(person([team]), NOW, START)).toMatchObject({
+      kind: "trial_ending",
+      needsPlan: true,
+      isTrial: false,
+    });
+  });
+
+  test("a Polar trial ending gets the trial-ending email without the 'no card' copy", () => {
+    const team = milestones({
+      hasPlan: true,
+      hasPaidSubscription: true,
+      everSubscribed: true,
+      billingStatus: "trialing",
+      planEndsAt: NOW + DAY,
+      subscribedAt: NOW - 6 * DAY,
+    });
+    expect(dueEmail(person([team]), NOW, START)).toMatchObject({
+      kind: "trial_ending",
+      needsPlan: false,
+      isTrial: true,
     });
   });
 
   test("a trial that ended gets the trial-ended email, then the follow-up, once each", () => {
     expect(dueEmail(person([ended(HOUR)]), NOW, START)?.kind).toBe("trial_ended");
-    // Too late for the ended email: nothing, not the follow-up early.
-    expect(dueEmail(person([ended(3.5 * DAY)]), NOW, START)).toBeNull();
+    // Sent late (say email was off) rather than never; the follow-up still comes after.
+    expect(dueEmail(person([ended(5 * DAY)]), NOW, START)?.kind).toBe("trial_ended");
     const sentEnded = { sentKinds: new Set(["trial_ending", "trial_ended"]) };
     expect(dueEmail(person([ended(2 * DAY)], sentEnded), NOW, START)).toBeNull();
     expect(dueEmail(person([ended(4 * DAY)], sentEnded), NOW, START)?.kind).toBe("trial_followup");
     const sentBoth = { sentKinds: new Set(["trial_ended", "trial_followup"]) };
     expect(dueEmail(person([ended(5 * DAY)], sentBoth), NOW, START)).toBeNull();
+    // Too long ago for either.
+    expect(dueEmail(person([ended(11 * DAY)]), NOW, START)).toBeNull();
   });
 
-  test("a team whose trial ended never gets the start-trial email", () => {
-    const team = milestones({ trialEndsAt: NOW - 20 * DAY, createdAt: NOW - 2 * DAY });
-    expect(dueEmail(person([team]), NOW, START)).toBeNull();
+  test("the follow-up waits for a trial-ended email that was actually delivered", () => {
+    const failed = { sentKinds: new Set(["trial_ended"]), deliveredKinds: new Set<string>() };
+    expect(dueEmail(person([ended(5 * DAY)], failed), NOW, START)).toBeNull();
+  });
+
+  test("an old lapsed trial doesn't silence emails for a newer paying team", () => {
+    const old = ended(20 * DAY);
+    const paying = milestones({
+      teamId: "t2",
+      hasPlan: true,
+      everSubscribed: true,
+      hasPaidSubscription: true,
+      billingStatus: "active",
+      subscribedAt: NOW - 2 * DAY,
+    });
+    expect(dueEmail(person([old, paying]), NOW, START)?.kind).toBe("first_upload");
+  });
+
+  test("no trial emails for a lapsed trial while another of their teams has a plan", () => {
+    const paying = milestones({
+      teamId: "t2",
+      hasPlan: true,
+      hasPaidSubscription: true,
+      everSubscribed: true,
+      billingStatus: "active",
+      subscribedAt: NOW - 5 * DAY,
+      firstProjectAt: NOW - 5 * DAY,
+      firstUploadAt: NOW - 5 * DAY,
+      firstShareAt: NOW - 5 * DAY,
+      firstClientCommentAt: NOW - 5 * DAY,
+    });
+    const sentEnded = { sentKinds: new Set(["trial_ended"]) };
+    expect(dueEmail(person([ended(HOUR), paying]), NOW, START)).toBeNull();
+    expect(dueEmail(person([ended(5 * DAY), paying], sentEnded), NOW, START)).toBeNull();
+  });
+
+  test("a team that subscribed and then cancelled gets no trial-ended email", () => {
+    const cancelled = milestones({
+      trialEndsAt: NOW - DAY,
+      everSubscribed: true,
+      subscribedAt: NOW - 5 * DAY,
+      billingStatus: "canceled",
+    });
+    expect(dueEmail(person([cancelled]), NOW, START)?.kind).not.toBe("trial_ended");
+  });
+
+  test("the trial team is found even when another owned team is further along", () => {
+    // Further along but without a plan now (it paid once, then cancelled).
+    const further = milestones({
+      teamId: "t2",
+      everSubscribed: true,
+      billingStatus: "canceled",
+      subscribedAt: NOW - 9 * DAY,
+      firstProjectAt: NOW - 9 * DAY,
+      firstUploadAt: NOW - 9 * DAY,
+    });
+    const due = dueEmail(person([further, ended(HOUR)]), NOW, START);
+    expect(due?.kind).toBe("trial_ended");
+    expect(due?.team.trialEndsAt).toBe(NOW - HOUR);
+  });
+
+  test("a lapsed trial team that later paid gets no trial emails, nor does another unpaid team", () => {
+    const second = milestones({ teamId: "t2", createdAt: NOW - 2 * DAY });
+    // Their trial team later paid and cancelled, so no trial emails either.
+    const trial = milestones({
+      trialEndsAt: NOW - 20 * DAY,
+      createdAt: NOW - 30 * DAY,
+      everSubscribed: true,
+    });
+    expect(dueEmail(person([second, trial]), NOW, START)).toBeNull();
+  });
+});
+
+describe("trial emails end to end", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  test("listDue sends trial-ended at the given time, before the hourly cleanup", async () => {
+    vi.stubEnv("LIFECYCLE_EMAILS_START", "2026-01-01");
+    const t = convexTest(schema, modules);
+    const owner = t.withIdentity({ subject: "olga", email: "olga@example.com", name: "Olga" });
+    await owner.mutation(api.activation.touch, { device: "desktop" });
+    const { teamId } = await owner.mutation(api.teams.create, { name: "Acme" });
+    const team = await t.run((ctx) => ctx.db.get(teamId));
+    const ends = team?.trialEndsAt ?? 0;
+
+    const due = await t.query(internal.lifecycleEmails.listDue, { now: ends + HOUR });
+    expect(due).toHaveLength(1);
+    expect(due[0]).toMatchObject({ kind: "trial_ended", teamSlug: team?.slug });
+
+    // A claim whose send never finished isn't a delivery: no follow-up.
+    const claim = await t.mutation(internal.lifecycleEmails.claim, {
+      userClerkId: "olga",
+      kind: "trial_ended",
+      email: "olga@example.com",
+    });
+    const later = ends + 5 * DAY;
+    expect(await t.query(internal.lifecycleEmails.listDue, { now: later })).toHaveLength(0);
+    // Once Resend accepted it, the follow-up comes.
+    if (claim) {
+      await t.mutation(internal.lifecycleEmails.finish, { id: claim, resendId: "re_1" });
+    }
+    const followup = await t.query(internal.lifecycleEmails.listDue, { now: later });
+    expect(followup[0]?.kind).toBe("trial_followup");
+  });
+
+  test("an old row marked sent without a Resend id isn't a delivery; retired kinds keep the gap", async () => {
+    vi.stubEnv("LIFECYCLE_EMAILS_START", "2026-01-01");
+    const t = convexTest(schema, modules);
+    const owner = t.withIdentity({ subject: "olga", email: "olga@example.com", name: "Olga" });
+    await owner.mutation(api.activation.touch, { device: "desktop" });
+    const { teamId } = await owner.mutation(api.teams.create, { name: "Acme" });
+    const ends = (await t.run((ctx) => ctx.db.get(teamId)))?.trialEndsAt ?? 0;
+
+    // A retired start_trial email an hour before: the 20-hour gap still holds.
+    await t.run((ctx) =>
+      ctx.db.insert("lifecycleEmails", {
+        userClerkId: "olga",
+        kind: "start_trial",
+        email: "olga@example.com",
+        sentAt: ends,
+        status: "sent",
+        resendId: "re_old",
+      }),
+    );
+    expect(await t.query(internal.lifecycleEmails.listDue, { now: ends + HOUR })).toHaveLength(0);
+
+    // trial_ended written "sent" by the old claim, never finished: no follow-up.
+    await t.run((ctx) =>
+      ctx.db.insert("lifecycleEmails", {
+        userClerkId: "olga",
+        kind: "trial_ended",
+        email: "olga@example.com",
+        sentAt: ends + DAY,
+        status: "sent",
+      }),
+    );
+    expect(await t.query(internal.lifecycleEmails.listDue, { now: ends + 5 * DAY })).toHaveLength(
+      0,
+    );
+  });
+
+  test("many 'email me a link' rows can't hide a delivered trial-ended email", async () => {
+    vi.stubEnv("LIFECYCLE_EMAILS_START", "2026-01-01");
+    const t = convexTest(schema, modules);
+    const owner = t.withIdentity({ subject: "olga", email: "olga@example.com", name: "Olga" });
+    await owner.mutation(api.activation.touch, { device: "desktop" });
+    const { teamId } = await owner.mutation(api.teams.create, { name: "Acme" });
+    const ends = (await t.run((ctx) => ctx.db.get(teamId)))?.trialEndsAt ?? 0;
+    await t.run(async (ctx) => {
+      await ctx.db.insert("lifecycleEmails", {
+        userClerkId: "olga",
+        kind: "trial_ended",
+        email: "olga@example.com",
+        sentAt: ends + HOUR,
+        status: "sent",
+        resendId: "re_1",
+      });
+      for (let i = 0; i < 60; i++) {
+        await ctx.db.insert("lifecycleEmails", {
+          userClerkId: "olga",
+          kind: "open_on_computer",
+          email: "olga@example.com",
+          sentAt: ends + 2 * HOUR,
+          status: "sent",
+        });
+      }
+    });
+    const due = await t.query(internal.lifecycleEmails.listDue, { now: ends + 5 * DAY });
+    expect(due[0]?.kind).toBe("trial_followup");
+  });
+
+  test("finish refuses 'sent' without a Resend id", async () => {
+    const t = convexTest(schema, modules);
+    const id = await t.mutation(internal.lifecycleEmails.claim, {
+      userClerkId: "olga",
+      kind: "trial_ended",
+      email: "olga@example.com",
+    });
+    if (!id) throw new Error("no claim");
+    await expect(t.mutation(internal.lifecycleEmails.finish, { id })).rejects.toThrow("Resend id");
   });
 });
 
@@ -345,20 +564,25 @@ describe("help email copy", () => {
   test("every kind renders with a greeting, a link to the team and an unsubscribe link", async () => {
     const { renderLifecycleEmail } = await import("./emailTemplates");
     for (const kind of [
-      "start_trial",
       "first_upload",
       "first_share",
       "trial_ending",
       "trial_ended",
       "trial_followup",
     ] as const) {
-      for (const needsPlan of [false, true]) {
+      for (const [needsPlan, isTrial] of [
+        [false, true],
+        [true, true],
+        [true, false],
+      ]) {
         const email = renderLifecycleEmail(kind, {
           ...ctx,
           daysLeft: 2,
           needsPlan,
+          isTrial,
           planEndsAt: NOW,
         });
+        if (kind === "trial_ending" && !isTrial) expect(email.text).not.toMatch(/trial/i);
         expect(email.subject.length).toBeGreaterThan(5);
         expect(email.text).toContain("Hi Olga,");
         expect(email.text).toContain("https://cutroom.devcrowd.it/dashboard/acme");

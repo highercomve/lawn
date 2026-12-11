@@ -4,11 +4,11 @@ import { revokeSubscriptions } from "@polar-sh/sdk/2026-10/services/subscription
 import { ConvexError, v } from "convex/values";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { query, type MutationCtx } from "./_generated/server";
+import type { MutationCtx } from "./_generated/server";
 import { action, internalMutation } from "./functions";
-import { getIdentity, requireTeamAccess } from "./auth";
+import { getIdentity } from "./auth";
 import { getPolarCore, subscriptionSyncData } from "./polarClient";
-import { REFUND_WINDOW_DAYS, decideRefund, normalizeEmailKey } from "./refundPolicy";
+import { decideRefund, normalizeEmailKey } from "./refundPolicy";
 
 const refundResult = v.object({
   status: v.literal("refunded"),
@@ -87,26 +87,8 @@ export const finishRefund = internalMutation({
   },
 });
 
-// Whether to offer the refund button. The action re-checks everything.
-export const getRefundStatus = query({
-  args: { teamId: v.id("teams") },
-  returns: v.object({
-    windowDays: v.number(),
-    alreadyRefunded: v.boolean(),
-  }),
-  handler: async (ctx, args) => {
-    await requireTeamAccess(ctx, args.teamId);
-    const rows = await ctx.db
-      .query("refundRequests")
-      .withIndex("by_team_id", (q) => q.eq("teamId", args.teamId))
-      .take(20);
-    return {
-      windowDays: REFUND_WINDOW_DAYS,
-      alreadyRefunded: rows.some((row) => row.status === "completed"),
-    };
-  },
-});
-
+// Refunds the team's first payment within the 14-day window and ends the
+// subscription. Checks everything itself; Billing's link is only a hint.
 export const requestRefund = action({
   args: {
     teamId: v.id("teams"),
@@ -118,7 +100,8 @@ export const requestRefund = action({
     const team = await ctx.runQuery(api.teams.get, { teamId: args.teamId });
     if (!team) throw new ConvexError("Team not found");
     if (team.role !== "owner") throw new ConvexError("Only the team owner can request a refund.");
-    if (team.compPlan) throw new ConvexError("Complimentary plans have nothing to refund.");
+    // Payment history decides, not a comp plan: decideRefund checks the first
+    // paid order and its age, also after the subscription was cancelled.
     if (!team.polarSubscriptionId) throw new ConvexError("This team has no paid subscription.");
 
     const email = typeof identity.email === "string" ? identity.email : "";
@@ -131,7 +114,7 @@ export const requestRefund = action({
         id: order.id,
         createdAt: order.created_at,
         status: order.status,
-        billingReason: order.billing_reason,
+        totalAmount: order.total_amount,
         refundableAmount: order.refundable_amount,
       })),
       Date.now(),

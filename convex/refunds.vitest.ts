@@ -15,7 +15,7 @@ function order(overrides: Partial<RefundableOrder> = {}): RefundableOrder {
     id: "order_1",
     createdAt: new Date(NOW - 3 * DAY).toISOString(),
     status: "paid",
-    billingReason: "subscription_create",
+    totalAmount: 900,
     refundableAmount: 900,
     ...overrides,
   };
@@ -46,16 +46,33 @@ describe("decideRefund", () => {
     expect(decision.kind).toBe("rejected");
   });
 
-  test("rejects renewals and teams with more than one payment", () => {
-    const renewal = order({ id: "order_2", billingReason: "subscription_cycle" });
-    expect(decideRefund([renewal], NOW).kind).toBe("rejected");
+  test("rejects renewals: a team with more than one charged payment", () => {
+    const renewal = order({ id: "order_2" });
     const first = order({ createdAt: new Date(NOW - 40 * DAY).toISOString() });
     expect(decideRefund([first, renewal], NOW).kind).toBe("rejected");
   });
 
+  test("after a trial, the first charged order is the first payment", () => {
+    // A $0 order at checkout, then the first charge when the Polar trial ends.
+    const atCheckout = order({
+      id: "order_0",
+      createdAt: new Date(NOW - 10 * DAY).toISOString(),
+      totalAmount: 0,
+      refundableAmount: 0,
+    });
+    const firstCharge = order({ id: "order_1" });
+    expect(decideRefund([atCheckout, firstCharge], NOW)).toEqual({
+      kind: "eligible",
+      order: firstCharge,
+    });
+    expect(decideRefund([firstCharge], NOW).kind).toBe("eligible");
+  });
+
   test("rejects when nothing was paid or it was already refunded", () => {
-    expect(decideRefund([], NOW).kind).toBe("rejected");
-    expect(decideRefund([order({ status: "refunded" })], NOW).kind).toBe("rejected");
+    expect(decideRefund([], NOW)).toMatchObject({ reason: expect.stringMatching(/no payment/i) });
+    expect(decideRefund([order({ status: "refunded" })], NOW)).toMatchObject({
+      reason: expect.stringMatching(/already been refunded/i),
+    });
     expect(decideRefund([order({ refundableAmount: 0 })], NOW).kind).toBe("rejected");
   });
 });

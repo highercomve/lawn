@@ -11,7 +11,7 @@ import { internalMutation } from "./functions";
 import { lifecycleEmailsStartAt, loadFunnel } from "./activation";
 import { EMAIL_KINDS, type EmailKind } from "./activationRules";
 import { renderLifecycleEmail, renderOpenOnComputerEmail } from "./emailTemplates";
-import { appOrigin, emailConfigured, emailSignature, sendEmail } from "./resend";
+import { appOrigin, emailConfigured, emailSignature, sendEmail, type SendResult } from "./resend";
 
 const MAX_PER_RUN = 25;
 
@@ -28,6 +28,7 @@ const dueValidator = v.object({
   teamSlug: v.string(),
   daysLeft: v.union(v.number(), v.null()),
   needsPlan: v.boolean(),
+  isTrial: v.boolean(),
   planEndsAt: v.union(v.number(), v.null()),
 });
 
@@ -65,6 +66,7 @@ export const listDue = internalQuery({
         teamSlug: next.teamSlug,
         daysLeft: next.daysLeft,
         needsPlan: next.needsPlan,
+        isTrial: next.isTrial,
         planEndsAt: next.planEndsAt,
       });
       if (due.length >= MAX_PER_RUN) break;
@@ -100,7 +102,7 @@ export const claim = internalMutation({
       email: args.email,
       teamId: teamId ?? undefined,
       sentAt: Date.now(),
-      status: "sent",
+      status: "claimed",
     });
   },
 });
@@ -113,6 +115,8 @@ export const finish = internalMutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
+    // "sent" means Resend accepted it, which always comes with its id.
+    if (!args.error && !args.resendId) throw new Error("A sent email needs its Resend id.");
     await ctx.db.patch(args.id, {
       status: args.error ? "failed" : "sent",
       resendId: args.resendId,
@@ -148,9 +152,13 @@ export const sendDue = internalAction({
         signature: emailSignature(),
         daysLeft: item.daysLeft ?? undefined,
         needsPlan: item.needsPlan,
+        isTrial: item.isTrial,
         planEndsAt: item.planEndsAt,
       });
-      const result = await sendEmail({ to: item.email, email, unsubscribeUrl });
+      // A network failure is recorded like any other, without stopping the batch.
+      const result: SendResult = await sendEmail({ to: item.email, email, unsubscribeUrl }).catch(
+        (error: unknown) => ({ ok: false, error: String(error) }),
+      );
       if (result.ok) {
         await ctx.runMutation(internal.lifecycleEmails.finish, {
           id: claimId,

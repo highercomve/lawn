@@ -283,7 +283,7 @@ function PersonCard({ person, now }: { person: Person; now: number }) {
                 ? person.emails
                     .map(
                       (email) =>
-                        `${EMAIL_LABELS[email.kind] ?? email.kind} ${day(email.sentAt)}${email.status === "failed" ? " (failed)" : ""}`,
+                        `${EMAIL_LABELS[email.kind] ?? email.kind} ${day(email.sentAt)}${email.status === "sent" ? "" : ` (${email.status})`}`,
                     )
                     .join(", ")
                 : "none yet"
@@ -319,10 +319,12 @@ function PersonCard({ person, now }: { person: Person; now: number }) {
                     </span>
                   </td>
                   <td className="px-2 py-2 font-mono text-xs">
-                    {team.isComplimentary
-                      ? `free${team.planEndsAt ? ` until ${day(team.planEndsAt)}` : ""}`
-                      : (team.billingStatus ??
-                        (team.checkoutStartedAt ? "opened checkout" : "none"))}
+                    {team.isComplimentary && team.hasPaidSubscription
+                      ? `${team.billingStatus} + comp`
+                      : team.isComplimentary
+                        ? `free${team.planEndsAt ? ` until ${day(team.planEndsAt)}` : ""}`
+                        : (team.billingStatus ??
+                          (team.checkoutStartedAt ? "opened checkout" : "none"))}
                   </td>
                   <Milestone at={team.firstProjectAt} />
                   <Milestone at={team.firstUploadAt} />

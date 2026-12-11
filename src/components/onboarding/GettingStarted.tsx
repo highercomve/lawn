@@ -26,6 +26,8 @@ type Step = {
   title: string;
   detail: string;
   done: boolean;
+  /** Show the detail even once the step is done (e.g. when a free plan ends). */
+  keepDetail?: boolean;
   action?: { label: string } & ({ to: string } | { onClick: () => void });
 };
 
@@ -68,16 +70,9 @@ export function GettingStarted({
   const steps: Step[] = [
     {
       title: status.hasPlan ? "Your plan is on" : "Choose a plan",
-      detail: status.hasPlan
-        ? status.planEndsAt && status.planIsFree
-          ? `Free until ${formatDay(status.planEndsAt)}, no card needed. Choose a plan in Billing any time before then.`
-          : status.planEndsAt
-            ? `Your trial runs until ${formatDay(status.planEndsAt)}.`
-            : "Your plan is active."
-        : canBill
-          ? "Projects and uploads need a plan. Choose one in Billing."
-          : "Projects and uploads need a plan. Ask the team owner to choose one in Billing.",
+      detail: planStepDetail(status, canBill),
       done: status.hasPlan,
+      keepDetail: status.hasPlan && status.planEndsAt !== null,
       action: canBill ? { label: "Go to Billing", to: teamSettingsPath(teamSlug) } : undefined,
     },
     {
@@ -216,7 +211,9 @@ export function GettingStarted({
                   {step.title}
                   <span className="sr-only">{step.done ? " (done)" : ""}</span>
                 </p>
-                {(isNext || !step.done) && <p className="text-sm text-[#888]">{step.detail}</p>}
+                {(isNext || !step.done || step.keepDetail) && (
+                  <p className="text-sm text-[#888]">{step.detail}</p>
+                )}
               </div>
               {isNext && step.action && <StepAction action={step.action} />}
             </li>
@@ -242,4 +239,22 @@ function StepAction({ action }: { action: NonNullable<Step["action"]> }) {
       {action.label}
     </button>
   );
+}
+
+/** What the plan step says: when a free plan ends, or what to do without one. */
+function planStepDetail(
+  status: { hasPlan: boolean; planEndsAt: number | null; planIsFree: boolean },
+  canBill: boolean,
+): string {
+  if (!status.hasPlan) {
+    return canBill
+      ? "Projects and uploads need a plan. Choose one in Billing."
+      : "Projects and uploads need a plan. Ask the team owner to choose one in Billing.";
+  }
+  if (status.planEndsAt === null) return "Your plan is active.";
+  if (!status.planIsFree) return `Your trial runs until ${formatDay(status.planEndsAt)}.`;
+  const next = canBill
+    ? "Choose a plan in Billing any time before then."
+    : "The team owner can choose a plan in Billing.";
+  return `Free until ${formatDay(status.planEndsAt)}, no card needed. ${next}`;
 }
