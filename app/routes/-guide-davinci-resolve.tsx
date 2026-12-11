@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { GuideLayout, type GuideRelatedLink, type GuideTocItem } from "@/components/GuideLayout";
 import type { GuideFaq } from "@/lib/guideSeo";
+import { TRIAL_DAYS } from "@/lib/plans";
 
 export const RESOLVE_GUIDE = {
   title: "Frame.io alternative for DaVinci Resolve",
@@ -361,8 +362,8 @@ export default function ResolveGuide() {
             across by hand.
           </strong>{" "}
           cutroom fits. It is a flat price per team, with unlimited members: Basic is $9 a month for
-          500 GB, Pro is $25 for 2 TB and Studio is $99 for 10 TB. There is a 7-day free trial, and
-          a full refund within 14 days of your first payment.
+          500 GB, Pro is $25 for 2 TB and Studio is $99 for 10 TB. There is a {TRIAL_DAYS}-day free
+          trial with no card, and a full refund within 14 days of your first payment.
         </li>
       </ul>
       <p>

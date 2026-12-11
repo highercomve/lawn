@@ -67,8 +67,9 @@ export function ToolCta({ current }: { current: RelatedLink["to"] }) {
           <p className="mb-8 max-w-xl text-lg font-medium text-[var(--foreground-subtle)]">
             With cutroom, clients comment on the exact point of the video without an account. They
             just type their name. Share links can have a password and expire after 1, 7 or 30 days,
-            and every note exports as CSV. From ${PLANS[0].priceUsd}/month for the whole team, with
-            unlimited members. Refund within 14 days of your first payment.
+            and every note exports as CSV. {TRIAL_DAYS} days free, no card needed. Then from $
+            {PLANS[0].priceUsd}/month for the whole team, with unlimited members, and a refund
+            within 14 days of your first payment.
           </p>
           <Link
             to="/sign-up"

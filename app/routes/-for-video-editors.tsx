@@ -1,3 +1,4 @@
+import { TRIAL_DAYS } from "@/lib/plans";
 import { Link } from "@tanstack/react-router";
 import { MarketingLayout } from "@/components/MarketingLayout";
 
@@ -188,7 +189,7 @@ export default function ForVideoEditors() {
             SPEND LESS TIME ON NOTES.
           </h2>
           <p className="mb-12 max-w-xl text-xl font-medium text-[#888]">
-            7-day free trial, no card required.
+            {TRIAL_DAYS}-day free trial, no card required.
           </p>
           <Link
             to="/sign-up"

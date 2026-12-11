@@ -536,8 +536,8 @@ export default function FrameioCostCalculator() {
             Try it on your own footage.
           </h2>
           <p className="mb-8 max-w-md text-lg font-medium text-[var(--foreground-muted)]">
-            From ${PLANS[0].priceUsd}/month with unlimited members. Refund within 14 days of your
-            first payment.
+            {TRIAL_DAYS} days free, no card needed. Then from ${PLANS[0].priceUsd}/month with
+            unlimited members, and a refund within 14 days of your first payment.
           </p>
           <Link
             to="/sign-up"

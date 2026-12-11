@@ -320,7 +320,8 @@ export default function SendVideoGuide() {
         the way your client would see it, with no sign-up. Plans are a flat price per team: Basic is
         ${BASIC.priceUsd} a month with {BASIC.storage}, Pro is ${PRO.priceUsd} with {PRO.storage},
         and Studio is ${STUDIO.priceUsd} with {STUDIO.storage}. Members are unlimited, there is a{" "}
-        {TRIAL_DAYS}-day free trial, and a full refund within 14 days of your first payment.
+        {TRIAL_DAYS}-day free trial with no card, and a full refund within 14 days of your first
+        payment.
       </p>
     </GuideLayout>
   );

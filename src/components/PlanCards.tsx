@@ -15,9 +15,9 @@ export function PlanCards() {
     <div>
       <div className="mb-10 flex flex-col gap-3 md:mb-14 md:flex-row md:items-baseline md:justify-between md:gap-8">
         <p className="max-w-3xl text-base leading-relaxed text-[#1a1a1a] md:text-lg">
-          New teams get {TRIAL_DAYS} days of Basic free, no card required. When the trial ends,
-          choose a plan. Not for you after paying? Get a full refund within 14 days of your first
-          payment.
+          Your first team gets {TRIAL_DAYS} days of Basic free, no card required. When the trial
+          ends, choose a plan. Not for you after paying? Get a full refund within 14 days of your
+          first payment.
         </p>
         <a
           href="https://devcrowd.it/#trust"

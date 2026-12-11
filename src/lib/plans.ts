@@ -41,6 +41,7 @@ export const PLANS: readonly MarketingPlan[] = [
 ];
 
 export const STARTING_PRICE_USD = PLANS[0].priceUsd;
+// Must match FREE_TRIAL_DAYS in convex/billingHelpers.ts (the no-card trial).
 export const TRIAL_DAYS = 7;
 
 // Frame.io Pro as published on frame.io/pricing: $15 per member per month,

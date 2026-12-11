@@ -70,7 +70,7 @@ export default function PricingPage() {
               },
               {
                 q: "Is there a free trial?",
-                a: `Yes. New teams get ${TRIAL_DAYS} days of the Basic plan free, with no card required. When the ${TRIAL_DAYS} days end, you choose a plan to keep going.`,
+                a: `Yes. Your first team gets ${TRIAL_DAYS} days of the Basic plan free, with no card required (one trial per person). When the ${TRIAL_DAYS} days end, you choose a plan to keep going.`,
               },
               {
                 q: "What if it's not for me?",

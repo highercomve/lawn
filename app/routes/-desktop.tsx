@@ -1,3 +1,4 @@
+import { TRIAL_DAYS } from "@/lib/plans";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState, type ReactNode } from "react";
 import { MarketingLayout } from "@/components/MarketingLayout";
@@ -437,7 +438,8 @@ export default function DesktopPage() {
             NO ACCOUNT YET?
           </h2>
           <p className="mb-12 max-w-xl text-xl font-medium text-[#888]">
-            The desktop app works with any cutroom plan. 7-day free trial, no card required.
+            The desktop app works with any cutroom plan. {TRIAL_DAYS}-day free trial, no card
+            required.
           </p>
           <Link
             to="/sign-up"

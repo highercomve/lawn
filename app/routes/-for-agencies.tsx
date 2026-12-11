@@ -1,3 +1,4 @@
+import { TRIAL_DAYS } from "@/lib/plans";
 import { Link } from "@tanstack/react-router";
 import { MarketingLayout } from "@/components/MarketingLayout";
 
@@ -229,7 +230,7 @@ export default function ForAgencies() {
             From $9/month. Unlimited members. Unlimited projects. No per-user pricing. Ever.
           </p>
           <p className="mb-12 text-lg font-medium text-[#f0f0e8]/60">
-            7-day free trial, no card required. Your first freelancer will thank you.
+            {TRIAL_DAYS}-day free trial, no card required. Your first freelancer will thank you.
           </p>
           <Link
             to="/sign-up"

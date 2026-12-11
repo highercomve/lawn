@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { MarketingLayout } from "@/components/MarketingLayout";
 
-import { FRAMEIO_PRO, PLANS } from "@/lib/plans";
+import { FRAMEIO_PRO, PLANS, TRIAL_DAYS } from "@/lib/plans";
 
 const FRAMEIO_PRICE_PER_USER = FRAMEIO_PRO.pricePerMemberUsd;
 const CUTROOM_PRO = PLANS[1];
@@ -347,8 +347,8 @@ export default function CompareFrameio() {
             NOW.
           </h2>
           <p className="mb-12 max-w-md text-xl font-medium text-[var(--foreground-muted)] md:text-2xl">
-            From $9/month. Unlimited members. No sales call required. 7-day free trial, no card
-            required.
+            From $9/month. Unlimited members. No sales call required. {TRIAL_DAYS}-day free trial,
+            no card required.
           </p>
           <Link
             to="/sign-up"

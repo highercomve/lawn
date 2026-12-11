@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { MarketingLayout } from "@/components/MarketingLayout";
-import { PLANS } from "@/lib/plans";
+import { PLANS, TRIAL_DAYS } from "@/lib/plans";
 
 // Wipster Team as published on wipster.io/pricing (checked 2026-12-06): $25 per
 // user per month, or $19.95 billed yearly. Compared against cutroom Pro.
@@ -340,7 +340,7 @@ export default function CompareWipster() {
             START FREE TRIAL
           </Link>
           <p className="mt-6 text-sm text-[var(--foreground-muted)]">
-            7-day free trial, no card required. No per-seat gotchas.
+            {TRIAL_DAYS}-day free trial, no card required. No per-seat gotchas.
             <br />
             Just video review that doesn't require a spreadsheet to budget.
           </p>
