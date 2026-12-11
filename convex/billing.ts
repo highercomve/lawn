@@ -16,6 +16,7 @@ import {
   getTeamStorageUsedBytes,
   getTeamSubscriptionState,
   hasActiveTeamSubscriptionStatus,
+  isOnFreeTrial,
   normalizeStoredTeamPlan,
   resolvePlanFromPolarProductId,
   TEAM_PLAN_MONTHLY_PRICE_USD,
@@ -25,6 +26,28 @@ import {
 import { getPolarCore, subscriptionSyncData, type PolarSubscription } from "./polarClient";
 
 const TEAM_TRIAL_DAYS = 7;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Trial days for a Polar checkout. A team that got the no-card trial keeps
+ * only what is left of it (none once it has ended); a team that never had one
+ * gets the usual 7 days.
+ */
+export function checkoutTrialDays(
+  team: {
+    polarSubscriptionId?: string;
+    stripeSubscriptionId?: string;
+    compPlan?: string;
+    compUntil?: number;
+    trialEndsAt?: number;
+  },
+  now: number,
+): number {
+  if (team.trialEndsAt !== undefined) {
+    return isOnFreeTrial(team) ? Math.max(0, Math.ceil((team.trialEndsAt - now) / DAY_MS)) : 0;
+  }
+  return !team.polarSubscriptionId && !team.stripeSubscriptionId ? TEAM_TRIAL_DAYS : 0;
+}
 const PLAN_RANK = {
   basic: 0,
   pro: 1,
@@ -81,7 +104,7 @@ export const createSubscriptionCheckout = action({
       );
     }
 
-    const shouldStartTrial = !team.polarSubscriptionId && !team.stripeSubscriptionId;
+    const trialDays = checkoutTrialDays(team, Date.now());
     const email =
       typeof identity.email === "string" && identity.email.length > 0 ? identity.email : undefined;
 
@@ -97,7 +120,7 @@ export const createSubscriptionCheckout = action({
       success_url: args.successUrl,
       return_url: args.cancelUrl,
       allow_discount_codes: true,
-      ...(shouldStartTrial ? { trial_interval: "day", trial_interval_count: TEAM_TRIAL_DAYS } : {}),
+      ...(trialDays > 0 ? { trial_interval: "day", trial_interval_count: trialDays } : {}),
     });
 
     return { sessionId: checkout.id, url: checkout.url };
@@ -228,6 +251,9 @@ export const getTeamBilling = query({
     currentPeriodEnd: v.union(v.number(), v.null()),
     cancelAtPeriodEnd: v.boolean(),
     isComplimentary: v.boolean(),
+    // The no-card trial: when it ends (ms) while it runs, and whether the team had one.
+    freeTrialEndsAt: v.union(v.number(), v.null()),
+    hadFreeTrial: v.boolean(),
     role: teamRoleValidator,
     canManageBilling: v.boolean(),
   }),
@@ -250,6 +276,8 @@ export const getTeamBilling = query({
       currentPeriodEnd: team.billingPeriodEnd ?? null,
       cancelAtPeriodEnd: team.billingCancelAtPeriodEnd ?? false,
       isComplimentary,
+      freeTrialEndsAt: isOnFreeTrial(team) ? (team.trialEndsAt ?? null) : null,
+      hadFreeTrial: team.trialEndsAt !== undefined,
       role: membership.role,
       canManageBilling: membership.role === "owner",
     };
@@ -291,6 +319,8 @@ export const syncTeamSubscriptionFromPolar = internalMutation({
     }
 
     const mappedPlan = resolvePlanFromPolarProductId(args.polarProductId);
+    // Subscribing ends the no-card trial: from now on Polar decides the plan.
+    const endTrial = isOnFreeTrial(team) && hasActiveTeamSubscriptionStatus(args.status);
 
     await ctx.db.patch(team._id, {
       plan: mappedPlan ?? normalizeStoredTeamPlan(team.plan),
@@ -304,6 +334,7 @@ export const syncTeamSubscriptionFromPolar = internalMutation({
         (hasActiveTeamSubscriptionStatus(args.status) ? Date.now() : undefined),
       billingPeriodEnd: args.currentPeriodEnd,
       billingCancelAtPeriodEnd: args.cancelAtPeriodEnd ?? false,
+      ...(endTrial ? { compPlan: undefined, compNote: undefined, compUntil: undefined } : {}),
     });
 
     return null;

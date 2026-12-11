@@ -67,14 +67,16 @@ export function GettingStarted({
 
   const steps: Step[] = [
     {
-      title: "Start your 7-day free trial",
+      title: status.hasPlan ? "Your plan is on" : "Choose a plan",
       detail: status.hasPlan
-        ? status.planEndsAt
-          ? `Your plan is on until ${formatDay(status.planEndsAt)}.`
-          : "Your plan is active."
+        ? status.planEndsAt && status.planIsFree
+          ? `Free until ${formatDay(status.planEndsAt)}, no card needed. Choose a plan in Billing any time before then.`
+          : status.planEndsAt
+            ? `Your trial runs until ${formatDay(status.planEndsAt)}.`
+            : "Your plan is active."
         : canBill
-          ? "Projects and uploads need a plan. Nothing is charged for 7 days, and you can cancel any time."
-          : "Ask the team owner to start the trial in Billing.",
+          ? "Projects and uploads need a plan. Choose one in Billing."
+          : "Projects and uploads need a plan. Ask the team owner to choose one in Billing.",
       done: status.hasPlan,
       action: canBill ? { label: "Go to Billing", to: teamSettingsPath(teamSlug) } : undefined,
     },

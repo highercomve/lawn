@@ -15,6 +15,8 @@ export type EmailContext = {
   /** The signature line, e.g. "Sergio". */
   signature: string;
   daysLeft?: number;
+  /** No card on file: the plan stops at the end unless they choose one. */
+  needsPlan?: boolean;
   planEndsAt?: number | null;
 };
 
@@ -100,6 +102,15 @@ const WHAT_TO_TRY: [string, string][] = [
   ],
 ];
 
+const PLAN_ITEMS: [string, string][] = [
+  ["Basic, $9 a month.", "500 GB of storage and unlimited members."],
+  ["Pro, $25 a month.", "2 TB of storage."],
+  ["Studio, $99 a month.", "10 TB of storage."],
+];
+
+const KEEPS_WORKING =
+  "Nothing is deleted: your projects, videos, comments and review links stay as they are, and your clients can still open their links.";
+
 function desktopItem(appOrigin: string): [string, string] {
   return [
     "Move whole folders with the desktop app.",
@@ -173,6 +184,28 @@ export function renderLifecycleEmail(kind: EmailKind, ctx: EmailContext): Render
     case "trial_ending": {
       const days = ctx.daysLeft ?? 1;
       const until = ctx.planEndsAt ? `, until ${formatDay(ctx.planEndsAt)}` : "";
+      if (ctx.needsPlan) {
+        return render(
+          ctx,
+          `${days} ${days === 1 ? "day" : "days"} left of your Cutroom trial`,
+          [
+            {
+              kind: "p",
+              text: `Your team ${ctx.teamName} has ${days} ${days === 1 ? "day" : "days"} left of its free trial${until}. There's no card on file, so nothing will be charged.`,
+            },
+            {
+              kind: "p",
+              text: `When the trial ends, creating projects and uploading stop until you choose a plan. ${KEEPS_WORKING}`,
+            },
+            { kind: "list", items: PLAN_ITEMS },
+            {
+              kind: "p",
+              text: "If you pay and it isn't for you, you get a full refund within 14 days.",
+            },
+          ],
+          { label: "Choose a plan", url: `${teamUrl}/settings` },
+        );
+      }
       return render(
         ctx,
         `${days} ${days === 1 ? "day" : "days"} left of your Cutroom trial`,
@@ -186,6 +219,43 @@ export function renderLifecycleEmail(kind: EmailKind, ctx: EmailContext): Render
         { label: "Open your team", url: teamUrl },
       );
     }
+    case "trial_ended":
+      return render(
+        ctx,
+        "Your Cutroom trial has ended",
+        [
+          {
+            kind: "p",
+            text: `The free trial for your team ${ctx.teamName} has ended, and nothing was charged. ${KEEPS_WORKING}`,
+          },
+          {
+            kind: "p",
+            text: "To create projects and upload again, choose a plan. Every plan includes the desktop app for Windows, macOS and Linux.",
+          },
+          { kind: "list", items: PLAN_ITEMS },
+          {
+            kind: "p",
+            text: "If you pay and it isn't for you, you get a full refund within 14 days.",
+          },
+        ],
+        { label: "Choose a plan", url: `${teamUrl}/settings` },
+      );
+    case "trial_followup":
+      return render(
+        ctx,
+        "What was missing in Cutroom?",
+        [
+          {
+            kind: "p",
+            text: "Your Cutroom trial ended a few days ago. If it wasn't the right fit, I'd really like to know why. Just reply to this email, even one line helps.",
+          },
+          {
+            kind: "p",
+            text: "And if you didn't get the chance to try it with a client yet, reply and I'll give you more time.",
+          },
+        ],
+        { label: "Choose a plan", url: `${teamUrl}/settings` },
+      );
   }
 }
 

@@ -178,10 +178,17 @@ export default function TeamSettingsPage() {
   const isTrialing = subscriptionStatus === "trialing";
   const hasPortalAccess = isOwner && Boolean(billing?.hasBillingAccount);
   const isComplimentary = billing?.isComplimentary ?? false;
-  const currentPlanLabel = hasActiveSubscription
-    ? `${planConfig.label}${isComplimentary ? " (complimentary)" : ""}`
-    : "Unpaid";
-  const canDeleteTeam = isOwner && !hasActiveSubscription;
+  // The no-card trial every new team gets (a Basic comp plan with an end date).
+  const freeTrialEndsAt = billing?.freeTrialEndsAt ?? null;
+  const onFreeTrial = freeTrialEndsAt !== null;
+  const freeTrialEnded = !hasActiveSubscription && (billing?.hadFreeTrial ?? false);
+  const currentPlanLabel = onFreeTrial
+    ? `${planConfig.label} (free trial)`
+    : hasActiveSubscription
+      ? `${planConfig.label}${isComplimentary ? " (complimentary)" : ""}`
+      : "Unpaid";
+  const canDeleteTeam = isOwner && (!hasActiveSubscription || onFreeTrial);
+  const canChoosePlan = isOwner && (!hasActiveSubscription || onFreeTrial);
 
   const storageUsed = billing?.storageUsedBytes ?? 0;
   const storageLimit = planConfig.storageLimitBytes;
@@ -400,13 +407,19 @@ export default function TeamSettingsPage() {
               <div className="flex items-center gap-2">
                 <span className="text-xl font-black text-[#1a1a1a]">{currentPlanLabel}</span>
                 {hasActiveSubscription ? (
-                  <Badge variant={isTrialing ? "warning" : "success"}>
-                    {isTrialing ? "Trialing" : "Active"}
+                  <Badge variant={isTrialing || onFreeTrial ? "warning" : "success"}>
+                    {isTrialing || onFreeTrial ? "Trialing" : "Active"}
                   </Badge>
                 ) : (
                   <Badge variant="warning">{subscriptionStatus}</Badge>
                 )}
               </div>
+              {freeTrialEndsAt !== null && (
+                <p className="mt-2 text-xs text-[#888]">
+                  Trial ends {formatUtcDateFromUnixSeconds(freeTrialEndsAt / 1000)} UTC. No card on
+                  file.
+                </p>
+              )}
               {isTrialing && typeof billing?.currentPeriodEnd === "number" && (
                 <p className="mt-2 text-xs text-[#888]">
                   Trial ends {formatUtcDateFromUnixSeconds(billing.currentPeriodEnd)} UTC
@@ -446,7 +459,7 @@ export default function TeamSettingsPage() {
               <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
                 {(Object.keys(BILLING_PLANS) as BillingPlan[]).map((planId) => {
                   const config = BILLING_PLANS[planId];
-                  const isCurrentPlan = planId === plan && hasActiveSubscription;
+                  const isCurrentPlan = planId === plan && hasActiveSubscription && !onFreeTrial;
                   const isUpgradePlan =
                     isOwner &&
                     hasActiveSubscription &&
@@ -485,7 +498,7 @@ export default function TeamSettingsPage() {
                         <p>{config.seats} seats</p>
                         <p>{formatBytes(config.storageLimitBytes)} storage</p>
                       </div>
-                      {isOwner && !hasActiveSubscription && (
+                      {canChoosePlan && (
                         <Button
                           variant={planId === "pro" ? "primary" : "default"}
                           className="mt-4 w-full"
@@ -495,7 +508,9 @@ export default function TeamSettingsPage() {
                           <CreditCard className="mr-2 h-4 w-4" />
                           {isCheckingOutPlan === planId
                             ? "Redirecting..."
-                            : `Start ${TEAM_TRIAL_DAYS}-day trial`}
+                            : onFreeTrial || freeTrialEnded
+                              ? `Choose ${config.label}`
+                              : `Start ${TEAM_TRIAL_DAYS}-day trial`}
                         </Button>
                       )}
                       {isUpgradePlan && (
@@ -549,7 +564,22 @@ export default function TeamSettingsPage() {
                 <p className="mt-3 text-sm font-bold text-[#2d5a2d]">{billingNotice}</p>
               )}
 
-              {!hasActiveSubscription && (
+              {onFreeTrial && (
+                <p className="mt-3 text-sm text-[#888]">
+                  Your team is on the free {TEAM_TRIAL_DAYS}-day trial of Basic. Choose a plan
+                  before it ends to keep creating projects and uploading; the days left carry over.
+                  When it ends, your projects, videos and review links stay as they are.
+                </p>
+              )}
+
+              {freeTrialEnded && (
+                <p className="mt-3 text-sm text-[#888]">
+                  Your free trial has ended. Your projects, videos and review links stay as they
+                  are; choose a plan to create projects and upload again.
+                </p>
+              )}
+
+              {!hasActiveSubscription && !freeTrialEnded && (
                 <p className="mt-3 text-sm text-[#888]">
                   An active subscription is required to create projects and upload videos. Eligible
                   teams receive a {TEAM_TRIAL_DAYS}-day trial before billing starts.

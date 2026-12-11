@@ -78,6 +78,9 @@ export default defineSchema({
     // When set (ms), the comp plan ends then (billing.expireCompPlans, hourly).
     // Used for free trials that don't ask for a card.
     compUntil: v.optional(v.number()),
+    // The free trial every new team gets without a card (ms): a Basic comp plan
+    // until this time. Kept after it ends, so a team or owner gets one trial.
+    trialEndsAt: v.optional(v.number()),
     // Activation milestones (ms) that no other row records.
     checkoutStartedAt: v.optional(v.number()),
     subscribedAt: v.optional(v.number()),

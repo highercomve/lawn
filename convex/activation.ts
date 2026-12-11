@@ -105,6 +105,7 @@ export async function teamMilestones(
     isComplimentary: subscription.isComplimentary,
     billingStatus: team.billingStatus ?? null,
     planEndsAt: subscription.isComplimentary ? (team.compUntil ?? null) : trialEnd,
+    trialEndsAt: team.trialEndsAt ?? null,
     checkoutStartedAt: team.checkoutStartedAt ?? null,
     subscribedAt:
       team.subscribedAt ?? (subscription.hasActiveSubscription ? team._creationTime : null),
@@ -142,6 +143,8 @@ const EMAIL_KIND_SET: Record<EmailKind, true> = {
   first_upload: true,
   first_share: true,
   trial_ending: true,
+  trial_ended: true,
+  trial_followup: true,
 };
 
 const personValidator = v.object({
@@ -180,6 +183,7 @@ const personValidator = v.object({
       isComplimentary: v.boolean(),
       billingStatus: v.union(v.string(), v.null()),
       planEndsAt: v.union(v.number(), v.null()),
+      trialEndsAt: v.union(v.number(), v.null()),
       checkoutStartedAt: v.union(v.number(), v.null()),
       subscribedAt: v.union(v.number(), v.null()),
       firstProjectAt: v.union(v.number(), v.null()),
@@ -197,6 +201,7 @@ const personValidator = v.object({
       teamName: v.string(),
       teamSlug: v.string(),
       daysLeft: v.union(v.number(), v.null()),
+      needsPlan: v.boolean(),
       planEndsAt: v.union(v.number(), v.null()),
     }),
     v.null(),
@@ -303,6 +308,7 @@ export async function loadFunnel(ctx: QueryCtx, now: number): Promise<FunnelPers
             teamName: next.team.teamName,
             teamSlug: next.team.teamSlug,
             daysLeft: next.daysLeft ?? null,
+            needsPlan: next.needsPlan ?? false,
             planEndsAt: next.team.planEndsAt,
           }
         : null,
@@ -438,6 +444,8 @@ export const checklist = query({
       hasClientComment: v.boolean(),
       firstProjectId: v.union(v.id("projects"), v.null()),
       planEndsAt: v.union(v.number(), v.null()),
+      /** A trial or comp plan without a card. */
+      planIsFree: v.boolean(),
       canEmailLink: v.boolean(),
     }),
     v.null(),
@@ -459,6 +467,7 @@ export const checklist = query({
       hasClientComment: milestones.firstClientCommentAt !== null,
       firstProjectId: firstProject?._id ?? null,
       planEndsAt: milestones.planEndsAt,
+      planIsFree: milestones.isComplimentary,
       canEmailLink: emailConfigured(),
     };
   },

@@ -14,6 +14,8 @@ const EMAIL_LABELS: Record<string, string> = {
   first_upload: "First upload",
   first_share: "First share",
   trial_ending: "Trial ending",
+  trial_ended: "Trial ended",
+  trial_followup: "Trial follow-up",
   open_on_computer: "Link to computer",
 };
 

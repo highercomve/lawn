@@ -28,6 +28,7 @@ function milestones(overrides: Partial<TeamMilestones> = {}): TeamMilestones {
     isComplimentary: false,
     billingStatus: null,
     planEndsAt: null,
+    trialEndsAt: null,
     checkoutStartedAt: null,
     subscribedAt: null,
     firstProjectAt: null,
@@ -291,6 +292,46 @@ describe("activation functions", () => {
   });
 });
 
+describe("no-card trial emails", () => {
+  const ended = (ago: number) =>
+    milestones({
+      trialEndsAt: NOW - ago,
+      subscribedAt: NOW - 8 * DAY,
+      firstProjectAt: NOW - 7 * DAY,
+    });
+
+  test("a no-card trial ending soon gets the trial-ending email that asks for a plan", () => {
+    const team = milestones({
+      hasPlan: true,
+      isComplimentary: true,
+      planEndsAt: NOW + DAY,
+      trialEndsAt: NOW + DAY,
+      subscribedAt: NOW - 6 * DAY,
+    });
+    expect(dueEmail(person([team]), NOW, START)).toMatchObject({
+      kind: "trial_ending",
+      daysLeft: 1,
+      needsPlan: true,
+    });
+  });
+
+  test("a trial that ended gets the trial-ended email, then the follow-up, once each", () => {
+    expect(dueEmail(person([ended(HOUR)]), NOW, START)?.kind).toBe("trial_ended");
+    // Too late for the ended email: nothing, not the follow-up early.
+    expect(dueEmail(person([ended(3.5 * DAY)]), NOW, START)).toBeNull();
+    const sentEnded = { sentKinds: new Set(["trial_ending", "trial_ended"]) };
+    expect(dueEmail(person([ended(2 * DAY)], sentEnded), NOW, START)).toBeNull();
+    expect(dueEmail(person([ended(4 * DAY)], sentEnded), NOW, START)?.kind).toBe("trial_followup");
+    const sentBoth = { sentKinds: new Set(["trial_ended", "trial_followup"]) };
+    expect(dueEmail(person([ended(5 * DAY)], sentBoth), NOW, START)).toBeNull();
+  });
+
+  test("a team whose trial ended never gets the start-trial email", () => {
+    const team = milestones({ trialEndsAt: NOW - 20 * DAY, createdAt: NOW - 2 * DAY });
+    expect(dueEmail(person([team]), NOW, START)).toBeNull();
+  });
+});
+
 describe("help email copy", () => {
   const ctx = {
     firstName: "Olga",
@@ -303,16 +344,30 @@ describe("help email copy", () => {
 
   test("every kind renders with a greeting, a link to the team and an unsubscribe link", async () => {
     const { renderLifecycleEmail } = await import("./emailTemplates");
-    for (const kind of ["start_trial", "first_upload", "first_share", "trial_ending"] as const) {
-      const email = renderLifecycleEmail(kind, { ...ctx, daysLeft: 2, planEndsAt: NOW });
-      expect(email.subject.length).toBeGreaterThan(5);
-      expect(email.text).toContain("Hi Olga,");
-      expect(email.text).toContain("https://cutroom.devcrowd.it/dashboard/acme");
-      expect(email.text).toContain("unsubscribe?token=abc");
-      expect(email.html).toContain("unsubscribe?token=abc");
-      // Copy rules: the trial is 7 days; 14 days is only the refund window.
-      expect(email.text).not.toMatch(/14-day (free )?trial/i);
-      expect(email.text).not.toContain("Chile");
+    for (const kind of [
+      "start_trial",
+      "first_upload",
+      "first_share",
+      "trial_ending",
+      "trial_ended",
+      "trial_followup",
+    ] as const) {
+      for (const needsPlan of [false, true]) {
+        const email = renderLifecycleEmail(kind, {
+          ...ctx,
+          daysLeft: 2,
+          needsPlan,
+          planEndsAt: NOW,
+        });
+        expect(email.subject.length).toBeGreaterThan(5);
+        expect(email.text).toContain("Hi Olga,");
+        expect(email.text).toContain("https://cutroom.devcrowd.it/dashboard/acme");
+        expect(email.text).toContain("unsubscribe?token=abc");
+        expect(email.html).toContain("unsubscribe?token=abc");
+        // Copy rules: the trial is 7 days; 14 days is only the refund window.
+        expect(email.text).not.toMatch(/14-day (free )?trial/i);
+        expect(email.text).not.toContain("Chile");
+      }
     }
   });
 

@@ -61,6 +61,41 @@ export function getPolarProductIdForPlan(plan: TeamPlan): string {
   return value.trim();
 }
 
+/** Every new team gets this many days of Basic, without a card. */
+export const FREE_TRIAL_DAYS = 7;
+export const FREE_TRIAL_PLAN: TeamPlan = "basic";
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+type TrialFields = { compPlan?: string; compUntil?: number; trialEndsAt?: number };
+
+/** The team is on its no-card free trial right now (not an operator's comp). */
+export function isOnFreeTrial(team: TrialFields): boolean {
+  return Boolean(team.compPlan && team.trialEndsAt && team.compUntil === team.trialEndsAt);
+}
+
+/**
+ * The fields that start a no-card trial on a new team, or null when the owner
+ * has had a trial or a subscription on another team already (one trial each).
+ */
+export async function freeTrialFields(ctx: MutationCtx, ownerClerkId: string, now: number) {
+  const memberships = await ctx.db
+    .query("teamMembers")
+    .withIndex("by_user", (q) => q.eq("userClerkId", ownerClerkId))
+    .collect();
+  for (const membership of memberships) {
+    if (membership.role !== "owner") continue;
+    const team = await ctx.db.get(membership.teamId);
+    if (team && (team.trialEndsAt || team.polarSubscriptionId || team.subscribedAt)) return null;
+  }
+  const trialEndsAt = now + FREE_TRIAL_DAYS * DAY_MS;
+  return {
+    compPlan: FREE_TRIAL_PLAN,
+    compNote: "Free trial",
+    compUntil: trialEndsAt,
+    trialEndsAt,
+  };
+}
+
 export function hasActiveTeamSubscriptionStatus(status: string | undefined | null): boolean {
   return status === "active" || status === "trialing" || status === "past_due";
 }

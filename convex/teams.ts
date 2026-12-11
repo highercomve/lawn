@@ -10,7 +10,7 @@ import {
   requireUser,
   requireTeamAccess,
 } from "./auth";
-import { getTeamSubscriptionState } from "./billingHelpers";
+import { freeTrialFields, getTeamSubscriptionState } from "./billingHelpers";
 import { deleteVideoAndDependents } from "./videos";
 
 function normalizedEmail(value: string) {
@@ -58,6 +58,8 @@ export const create = mutation({
   handler: async (ctx, args) => {
     const user = await requireUser(ctx);
     const slug = await uniqueTeamSlug(ctx, args.name);
+    // A new owner starts on Basic for 7 days without a card.
+    const trial = await freeTrialFields(ctx, user.subject, Date.now());
 
     const teamId = await ctx.db.insert("teams", {
       name: args.name,
@@ -65,6 +67,7 @@ export const create = mutation({
       ownerClerkId: user.subject,
       plan: "basic",
       billingStatus: "not_subscribed",
+      ...trial,
     });
 
     await ctx.db.insert("teamMembers", {

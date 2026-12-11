@@ -18,6 +18,8 @@ export type TeamMilestones = {
   billingStatus: string | null;
   /** Unix ms. Trial end for a trialing subscription, or the comp plan's end. */
   planEndsAt: number | null;
+  /** End of the team's no-card trial (ms), kept after it ends; null if it never had one. */
+  trialEndsAt: number | null;
   checkoutStartedAt: number | null;
   subscribedAt: number | null;
   firstProjectAt: number | null;
@@ -40,7 +42,7 @@ export type Stage = (typeof STAGES)[number];
 
 export const STAGE_LABELS: Record<Stage, string> = {
   no_team: "Signed up, no team",
-  no_plan: "Team, no trial started",
+  no_plan: "Team, no plan",
   no_project: "Trial, no project",
   no_upload: "Project, no upload",
   no_share: "Uploaded, not shared",
@@ -107,7 +109,7 @@ export type StuckState = { stage: Stage; since: number; hint: string } | null;
 
 const STUCK_HINTS: Record<Stage, string> = {
   no_team: "Signed up but never created a team.",
-  no_plan: "Hasn't started the trial. Checkout asks for a card.",
+  no_plan: "No plan: the trial ended or never started.",
   no_project: "Has a plan but no project yet.",
   no_upload: "Created a project but uploaded nothing.",
   no_share: "Uploaded but never sent a review link.",
@@ -125,7 +127,14 @@ export function stuckState(teams: TeamMilestones[], signedUpAt: number, now: num
 
 // --- Help emails -----------------------------------------------------------
 
-export const EMAIL_KINDS = ["start_trial", "first_upload", "first_share", "trial_ending"] as const;
+export const EMAIL_KINDS = [
+  "start_trial",
+  "first_upload",
+  "first_share",
+  "trial_ending",
+  "trial_ended",
+  "trial_followup",
+] as const;
 export type EmailKind = (typeof EMAIL_KINDS)[number];
 
 /** Each kind goes out at most once; no person gets two help emails within this gap. */
@@ -138,6 +147,8 @@ export type EmailCandidate = {
   team: TeamMilestones;
   /** Whole days left on the trial or free plan, for trial_ending. */
   daysLeft?: number;
+  /** The plan ends unless they choose one (no card on file), for trial_ending. */
+  needsPlan?: boolean;
 };
 
 export type PersonForEmail = {
@@ -174,12 +185,34 @@ export function dueEmail(
     const left = team.planEndsAt - now;
     const onTrial = team.isComplimentary || team.billingStatus === "trialing";
     if (onTrial && left > 0 && left <= 2 * DAY) {
-      return { kind: "trial_ending", team, daysLeft: Math.max(1, Math.ceil(left / DAY)) };
+      return {
+        kind: "trial_ending",
+        team,
+        daysLeft: Math.max(1, Math.ceil(left / DAY)),
+        needsPlan: team.isComplimentary,
+      };
     }
   }
 
+  // The no-card trial ended without a plan: say so, then ask once what was missing.
+  if (!team.hasPlan && team.trialEndsAt !== null && now >= team.trialEndsAt) {
+    const since = now - team.trialEndsAt;
+    if (unsent("trial_ended")) {
+      return since < 3 * DAY ? { kind: "trial_ended", team } : null;
+    }
+    if (unsent("trial_followup") && since >= 4 * DAY && since < EMAIL_MAX_AGE) {
+      return { kind: "trial_followup", team };
+    }
+    return null;
+  }
+
   const stage = teamStage(team);
-  if (stage === "no_plan" && unsent("start_trial") && fresh(team.createdAt, DAY)) {
+  if (
+    stage === "no_plan" &&
+    team.trialEndsAt === null &&
+    unsent("start_trial") &&
+    fresh(team.createdAt, DAY)
+  ) {
     return { kind: "start_trial", team };
   }
   if (

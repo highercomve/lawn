@@ -3,7 +3,9 @@ import { releaseLine } from "./desktopRelease";
 
 describe("releaseLine", () => {
   it("formats a desktop release", () => {
-    expect(releaseLine("desktop-v0.2.0", "2026-12-07T22:37:36Z")).toBe("Version 0.2.0 · Dec 7, 2026");
+    expect(releaseLine("desktop-v0.2.0", "2026-12-07T22:37:36Z")).toBe(
+      "Version 0.2.0 · Dec 7, 2026",
+    );
   });
   it("leaves the date out when it isn't there", () => {
     expect(releaseLine("desktop-v1.10.3", null)).toBe("Version 1.10.3");

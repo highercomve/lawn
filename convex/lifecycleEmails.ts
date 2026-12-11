@@ -27,6 +27,7 @@ const dueValidator = v.object({
   teamName: v.string(),
   teamSlug: v.string(),
   daysLeft: v.union(v.number(), v.null()),
+  needsPlan: v.boolean(),
   planEndsAt: v.union(v.number(), v.null()),
 });
 
@@ -63,6 +64,7 @@ export const listDue = internalQuery({
         teamName: next.teamName,
         teamSlug: next.teamSlug,
         daysLeft: next.daysLeft,
+        needsPlan: next.needsPlan,
         planEndsAt: next.planEndsAt,
       });
       if (due.length >= MAX_PER_RUN) break;
@@ -145,6 +147,7 @@ export const sendDue = internalAction({
         unsubscribeUrl,
         signature: emailSignature(),
         daysLeft: item.daysLeft ?? undefined,
+        needsPlan: item.needsPlan,
         planEndsAt: item.planEndsAt,
       });
       const result = await sendEmail({ to: item.email, email, unsubscribeUrl });
