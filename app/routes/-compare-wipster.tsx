@@ -298,6 +298,19 @@ export default function CompareWipster() {
                       check your email" nonsense
                     </span>
                   </li>
+                  <li className="flex items-start gap-3">
+                    <span className="mt-0.5 shrink-0 text-lg font-black text-[var(--accent-light)]">
+                      --
+                    </span>
+                    <span className="font-medium">
+                      You want a{" "}
+                      <Link to="/desktop" className="underline underline-offset-4">
+                        desktop app
+                      </Link>{" "}
+                      for Windows, macOS or Linux that moves whole folders of footage and resumes
+                      large transfers
+                    </span>
+                  </li>
                 </ul>
                 <p className="mt-6 border-t border-[#333] pt-4 text-sm text-[var(--foreground-muted)]">
                   We do less than Wipster. Proudly. Upload, share, comment. Go home. That's 90% of
@@ -327,7 +340,7 @@ export default function CompareWipster() {
             START FREE TRIAL
           </Link>
           <p className="mt-6 text-sm text-[var(--foreground-muted)]">
-            7-day free trial, cancel anytime. No per-seat gotchas.
+            7-day free trial, no card required. No per-seat gotchas.
             <br />
             Just video review that doesn't require a spreadsheet to budget.
           </p>

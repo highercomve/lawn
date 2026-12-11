@@ -132,6 +132,14 @@ export default function ForAgencies() {
               </div>
             ))}
           </div>
+          <p className="mt-12 text-base font-medium text-[#1a1a1a]">
+            The desktop app for Windows, macOS and Linux is included on every plan. It moves whole
+            folders with resumable transfers, has a file manager with previews for each project, and
+            notifies you when a client comments.{" "}
+            <Link to="/desktop" className="font-bold underline underline-offset-4">
+              Get the desktop app →
+            </Link>
+          </p>
         </div>
       </section>
 
@@ -221,7 +229,7 @@ export default function ForAgencies() {
             From $9/month. Unlimited members. Unlimited projects. No per-user pricing. Ever.
           </p>
           <p className="mb-12 text-lg font-medium text-[#f0f0e8]/60">
-            7-day free trial, cancel anytime. Your first freelancer will thank you.
+            7-day free trial, no card required. Your first freelancer will thank you.
           </p>
           <Link
             to="/sign-up"

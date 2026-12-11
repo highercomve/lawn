@@ -35,7 +35,7 @@ const comparisonRows = [
   {
     feature: "Integrations",
     frameio: "Premiere, After Effects, Camera to Cloud",
-    cutroom: "None yet. Upload from the browser.",
+    cutroom: "None yet. Upload from the browser or the desktop app.",
     note: "If you live in a Premiere panel, this matters.",
   },
   {
@@ -347,7 +347,8 @@ export default function CompareFrameio() {
             NOW.
           </h2>
           <p className="mb-12 max-w-md text-xl font-medium text-[var(--foreground-muted)] md:text-2xl">
-            From $9/month. Unlimited members. No sales call required. 7-day free trial.
+            From $9/month. Unlimited members. No sales call required. 7-day free trial, no card
+            required.
           </p>
           <Link
             to="/sign-up"

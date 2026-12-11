@@ -3,6 +3,7 @@ import { MarketingFooter } from "@/components/MarketingFooter";
 import { PlanCards } from "@/components/PlanCards";
 import { FRAMEIO_PRO, PLANS, STARTING_PRICE_USD, TRIAL_DAYS } from "@/lib/plans";
 import { SAMPLE_REVIEW_PATH } from "@/lib/sampleReview";
+import { MICROSOFT_STORE } from "@/lib/desktop";
 import { MarketingNav } from "@/components/MarketingNav";
 
 const BASIC_PLAN = PLANS[0];
@@ -13,7 +14,7 @@ const FRAMEIO_TEAM_MONTHLY = FRAMEIO_PRO.pricePerMemberUsd * TEAM_SIZE;
 const YEARLY_SAVINGS = (FRAMEIO_TEAM_MONTHLY - BASIC_PLAN.priceUsd) * 12;
 
 const TRIAL_CTA = `Start ${TRIAL_DAYS}-day free trial`;
-const REASSURANCE = `${TRIAL_DAYS}\u2011day free trial · 14\u2011day money\u2011back guarantee · cancel anytime`;
+const REASSURANCE = `${TRIAL_DAYS}\u2011day free trial · No card required · 14\u2011day money\u2011back guarantee on your first payment`;
 
 const primaryButton =
   "inline-flex items-center justify-center gap-2 border-2 border-[#1a1a1a] bg-[#2d5a2d] font-black tracking-wider text-[#f0f0e8] uppercase transition-colors hover:bg-[#3a6a3a] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#1a1a1a]";
@@ -376,6 +377,67 @@ export default function Homepage() {
         </div>
       </section>
 
+      {/* Desktop app */}
+      <section className="border-b-2 border-[#1a1a1a] bg-[#1a1a1a] py-16 text-[#f0f0e8] md:py-28">
+        <div className="mx-auto grid max-w-7xl grid-cols-1 gap-10 px-4 md:px-10 lg:grid-cols-[1fr_1.1fr] lg:gap-16">
+          <div>
+            <p className="text-xs font-extrabold tracking-[0.14em] text-[#7cb87c] uppercase md:text-[13px]">
+              Desktop app
+            </p>
+            <h2 className="mt-4 text-4xl leading-none font-black tracking-tighter uppercase md:text-6xl">
+              A native app for your desk.
+            </h2>
+            <p className="mt-6 max-w-[34em] text-base leading-relaxed text-[#d0d0c8] md:text-lg">
+              Few review tools ship a native app. Cutroom has one for Windows, macOS and Linux,
+              included on every plan. Your clients still review in the browser.
+            </p>
+            <div className="mt-8 flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-6">
+              <Link
+                to="/desktop"
+                className="inline-flex items-center justify-center border-2 border-[#f0f0e8] bg-[#f0f0e8] px-6 py-4 text-[15px] font-black tracking-wider text-[#1a1a1a] uppercase transition-colors hover:border-[#2d5a2d] hover:bg-[#2d5a2d] hover:text-[#f0f0e8]"
+              >
+                Download the app →
+              </Link>
+              {MICROSOFT_STORE.live && (
+                <a
+                  href={MICROSOFT_STORE.url}
+                  className="py-1 text-sm font-bold underline underline-offset-4 hover:text-[#7cb87c]"
+                >
+                  Get it from the Microsoft Store →
+                </a>
+              )}
+            </div>
+          </div>
+          <ul className="grid grid-cols-1 gap-px self-center border-2 border-[#f0f0e8] bg-[#f0f0e8] sm:grid-cols-2">
+            {[
+              {
+                title: "Whole folders",
+                desc: "Upload and download whole folders and large files: footage, exports, project files. Transfers resume where they stopped.",
+              },
+              {
+                title: "Review in the app",
+                desc: "Watch cuts and leave timecoded comments without opening a browser.",
+              },
+              {
+                title: "Project files",
+                desc: "A file manager for each project, with previews.",
+              },
+              {
+                title: "Client comments",
+                desc: "The app notifies you when a client comments.",
+              },
+            ].map((item) => (
+              <li key={item.title} className="bg-[#1a1a1a] p-5 md:p-6">
+                <h3 className="text-lg font-black tracking-tight uppercase">{item.title}</h3>
+                <p className="mt-2 text-sm leading-relaxed text-[#d0d0c8] md:text-base">
+                  {item.desc}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
+
       {/* Comparison: matched rows, team-of-five cost first */}
       <section
         id="compare"
@@ -500,7 +562,7 @@ export default function Homepage() {
               "Video review and collaboration for creative teams. Frame-accurate comments, unlimited members, one flat price for the whole team.",
             url: "https://cutroom.devcrowd.it",
             applicationCategory: "MultimediaApplication",
-            operatingSystem: "Web",
+            operatingSystem: "Web, Windows, macOS, Linux",
             offers: PLANS.map((plan) => ({
               "@type": "Offer",
               name: plan.name,

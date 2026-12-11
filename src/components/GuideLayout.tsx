@@ -117,8 +117,8 @@ export function GuideLayout({ title, summary, toc, faqs, related, children }: Gu
           </h2>
           <p className="mt-6 max-w-[60ch] font-sans text-lg leading-relaxed text-[var(--foreground-subtle)]">
             Open the sample review the way a client would, with no account. Or start a trial with
-            your own footage. cutroom is a flat price per team from ${STARTING_PRICE} a month, with
-            unlimited members.
+            your own footage, no card required. cutroom is a flat price per team from $
+            {STARTING_PRICE} a month, with unlimited members.
           </p>
           <div className="mt-8 grid gap-4 sm:grid-cols-2">
             <a
@@ -135,7 +135,11 @@ export function GuideLayout({ title, summary, toc, faqs, related, children }: Gu
             </Link>
           </div>
           <p className="mt-4 text-sm text-[var(--foreground-subtle)]">
-            Full refund within 14 days of your first payment.
+            Full refund within 14 days of your first payment. Prefer a native app? Get the{" "}
+            <Link to="/desktop" className="underline underline-offset-4">
+              desktop app for Windows, macOS and Linux
+            </Link>
+            .
           </p>
         </div>
       </section>

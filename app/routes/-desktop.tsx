@@ -1,17 +1,13 @@
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState, type ReactNode } from "react";
 import { MarketingLayout } from "@/components/MarketingLayout";
+import { MICROSOFT_STORE } from "@/lib/desktop";
 
 const REPO = "https://github.com/highercomve/lawn";
 // Fixed-name copies of each installer, published with every release
 // (.github/workflows/desktop-release.yml), so these always fetch the newest one.
 const latest = (file: string) => `${REPO}/releases/latest/download/${file}`;
 const RELEASES = `${REPO}/releases/latest`;
-
-// The Windows app in the Microsoft Store (Store ID 9P3HS5M57WQN). Set live
-// to true once Partner Center has published it: until then the page is gone
-// (HTTP 410) and the card shows the installer only.
-const MICROSOFT_STORE = { live: true, url: "https://apps.microsoft.com/detail/9P3HS5M57WQN" };
 
 type Download = { label: string; file: string; note: string };
 type StoreLink = { label: string; href: string; note: string };
@@ -441,7 +437,7 @@ export default function DesktopPage() {
             NO ACCOUNT YET?
           </h2>
           <p className="mb-12 max-w-xl text-xl font-medium text-[#888]">
-            The desktop app works with any cutroom plan. 7-day free trial, cancel anytime.
+            The desktop app works with any cutroom plan. 7-day free trial, no card required.
           </p>
           <Link
             to="/sign-up"

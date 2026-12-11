@@ -150,6 +150,14 @@ export default function ForVideoEditors() {
               </div>
             ))}
           </div>
+          <p className="mt-12 text-base font-medium text-[#1a1a1a]">
+            Prefer working from your desk? The desktop app for Windows, macOS and Linux uploads and
+            downloads whole folders with resumable transfers, plays cuts with timecoded comments,
+            and tells you when a client comments.{" "}
+            <Link to="/desktop" className="font-bold underline underline-offset-4">
+              Get the desktop app →
+            </Link>
+          </p>
         </div>
       </section>
 
@@ -180,7 +188,7 @@ export default function ForVideoEditors() {
             SPEND LESS TIME ON NOTES.
           </h2>
           <p className="mb-12 max-w-xl text-xl font-medium text-[#888]">
-            7-day free trial, cancel anytime.
+            7-day free trial, no card required.
           </p>
           <Link
             to="/sign-up"

@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { MarketingLayout } from "@/components/MarketingLayout";
 import { PlanCards } from "@/components/PlanCards";
+import { MICROSOFT_STORE } from "@/lib/desktop";
 import { FRAMEIO_PRO, PLANS, STARTING_PRICE_USD, TRIAL_DAYS } from "@/lib/plans";
 
 export default function PricingPage() {
@@ -23,6 +24,26 @@ export default function PricingPage() {
       <section className="border-b-2 border-[#1a1a1a] bg-[#e8e8e0] px-6 py-24 md:py-32">
         <div className="mx-auto max-w-6xl">
           <PlanCards />
+          <div className="mt-8 flex flex-col gap-3 border-2 border-[#1a1a1a] bg-[#1a1a1a] p-6 text-[#f0f0e8] md:flex-row md:items-center md:justify-between md:gap-8 md:p-8">
+            <p className="max-w-2xl text-base leading-relaxed md:text-lg">
+              <strong className="font-black">Desktop app included on every plan.</strong> Upload and
+              download whole folders, review cuts and get notified when a client comments, on
+              Windows, macOS or Linux.
+            </p>
+            <div className="flex shrink-0 flex-col gap-2 text-sm font-bold">
+              <Link to="/desktop" className="underline underline-offset-4 hover:text-[#7cb87c]">
+                Download the desktop app →
+              </Link>
+              {MICROSOFT_STORE.live && (
+                <a
+                  href={MICROSOFT_STORE.url}
+                  className="underline underline-offset-4 hover:text-[#7cb87c]"
+                >
+                  Get it from the Microsoft Store →
+                </a>
+              )}
+            </div>
+          </div>
         </div>
       </section>
 
@@ -49,7 +70,7 @@ export default function PricingPage() {
               },
               {
                 q: "Is there a free trial?",
-                a: `Yes. Every plan starts with a ${TRIAL_DAYS}-day free trial. Cancel anytime from the billing portal.`,
+                a: `Yes. New teams get ${TRIAL_DAYS} days of the Basic plan free, with no card required. When the ${TRIAL_DAYS} days end, you choose a plan to keep going.`,
               },
               {
                 q: "What if it's not for me?",
@@ -78,7 +99,7 @@ export default function PricingPage() {
             Still reading?
           </h2>
           <p className="mb-12 text-xl font-medium text-[#888]">
-            Just try it. {TRIAL_DAYS} days free, cancel anytime.
+            Just try it. {TRIAL_DAYS} days free, no card required.
           </p>
           <Link
             to="/sign-up"
