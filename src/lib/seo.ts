@@ -2,6 +2,11 @@ const SITE_URL = "https://cutroom.devcrowd.it";
 const SITE_NAME = "cutroom";
 const DEFAULT_OG_IMAGE = "/og/default.png";
 
+export const homeLanguageLinks = [
+  { rel: "alternate", hrefLang: "en", href: `${SITE_URL}/` },
+  { rel: "alternate", hrefLang: "es", href: `${SITE_URL}/es` },
+];
+
 type SeoOptions = {
   title: string;
   description: string;

@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { seoHead } from "@/lib/seo";
+import { homeLanguageLinks, seoHead } from "@/lib/seo";
 import Homepage from "./-home";
 
 export const Route = createFileRoute("/")({
@@ -16,6 +16,7 @@ export const Route = createFileRoute("/")({
       ...head,
       links: [
         ...head.links,
+        ...homeLanguageLinks,
         {
           rel: "preload",
           href: "/hero-bg.avif",

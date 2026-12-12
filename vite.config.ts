@@ -36,6 +36,7 @@ export default defineConfig({
       },
       pages: [
         { path: "/" },
+        { path: "/es" },
         { path: "/compare/frameio" },
         { path: "/compare/wipster" },
         { path: "/for/video-editors" },
@@ -47,6 +48,7 @@ export default defineConfig({
         { path: "/tools/video-revision-rounds" },
         { path: "/templates/video-client-feedback-email" },
         { path: "/guides/send-video-to-client-for-review" },
+        { path: "/guides/video-approval-workflow" },
         { path: "/guides/frameio-alternative-davinci-resolve" },
       ],
     }),

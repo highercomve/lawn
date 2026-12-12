@@ -114,6 +114,14 @@ export function MarketingFooter() {
               </li>
               <li>
                 <Link
+                  to="/guides/video-approval-workflow"
+                  className="inline-block py-2.5 transition-colors hover:text-[#7cb87c]"
+                >
+                  Video approval workflow
+                </Link>
+              </li>
+              <li>
+                <Link
                   to="/guides/frameio-alternative-davinci-resolve"
                   className="inline-block py-2.5 transition-colors hover:text-[#7cb87c]"
                 >
@@ -197,6 +205,14 @@ export function MarketingFooter() {
             </a>
             .
           </span>
+          <Link
+            to="/es"
+            lang="es"
+            hrefLang="es"
+            className="text-sm underline underline-offset-4 hover:text-[#7cb87c]"
+          >
+            Español
+          </Link>
         </div>
       </div>
     </footer>

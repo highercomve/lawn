@@ -1,4 +1,4 @@
-import { HeadContent, Outlet, Scripts, createRootRoute } from "@tanstack/react-router";
+import { HeadContent, Outlet, Scripts, createRootRoute, useMatch } from "@tanstack/react-router";
 import { useEffect, type ReactNode } from "react";
 
 import { NotFound } from "@/components/ui/NotFound";
@@ -63,6 +63,7 @@ function RootComponent() {
 }
 
 function RootDocument({ children }: { children: ReactNode }) {
+  const spanishHome = useMatch({ from: "/es", shouldThrow: false, select: () => true });
   const themeInitScript = `
     (() => {
       try {
@@ -80,7 +81,7 @@ function RootDocument({ children }: { children: ReactNode }) {
   `;
 
   return (
-    <html lang="en" className="h-full" suppressHydrationWarning>
+    <html lang={spanishHome ? "es" : "en"} className="h-full" suppressHydrationWarning>
       <head>
         <HeadContent />
       </head>

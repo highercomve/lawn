@@ -48,6 +48,11 @@ const toc: ReadonlyArray<GuideTocItem> = [
 
 const related: ReadonlyArray<GuideRelatedLink> = [
   {
+    to: "/guides/video-approval-workflow",
+    title: "Video approval workflow for small agencies",
+    description: "Assign sign-off, cap revision rounds, and get written approval on the right cut.",
+  },
+  {
     to: "/guides/frameio-alternative-davinci-resolve",
     title: "Frame.io alternative for DaVinci Resolve",
     description: "A review workflow for editors who grade and cut in Resolve.",

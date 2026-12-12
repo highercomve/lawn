@@ -22,7 +22,15 @@ const lightModeVars = {
   "--shadow-accent": "rgba(45,90,45,1)",
 } as React.CSSProperties;
 
-export function MarketingLayout({ children }: { children: ReactNode }) {
+export function MarketingLayout({
+  children,
+  navigation = <MarketingNav />,
+  footer = <MarketingFooter />,
+}: {
+  children: ReactNode;
+  navigation?: ReactNode;
+  footer?: ReactNode;
+}) {
   return (
     <div
       className="min-h-screen font-mono selection:bg-[#2d5a2d] selection:text-[#f0f0e8]"
@@ -32,9 +40,9 @@ export function MarketingLayout({ children }: { children: ReactNode }) {
         color: "var(--foreground)",
       }}
     >
-      <MarketingNav />
+      {navigation}
       <main>{children}</main>
-      <MarketingFooter />
+      {footer}
     </div>
   );
 }

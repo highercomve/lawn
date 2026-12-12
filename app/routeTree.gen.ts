@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as DashboardRouteRouteImport } from './routes/dashboard/route'
+import { Route as EsRouteImport } from './routes/es'
 import { Route as MonoRouteImport } from './routes/mono'
 import { Route as PricingRouteImport } from './routes/pricing'
 import { Route as PrivacyRouteImport } from './routes/privacy'
@@ -27,6 +28,7 @@ import { Route as ForAgenciesRouteImport } from './routes/for.agencies'
 import { Route as ForVideoEditorsRouteImport } from './routes/for.video-editors'
 import { Route as GuidesFrameioAlternativeDavinciResolveRouteImport } from './routes/guides.frameio-alternative-davinci-resolve'
 import { Route as GuidesSendVideoToClientForReviewRouteImport } from './routes/guides.send-video-to-client-for-review'
+import { Route as GuidesVideoApprovalWorkflowRouteImport } from './routes/guides.video-approval-workflow'
 import { Route as InviteTokenRouteImport } from './routes/invite.$token'
 import { Route as ShareTokenRouteImport } from './routes/share.$token'
 import { Route as SignInSplatRouteImport } from './routes/sign-in.$'
@@ -57,6 +59,11 @@ const AdminRoute = AdminRouteImport.update({
 const DashboardRouteRoute = DashboardRouteRouteImport.update({
   id: '/dashboard',
   path: '/dashboard',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EsRoute = EsRouteImport.update({
+  id: '/es',
+  path: '/es',
   getParentRoute: () => rootRouteImport,
 } as any)
 const MonoRoute = MonoRouteImport.update({
@@ -134,6 +141,12 @@ const GuidesSendVideoToClientForReviewRoute =
   GuidesSendVideoToClientForReviewRouteImport.update({
     id: '/guides/send-video-to-client-for-review',
     path: '/guides/send-video-to-client-for-review',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const GuidesVideoApprovalWorkflowRoute =
+  GuidesVideoApprovalWorkflowRouteImport.update({
+    id: '/guides/video-approval-workflow',
+    path: '/guides/video-approval-workflow',
     getParentRoute: () => rootRouteImport,
   } as any)
 const InviteTokenRoute = InviteTokenRouteImport.update({
@@ -231,6 +244,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/dashboard': typeof DashboardRouteRouteWithChildren
   '/admin': typeof AdminRoute
+  '/es': typeof EsRoute
   '/mono': typeof MonoRoute
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
@@ -244,6 +258,7 @@ export interface FileRoutesByFullPath {
   '/for/video-editors': typeof ForVideoEditorsRoute
   '/guides/frameio-alternative-davinci-resolve': typeof GuidesFrameioAlternativeDavinciResolveRoute
   '/guides/send-video-to-client-for-review': typeof GuidesSendVideoToClientForReviewRoute
+  '/guides/video-approval-workflow': typeof GuidesVideoApprovalWorkflowRoute
   '/invite/$token': typeof InviteTokenRoute
   '/share/$token': typeof ShareTokenRoute
   '/sign-in/$': typeof SignInSplatRoute
@@ -266,6 +281,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
+  '/es': typeof EsRoute
   '/mono': typeof MonoRoute
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
@@ -278,6 +294,7 @@ export interface FileRoutesByTo {
   '/for/video-editors': typeof ForVideoEditorsRoute
   '/guides/frameio-alternative-davinci-resolve': typeof GuidesFrameioAlternativeDavinciResolveRoute
   '/guides/send-video-to-client-for-review': typeof GuidesSendVideoToClientForReviewRoute
+  '/guides/video-approval-workflow': typeof GuidesVideoApprovalWorkflowRoute
   '/invite/$token': typeof InviteTokenRoute
   '/share/$token': typeof ShareTokenRoute
   '/sign-in/$': typeof SignInSplatRoute
@@ -300,6 +317,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/dashboard': typeof DashboardRouteRouteWithChildren
   '/admin': typeof AdminRoute
+  '/es': typeof EsRoute
   '/mono': typeof MonoRoute
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
@@ -313,6 +331,7 @@ export interface FileRoutesById {
   '/for/video-editors': typeof ForVideoEditorsRoute
   '/guides/frameio-alternative-davinci-resolve': typeof GuidesFrameioAlternativeDavinciResolveRoute
   '/guides/send-video-to-client-for-review': typeof GuidesSendVideoToClientForReviewRoute
+  '/guides/video-approval-workflow': typeof GuidesVideoApprovalWorkflowRoute
   '/invite/$token': typeof InviteTokenRoute
   '/share/$token': typeof ShareTokenRoute
   '/sign-in/$': typeof SignInSplatRoute
@@ -338,6 +357,7 @@ export interface FileRouteTypes {
     | '/'
     | '/dashboard'
     | '/admin'
+    | '/es'
     | '/mono'
     | '/pricing'
     | '/privacy'
@@ -351,6 +371,7 @@ export interface FileRouteTypes {
     | '/for/video-editors'
     | '/guides/frameio-alternative-davinci-resolve'
     | '/guides/send-video-to-client-for-review'
+    | '/guides/video-approval-workflow'
     | '/invite/$token'
     | '/share/$token'
     | '/sign-in/$'
@@ -373,6 +394,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/admin'
+    | '/es'
     | '/mono'
     | '/pricing'
     | '/privacy'
@@ -385,6 +407,7 @@ export interface FileRouteTypes {
     | '/for/video-editors'
     | '/guides/frameio-alternative-davinci-resolve'
     | '/guides/send-video-to-client-for-review'
+    | '/guides/video-approval-workflow'
     | '/invite/$token'
     | '/share/$token'
     | '/sign-in/$'
@@ -406,6 +429,7 @@ export interface FileRouteTypes {
     | '/'
     | '/dashboard'
     | '/admin'
+    | '/es'
     | '/mono'
     | '/pricing'
     | '/privacy'
@@ -419,6 +443,7 @@ export interface FileRouteTypes {
     | '/for/video-editors'
     | '/guides/frameio-alternative-davinci-resolve'
     | '/guides/send-video-to-client-for-review'
+    | '/guides/video-approval-workflow'
     | '/invite/$token'
     | '/share/$token'
     | '/sign-in/$'
@@ -443,6 +468,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   DashboardRouteRoute: typeof DashboardRouteRouteWithChildren
   AdminRoute: typeof AdminRoute
+  EsRoute: typeof EsRoute
   MonoRoute: typeof MonoRoute
   PricingRoute: typeof PricingRoute
   PrivacyRoute: typeof PrivacyRoute
@@ -455,6 +481,7 @@ export interface RootRouteChildren {
   ForVideoEditorsRoute: typeof ForVideoEditorsRoute
   GuidesFrameioAlternativeDavinciResolveRoute: typeof GuidesFrameioAlternativeDavinciResolveRoute
   GuidesSendVideoToClientForReviewRoute: typeof GuidesSendVideoToClientForReviewRoute
+  GuidesVideoApprovalWorkflowRoute: typeof GuidesVideoApprovalWorkflowRoute
   InviteTokenRoute: typeof InviteTokenRoute
   ShareTokenRoute: typeof ShareTokenRoute
   TemplatesVideoClientFeedbackEmailRoute: typeof TemplatesVideoClientFeedbackEmailRoute
@@ -485,6 +512,13 @@ declare module '@tanstack/react-router' {
       path: '/dashboard'
       fullPath: '/dashboard'
       preLoaderRoute: typeof DashboardRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/es': {
+      id: '/es'
+      path: '/es'
+      fullPath: '/es'
+      preLoaderRoute: typeof EsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/mono': {
@@ -590,6 +624,13 @@ declare module '@tanstack/react-router' {
       path: '/guides/send-video-to-client-for-review'
       fullPath: '/guides/send-video-to-client-for-review'
       preLoaderRoute: typeof GuidesSendVideoToClientForReviewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/guides/video-approval-workflow': {
+      id: '/guides/video-approval-workflow'
+      path: '/guides/video-approval-workflow'
+      fullPath: '/guides/video-approval-workflow'
+      preLoaderRoute: typeof GuidesVideoApprovalWorkflowRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/invite/$token': {
@@ -800,6 +841,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   DashboardRouteRoute: DashboardRouteRouteWithChildren,
   AdminRoute: AdminRoute,
+  EsRoute: EsRoute,
   MonoRoute: MonoRoute,
   PricingRoute: PricingRoute,
   PrivacyRoute: PrivacyRoute,
@@ -813,6 +855,7 @@ const rootRouteChildren: RootRouteChildren = {
   GuidesFrameioAlternativeDavinciResolveRoute:
     GuidesFrameioAlternativeDavinciResolveRoute,
   GuidesSendVideoToClientForReviewRoute: GuidesSendVideoToClientForReviewRoute,
+  GuidesVideoApprovalWorkflowRoute: GuidesVideoApprovalWorkflowRoute,
   InviteTokenRoute: InviteTokenRoute,
   ShareTokenRoute: ShareTokenRoute,
   TemplatesVideoClientFeedbackEmailRoute:
