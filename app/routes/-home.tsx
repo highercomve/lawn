@@ -219,6 +219,10 @@ export default function Homepage() {
                   <span className="sm:hidden">Sample review →</span>
                   <span className="hidden sm:inline">Try a sample review →</span>
                 </a>
+                <a href="#tour" className="py-1 underline underline-offset-4">
+                  <span className="sm:hidden">Tour</span>
+                  <span className="hidden sm:inline">Watch the 37s tour</span>
+                </a>
                 <a href="#pricing" className="py-1 underline underline-offset-4">
                   <span className="sm:hidden">Pricing</span>
                   <span className="hidden sm:inline">See pricing</span>
@@ -340,6 +344,25 @@ export default function Homepage() {
               </li>
             ))}
           </ol>
+          <figure id="tour" className="mx-auto mt-12 max-w-5xl scroll-mt-24 md:mt-20">
+            <video
+              className="block aspect-video w-full border-2 border-[#1a1a1a] bg-[#1a1a1a] shadow-[8px_8px_0px_0px_var(--shadow-color)]"
+              src="/tour/cutroom-tour.mp4"
+              poster="/tour/cutroom-tour-poster.jpg"
+              controls
+              playsInline
+              preload="none"
+              width={1920}
+              height={1080}
+            >
+              <a href="/tour/cutroom-tour.mp4">Watch the Cutroom tour (MP4)</a>
+            </video>
+            <figcaption className="mt-5 text-sm leading-relaxed text-[#3a3a36] md:text-base">
+              <strong className="text-[#1a1a1a]">The whole flow in 37 seconds:</strong> an editor
+              uploads a cut and sends the link, the client leaves a note with just their name, and
+              the editor sees it on the exact frame. No sound needed.
+            </figcaption>
+          </figure>
         </div>
       </section>
 
