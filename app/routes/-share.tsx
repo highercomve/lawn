@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { triggerDownload } from "@/lib/download";
-import { formatDuration, formatTimestamp, formatRelativeTime } from "@/lib/utils";
+import { cn, formatDuration, formatTimestamp, formatRelativeTime } from "@/lib/utils";
 import { SAMPLE_REVIEW_TOKEN } from "@/lib/sampleReview";
 import { TRIAL_DAYS } from "@/lib/plans";
 import { useVideoPresence } from "@/lib/useVideoPresence";
@@ -736,7 +736,43 @@ export default function SharePage() {
         </section>
       </main>
 
-      <footer className="mt-8 border-t-2 border-[#1a1a1a] px-6 py-4">
+      {isSample ? null : (
+        <section
+          aria-labelledby="share-cta-title"
+          className="mt-8 border-t-2 border-[#1a1a1a] bg-[#1a1a1a] px-6 py-8 text-[#f0f0e8]"
+        >
+          <div className="mx-auto flex max-w-6xl flex-col gap-5 md:flex-row md:items-center md:justify-between">
+            <div className="max-w-2xl">
+              <h2 id="share-cta-title" className="text-2xl font-black tracking-tight md:text-3xl">
+                Send your own clients a link like this.
+              </h2>
+              <p className="mt-2 text-sm leading-relaxed text-[#f0f0e8]/80 md:text-base">
+                They comment on the exact frame, with no account to create. Try cutroom free for{" "}
+                {TRIAL_DAYS} days, no card needed.
+              </p>
+            </div>
+            <div className="flex shrink-0 flex-col gap-3 sm:flex-row">
+              <Link
+                to="/sign-up"
+                className="inline-flex items-center justify-center border-2 border-[#f0f0e8] bg-[#2d5a2d] px-5 py-3 text-xs font-black tracking-wider whitespace-nowrap text-[#f0f0e8] uppercase hover:bg-[#3a6a3a]"
+              >
+                Start free trial →
+              </Link>
+              <Link
+                to="/"
+                hash="tour"
+                className="inline-flex items-center justify-center border-2 border-[#f0f0e8] px-5 py-3 text-xs font-black tracking-wider whitespace-nowrap text-[#f0f0e8] uppercase hover:bg-[#f0f0e8] hover:text-[#1a1a1a]"
+              >
+                Watch the 37s tour
+              </Link>
+            </div>
+          </div>
+        </section>
+      )}
+
+      <footer
+        className={cn("border-t-2 border-[#1a1a1a] px-6 py-4", isSample ? "mt-8" : "border-t-0")}
+      >
         <div className="mx-auto max-w-6xl text-center text-sm text-[#888]">
           Shared via{" "}
           <Link to="/" preload="intent" className="font-bold text-[#1a1a1a] hover:text-[#2d5a2d]">

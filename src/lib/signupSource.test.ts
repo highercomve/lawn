@@ -27,6 +27,24 @@ test("moving between our own pages isn't a referrer", () => {
   assert.equal(touch.ref, undefined);
 });
 
+test("review links use a default ref and keep only the route in the landing path", () => {
+  const share = firstTouchFrom("https://cutroom.devcrowd.it/share/private-token", "", 1);
+  assert.equal(share.ref, "share-link");
+  assert.equal(share.landingPath, "/share");
+
+  const watch = firstTouchFrom("https://cutroom.devcrowd.it/watch/video-id/", "", 1);
+  assert.equal(watch.ref, "watch-link");
+  assert.equal(watch.landingPath, "/watch");
+});
+
+test("an explicit ref takes precedence on review links", () => {
+  for (const route of ["share", "watch"]) {
+    const touch = firstTouchFrom(`https://cutroom.devcrowd.it/${route}/link-id?ref=partner`, "", 1);
+    assert.equal(touch.ref, "partner");
+    assert.equal(touch.landingPath, `/${route}`);
+  }
+});
+
 test("phones and tablets count as mobile", () => {
   assert.equal(
     deviceKind("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15"),

@@ -301,7 +301,7 @@ export default function WatchPage() {
     <div className="flex h-[100dvh] flex-col bg-[#f0f0e8]">
       {/* Header */}
       <header className="flex flex-shrink-0 items-center justify-between border-b-2 border-[#1a1a1a] bg-[#f0f0e8] px-5 py-3">
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-4 md:min-w-0">
           <Link preload="intent" to="/" aria-label="cutroom home" className="text-[#1a1a1a]">
             <Logo size="sm" />
           </Link>
@@ -352,6 +352,12 @@ export default function WatchPage() {
               </DropdownMenuContent>
             </DropdownMenu>
           )}
+          <Link
+            to="/sign-up"
+            className="hidden font-bold whitespace-nowrap text-[#1a1a1a] underline hover:text-[#2d5a2d] md:inline"
+          >
+            Get review links like this
+          </Link>
           <Button
             variant="outline"
             size="sm"

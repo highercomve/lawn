@@ -24,6 +24,7 @@ function clean(value: string | null, max = 100): string | undefined {
 /** The first touch for a URL and referrer. Exported for tests. */
 export function firstTouchFrom(href: string, referrer: string, now: number): FirstTouch {
   const url = new URL(href);
+  const reviewRoute = /^\/(share|watch)\/[^/]+\/?$/.exec(url.pathname)?.[1];
   let externalReferrer: string | undefined;
   if (referrer) {
     try {
@@ -35,12 +36,12 @@ export function firstTouchFrom(href: string, referrer: string, now: number): Fir
     }
   }
   return {
-    ref: clean(url.searchParams.get("ref")),
+    ref: clean(url.searchParams.get("ref")) ?? (reviewRoute ? `${reviewRoute}-link` : undefined),
     utmSource: clean(url.searchParams.get("utm_source")),
     utmMedium: clean(url.searchParams.get("utm_medium")),
     utmCampaign: clean(url.searchParams.get("utm_campaign")),
     referrer: externalReferrer,
-    landingPath: url.pathname.slice(0, 300),
+    landingPath: reviewRoute ? `/${reviewRoute}` : url.pathname.slice(0, 300),
     firstVisitAt: now,
   };
 }
