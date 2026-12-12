@@ -180,8 +180,8 @@ export default function TeamPage() {
       <DashboardHeader paths={[{ label: team?.slug ?? "team" }]}>
         <DashboardSortControl value={sort} onChange={setSort} />
         {canCreateProject && (
-          <Button variant="flat" onClick={() => setCreateDialogOpen(true)}>
-            <Plus className="h-4 w-4 sm:mr-1.5" />
+          <Button variant="flat" aria-label="New project" onClick={() => setCreateDialogOpen(true)}>
+            <Plus className="h-4 w-4 sm:mr-1.5" aria-hidden="true" />
             <span className="hidden sm:inline">New project</span>
           </Button>
         )}

@@ -840,12 +840,15 @@ export default function ProjectPage({
           )}
         >
           <DashboardSortControl value={sort} onChange={setSort} />
-          <SegmentedControl
-            label="Layout"
-            options={viewModeOptions}
-            value={viewMode}
-            onChange={setViewMode}
-          />
+          {/* Phones get the grid only, so Upload fits on screen. */}
+          <div className="hidden sm:block">
+            <SegmentedControl
+              label="Layout"
+              options={viewModeOptions}
+              value={viewMode}
+              onChange={setViewMode}
+            />
+          </div>
           {canUpload && (
             <button
               type="button"
@@ -860,14 +863,18 @@ export default function ProjectPage({
           {project && (
             <Link
               to={projectAssetsPath(resolvedTeamSlug, activeProjectId)}
-              className="flex h-10 items-center gap-2 border-2 border-[#1a1a1a] px-4 text-sm font-bold tracking-wider text-[#1a1a1a] uppercase transition-colors hover:bg-[#1a1a1a] hover:text-[#f0f0e8]"
+              aria-label="Assets"
+              title="Assets"
+              className="flex h-10 items-center gap-2 border-2 border-[#1a1a1a] px-3 text-sm font-bold tracking-wider text-[#1a1a1a] uppercase transition-colors hover:bg-[#1a1a1a] hover:text-[#f0f0e8] sm:px-4"
             >
-              <FolderOpen className="h-4 w-4" aria-hidden="true" /> Assets
+              <FolderOpen className="h-4 w-4" aria-hidden="true" />
+              <span className="hidden sm:inline">Assets</span>
             </Link>
           )}
           {canUpload && (
             <UploadButton variant="flat" onFilesSelected={handleFilesSelected}>
-              Upload review video
+              <span className="sm:hidden">Upload</span>
+              <span className="hidden sm:inline">Upload review video</span>
             </UploadButton>
           )}
         </div>
