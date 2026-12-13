@@ -59,6 +59,7 @@ import type * as videoPipeline_external from "../videoPipeline/external.js";
 import type * as videoPipeline_mux from "../videoPipeline/mux.js";
 import type * as videoPresence from "../videoPresence.js";
 import type * as videos from "../videos.js";
+import type * as visits from "../visits.js";
 import type * as workspace from "../workspace.js";
 
 import type {
@@ -119,6 +120,7 @@ declare const fullApi: ApiFromModules<{
   "videoPipeline/mux": typeof videoPipeline_mux;
   videoPresence: typeof videoPresence;
   videos: typeof videos;
+  visits: typeof visits;
   workspace: typeof workspace;
 }>;
 

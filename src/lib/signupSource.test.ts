@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { deviceKind, firstTouchFrom } from "./signupSource";
+import { channelKey, deviceKind, firstTouchFrom } from "./signupSource";
 
 test("first touch keeps the campaign tags and the first page", () => {
   const touch = firstTouchFrom(
@@ -54,4 +54,27 @@ test("phones and tablets count as mobile", () => {
     deviceKind("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131"),
     "desktop",
   );
+});
+
+test("channel key prefers ref, then utm, then the referring site, then direct + first segment", () => {
+  assert.equal(
+    channelKey({ ref: "Instagram-DM", utmSource: "x", referrer: "a.com/b" }),
+    "ref:instagram-dm",
+  );
+  assert.equal(channelKey({ utmSource: "News Letter" }), "utm:news-letter");
+  assert.equal(channelKey({ referrer: "www.google.com/search" }), "site:google.com");
+  assert.equal(channelKey({ landingPath: "/es" }), "direct:/es");
+  assert.equal(channelKey({ landingPath: "/guides/video-approval-workflow" }), "direct:/guides");
+  assert.equal(channelKey({ landingPath: "/" }), "direct:/");
+  assert.equal(channelKey({}), "direct:/");
+});
+
+test("channel key for review links comes from their default ref", () => {
+  const touch = firstTouchFrom("https://cutroom.devcrowd.it/share/abc", "", 1);
+  assert.equal(channelKey(touch), "ref:share-link");
+});
+
+test("channel key keeps only safe characters and stays short", () => {
+  const key = channelKey({ ref: `<script>${"x".repeat(200)}` });
+  assert.match(key, /^ref:[a-z0-9._/-]{1,80}$/);
 });

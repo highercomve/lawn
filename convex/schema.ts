@@ -105,6 +105,15 @@ export default defineSchema({
     startedAt: v.number(),
   }).index("by_user", ["userClerkId"]),
 
+  // First visits per channel per day (visits.ts): one counter row per UTC day
+  // and channel key such as "ref:instagram-dm". Anonymous; compared with
+  // signups per channel in the growth report.
+  visitCounts: defineTable({
+    day: v.string(),
+    key: v.string(),
+    count: v.number(),
+  }).index("by_day_and_key", ["day", "key"]),
+
   // One row per signed-in person: where they came from and when they were last
   // seen. Written by activation.touch from the dashboard.
   userActivity: defineTable({

@@ -188,3 +188,38 @@ export const usage = internalQuery({
     };
   },
 });
+
+// First visits per channel key (visits.ts), summed over the last 90 days, 30
+// and 7. Counter rows are one per day and key, so even busy months stay small.
+export const visits = internalQuery({
+  args: { now: v.optional(v.number()) },
+  returns: v.object({
+    truncated: v.boolean(),
+    keys: v.array(
+      v.object({ key: v.string(), last90: v.number(), last30: v.number(), last7: v.number() }),
+    ),
+  }),
+  handler: async (ctx, args) => {
+    const now = args.now ?? Date.now();
+    const dayOf = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+    const since90 = dayOf(now - 89 * DAY);
+    const since30 = dayOf(now - 29 * DAY);
+    const since7 = dayOf(now - 6 * DAY);
+    const rows = await ctx.db
+      .query("visitCounts")
+      .withIndex("by_day_and_key", (q) => q.gte("day", since90))
+      .take(SCAN_CAP + 1);
+    const byKey = new Map<string, { key: string; last90: number; last30: number; last7: number }>();
+    for (const row of rows.slice(0, SCAN_CAP)) {
+      const entry = byKey.get(row.key) ?? { key: row.key, last90: 0, last30: 0, last7: 0 };
+      entry.last90 += row.count;
+      if (row.day >= since30) entry.last30 += row.count;
+      if (row.day >= since7) entry.last7 += row.count;
+      byKey.set(row.key, entry);
+    }
+    return {
+      truncated: rows.length > SCAN_CAP,
+      keys: [...byKey.values()].sort((a, b) => b.last90 - a.last90),
+    };
+  },
+});

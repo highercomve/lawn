@@ -79,6 +79,18 @@ http.route({
 });
 
 // Health check endpoint
+// One anonymous first visit per browser, keyed by channel (visits.ts). Sent
+// with navigator.sendBeacon from the same origin, so no CORS headers.
+http.route({
+  path: "/visit",
+  method: "POST",
+  handler: httpAction(async (ctx, request) => {
+    const body = (await request.text()).slice(0, 200);
+    await ctx.runMutation(internal.visits.record, { key: body });
+    return new Response(null, { status: 204 });
+  }),
+});
+
 http.route({
   path: "/health",
   method: "GET",
