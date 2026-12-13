@@ -16,6 +16,7 @@
 #   scripts/deploy-prod.sh comp <team-slug> <basic|pro|studio|none> [note]
 #                                     give a team a plan without payment
 #   scripts/deploy-prod.sh run <module:function> [json-args]   run an (internal) Convex function
+#   scripts/deploy-prod.sh cli <convex args...>   any Convex CLI command against prod (e.g. env list)
 #   scripts/deploy-prod.sh logs       follow the server logs
 #   scripts/deploy-prod.sh ssh        shell on the server
 #
@@ -262,6 +263,13 @@ case "${1:-deploy}" in
     run_args="${3:-}"
     [ -n "$run_args" ] || run_args='{}'
     convex run "$2" "$run_args"
+    close_tunnel
+    ;;
+  cli)
+    [ $# -ge 2 ] || die "usage: deploy-prod.sh cli <convex args...>  (e.g. env list)"
+    ensure_admin_key
+    open_tunnel
+    convex "${@:2}"
     close_tunnel
     ;;
   logs) remote_compose logs -f --tail 100 ;;

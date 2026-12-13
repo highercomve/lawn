@@ -33,6 +33,7 @@ import type * as lifecycleEmails from "../lifecycleEmails.js";
 import type * as migrations from "../migrations.js";
 import type * as mux from "../mux.js";
 import type * as muxActions from "../muxActions.js";
+import type * as opsStats from "../opsStats.js";
 import type * as planRank from "../planRank.js";
 import type * as polarClient from "../polarClient.js";
 import type * as projectAssetActions from "../projectAssetActions.js";
@@ -92,6 +93,7 @@ declare const fullApi: ApiFromModules<{
   migrations: typeof migrations;
   mux: typeof mux;
   muxActions: typeof muxActions;
+  opsStats: typeof opsStats;
   planRank: typeof planRank;
   polarClient: typeof polarClient;
   projectAssetActions: typeof projectAssetActions;
