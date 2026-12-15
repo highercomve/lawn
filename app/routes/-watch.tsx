@@ -205,6 +205,11 @@ export default function WatchPage() {
     return markers;
   }, [comments]);
 
+  // Writing a note pauses the video, so the note keeps the frame the person
+  // was looking at when they started, not where playback reached by the time
+  // they finish typing.
+  const pausePlayer = () => playerRef.current?.pause();
+
   const handleSubmitComment = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!commentText.trim() || isSubmittingComment) return;
@@ -544,6 +549,7 @@ export default function WatchPage() {
                 <Textarea
                   value={commentText}
                   onChange={(event) => setCommentText(event.target.value)}
+                  onFocus={pausePlayer}
                   placeholder="Leave a comment..."
                   className="min-h-[90px] text-sm"
                 />
@@ -664,6 +670,7 @@ export default function WatchPage() {
                 <Textarea
                   value={commentText}
                   onChange={(event) => setCommentText(event.target.value)}
+                  onFocus={pausePlayer}
                   placeholder="Leave a comment..."
                   className="min-h-[90px] text-sm"
                 />

@@ -308,3 +308,19 @@ test("public player buttons keep their native Space action after mouse clicks", 
   );
   expect((await mediaState(page)).paused).toBe(true);
 });
+
+test("starting a comment pauses the video so the note keeps the frame it was started on", async ({
+  page,
+}) => {
+  await ready(page);
+  await page.locator("video").evaluate((video: HTMLVideoElement) => video.play());
+  await expect.poll(async () => (await mediaState(page)).paused).toBe(false);
+
+  await page.getByLabel("Comment", { exact: true }).click();
+  await expect.poll(async () => (await mediaState(page)).paused).toBe(true);
+  const startedAt = (await mediaState(page)).time;
+
+  await page.getByLabel("Comment", { exact: true }).fill("Swap this shot");
+  await page.waitForTimeout(800);
+  expect((await mediaState(page)).time).toBe(startedAt);
+});

@@ -95,6 +95,7 @@ export type VideoPlaybackIssue =
 
 export interface VideoPlayerHandle {
   seekTo: (time: number, options?: { play?: boolean }) => void;
+  pause: () => void;
 }
 
 const PLAYBACK_RATES = [0.5, 0.75, 1, 1.25, 1.5, 2] as const;
@@ -258,7 +259,9 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
     [applyTime, showControls],
   );
 
-  useImperativeHandle(ref, () => ({ seekTo }), [seekTo]);
+  const pause = useCallback(() => shuttleRef.current?.pause(), []);
+
+  useImperativeHandle(ref, () => ({ seekTo, pause }), [seekTo, pause]);
 
   const handleSeekBy = useCallback(
     (delta: number) => {

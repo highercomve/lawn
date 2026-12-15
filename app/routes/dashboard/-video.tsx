@@ -855,6 +855,11 @@ export default function VideoPage() {
     }
   }, [getDownloadUrl, video, resolvedVideoId]);
 
+  // Writing a note pauses the video, so the note keeps the frame the person
+  // was looking at when they started, not where playback reached by the time
+  // they finish typing.
+  const pausePlayer = useCallback(() => playerRef.current?.pause(), [playerRef]);
+
   const handleTimestampClick = useCallback(
     (time: number) => {
       playerRef.current?.seekTo(time);
@@ -1565,6 +1570,7 @@ export default function VideoPage() {
               <CommentInput
                 videoId={resolvedVideoId}
                 timestampSeconds={currentTime}
+                onStart={pausePlayer}
                 showTimestamp
                 variant="seamless"
               />
@@ -1623,6 +1629,7 @@ export default function VideoPage() {
               <CommentInput
                 videoId={resolvedVideoId}
                 timestampSeconds={currentTime}
+                onStart={pausePlayer}
                 showTimestamp
                 variant="seamless"
               />

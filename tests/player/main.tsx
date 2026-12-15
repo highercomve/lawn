@@ -1,6 +1,6 @@
 import { createRoot } from "react-dom/client";
-import { useState } from "react";
-import { VideoPlayer } from "../../src/components/video-player/VideoPlayer";
+import { useRef, useState } from "react";
+import { VideoPlayer, type VideoPlayerHandle } from "../../src/components/video-player/VideoPlayer";
 import { VideoEditorLayout } from "../../src/components/video-player/VideoEditorLayout";
 import "../../app/app.css";
 
@@ -9,6 +9,7 @@ function Harness() {
   const [commentsVisible, setCommentsVisible] = useState(true);
   const [source, setSource] = useState("preview");
   const [, setTime] = useState(0);
+  const playerRef = useRef<VideoPlayerHandle>(null);
   return (
     <div style={{ height: "80dvh", margin: 40 }}>
       <VideoEditorLayout theaterMode={theaterMode}>
@@ -24,6 +25,7 @@ function Harness() {
         </header>
         <div className="flex min-h-0 flex-1">
           <VideoPlayer
+            ref={playerRef}
             src={`/sample.mp4?source=${source}`}
             controlsBelow
             editorControls={!location.search.includes("public")}
@@ -46,6 +48,7 @@ function Harness() {
               <span className="block font-medium">Comment</span>
               <input
                 aria-label="Comment"
+                onFocus={() => playerRef.current?.pause()}
                 className="w-full rounded-md border border-[var(--border-subtle)] bg-[var(--background)] px-3 py-2 text-[var(--foreground)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
               />
             </label>
