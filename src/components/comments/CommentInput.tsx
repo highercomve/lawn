@@ -14,6 +14,9 @@ interface CommentInputProps {
   parentId?: Id<"comments">;
   onSubmit?: () => void;
   onCancel?: () => void;
+  // Called when the person starts writing; the video page pauses the player
+  // here so the note lands on the frame they were looking at.
+  onStart?: () => void;
   autoFocus?: boolean;
   placeholder?: string;
   showTimestamp?: boolean;
@@ -26,6 +29,7 @@ export function CommentInput({
   parentId,
   onSubmit,
   onCancel,
+  onStart,
   autoFocus = false,
   placeholder,
   showTimestamp = false,
@@ -95,6 +99,7 @@ export function CommentInput({
         value={text}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={handleKeyDown}
+        onFocus={onStart}
         placeholder={finalPlaceholder}
         autoFocus={autoFocus}
         className={

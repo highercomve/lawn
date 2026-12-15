@@ -319,6 +319,11 @@ export default function SharePage() {
     return markers;
   }, [shownComments]);
 
+  // Writing a note pauses the video, so the note keeps the frame the person
+  // was looking at when they started, not where playback reached by the time
+  // they finish typing.
+  const pausePlayer = () => playerRef.current?.pause();
+
   const handleSubmitComment = async (event: React.FormEvent) => {
     event.preventDefault();
     const name = guestName.trim();
@@ -640,6 +645,7 @@ export default function SharePage() {
                 <Input
                   value={guestName}
                   onChange={(event) => setGuestName(event.target.value)}
+                  onFocus={pausePlayer}
                   placeholder="Your name"
                   aria-label="Your name"
                   autoComplete="name"
@@ -649,6 +655,7 @@ export default function SharePage() {
               <Textarea
                 value={commentText}
                 onChange={(event) => setCommentText(event.target.value)}
+                onFocus={pausePlayer}
                 placeholder="Leave a comment..."
                 aria-label={`Comment at ${formatTimestamp(currentTime)}`}
                 className="min-h-[90px]"
