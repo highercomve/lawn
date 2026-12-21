@@ -76,3 +76,21 @@ export const FRAMEIO_PLANS = {
     extraStoragePerMemberTb: 2,
   },
 } as const;
+
+// Vimeo, checked 2026-12-21. Vimeo's Plan Usage Policy (updated 2026-06-30) says accounts
+// "used by or for a company, team, ..." must use a business plan. PetaPixel (2026-09-04)
+// reported that accounts Vimeo identifies as business use move to the Studio plan at
+// $400/month billed yearly, with 30 days' notice. Vimeo's Studio help page lists the seats
+// and storage but no price, so the price is cited to PetaPixel.
+export const VIMEO_CHECKED = "December 2026";
+export const VIMEO_POLICY_URL = "https://vimeo.com/legal/policies/plan-usage";
+export const VIMEO_STUDIO_HELP_URL =
+  "https://help.vimeo.com/hc/en-us/articles/47197205924241-About-the-Vimeo-Studio-plan";
+export const VIMEO_STUDIO_REPORT_URL =
+  "https://petapixel.com/2026/09/04/vimeo-can-decide-to-change-your-plan-and-force-you-to-pay-5x-more/";
+export const VIMEO_STUDIO = {
+  pricePerMonthYearlyUsd: 400,
+  seatsIncluded: 10,
+  maxTeamMembers: 200,
+  managedStorageTb: 10,
+} as const;

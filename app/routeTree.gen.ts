@@ -19,6 +19,7 @@ import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as SignUpRouteImport } from './routes/sign-up'
 import { Route as CompareFrameioRouteImport } from './routes/compare.frameio'
+import { Route as CompareVimeoReviewRouteImport } from './routes/compare.vimeo-review'
 import { Route as CompareWipsterRouteImport } from './routes/compare.wipster'
 import { Route as DashboardIndexRouteImport } from './routes/dashboard/index'
 import { Route as DashboardTeamSlugRouteImport } from './routes/dashboard/$teamSlug'
@@ -94,6 +95,11 @@ const SignUpRoute = SignUpRouteImport.update({
 const CompareFrameioRoute = CompareFrameioRouteImport.update({
   id: '/compare/frameio',
   path: '/compare/frameio',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CompareVimeoReviewRoute = CompareVimeoReviewRouteImport.update({
+  id: '/compare/vimeo-review',
+  path: '/compare/vimeo-review',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CompareWipsterRoute = CompareWipsterRouteImport.update({
@@ -251,6 +257,7 @@ export interface FileRoutesByFullPath {
   '/sign-in': typeof SignInRouteWithChildren
   '/sign-up': typeof SignUpRouteWithChildren
   '/compare/frameio': typeof CompareFrameioRoute
+  '/compare/vimeo-review': typeof CompareVimeoReviewRoute
   '/compare/wipster': typeof CompareWipsterRoute
   '/dashboard/$teamSlug': typeof DashboardTeamSlugRouteWithChildren
   '/desktop/link': typeof DesktopLinkRoute
@@ -288,6 +295,7 @@ export interface FileRoutesByTo {
   '/sign-in': typeof SignInRouteWithChildren
   '/sign-up': typeof SignUpRouteWithChildren
   '/compare/frameio': typeof CompareFrameioRoute
+  '/compare/vimeo-review': typeof CompareVimeoReviewRoute
   '/compare/wipster': typeof CompareWipsterRoute
   '/desktop/link': typeof DesktopLinkRoute
   '/for/agencies': typeof ForAgenciesRoute
@@ -324,6 +332,7 @@ export interface FileRoutesById {
   '/sign-in': typeof SignInRouteWithChildren
   '/sign-up': typeof SignUpRouteWithChildren
   '/compare/frameio': typeof CompareFrameioRoute
+  '/compare/vimeo-review': typeof CompareVimeoReviewRoute
   '/compare/wipster': typeof CompareWipsterRoute
   '/dashboard/$teamSlug': typeof DashboardTeamSlugRouteWithChildren
   '/desktop/link': typeof DesktopLinkRoute
@@ -364,6 +373,7 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/sign-up'
     | '/compare/frameio'
+    | '/compare/vimeo-review'
     | '/compare/wipster'
     | '/dashboard/$teamSlug'
     | '/desktop/link'
@@ -401,6 +411,7 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/sign-up'
     | '/compare/frameio'
+    | '/compare/vimeo-review'
     | '/compare/wipster'
     | '/desktop/link'
     | '/for/agencies'
@@ -436,6 +447,7 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/sign-up'
     | '/compare/frameio'
+    | '/compare/vimeo-review'
     | '/compare/wipster'
     | '/dashboard/$teamSlug'
     | '/desktop/link'
@@ -475,6 +487,7 @@ export interface RootRouteChildren {
   SignInRoute: typeof SignInRouteWithChildren
   SignUpRoute: typeof SignUpRouteWithChildren
   CompareFrameioRoute: typeof CompareFrameioRoute
+  CompareVimeoReviewRoute: typeof CompareVimeoReviewRoute
   CompareWipsterRoute: typeof CompareWipsterRoute
   DesktopLinkRoute: typeof DesktopLinkRoute
   ForAgenciesRoute: typeof ForAgenciesRoute
@@ -561,6 +574,13 @@ declare module '@tanstack/react-router' {
       path: '/compare/frameio'
       fullPath: '/compare/frameio'
       preLoaderRoute: typeof CompareFrameioRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/compare/vimeo-review': {
+      id: '/compare/vimeo-review'
+      path: '/compare/vimeo-review'
+      fullPath: '/compare/vimeo-review'
+      preLoaderRoute: typeof CompareVimeoReviewRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/compare/wipster': {
@@ -848,6 +868,7 @@ const rootRouteChildren: RootRouteChildren = {
   SignInRoute: SignInRouteWithChildren,
   SignUpRoute: SignUpRouteWithChildren,
   CompareFrameioRoute: CompareFrameioRoute,
+  CompareVimeoReviewRoute: CompareVimeoReviewRoute,
   CompareWipsterRoute: CompareWipsterRoute,
   DesktopLinkRoute: DesktopLinkRoute,
   ForAgenciesRoute: ForAgenciesRoute,

@@ -66,6 +66,14 @@ export function MarketingFooter() {
                   cutroom vs Wipster
                 </Link>
               </li>
+              <li>
+                <Link
+                  to="/compare/vimeo-review"
+                  className="inline-block py-2.5 transition-colors hover:text-[#7cb87c]"
+                >
+                  cutroom vs Vimeo review
+                </Link>
+              </li>
             </ul>
           </div>
           <div>
