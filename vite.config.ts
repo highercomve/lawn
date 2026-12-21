@@ -39,6 +39,7 @@ export default defineConfig({
         { path: "/es" },
         { path: "/compare/frameio" },
         { path: "/compare/wipster" },
+        { path: "/compare/vimeo-review" },
         { path: "/for/video-editors" },
         { path: "/for/agencies" },
         { path: "/pricing" },
