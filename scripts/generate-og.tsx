@@ -131,6 +131,16 @@ const images: { name: string; jsx: ReturnType<typeof TextOverlay> }[] = [
     ),
   },
   {
+    name: "compare-vimeo-review",
+    jsx: (
+      <TextOverlay
+        title="Vimeo review links vs cutroom"
+        titleSize={80}
+        subtitle="Only the review part. From $9/month, whole team."
+      />
+    ),
+  },
+  {
     name: "for-editors",
     jsx: (
       <TextOverlay
