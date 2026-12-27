@@ -18,6 +18,7 @@ import { useVideoUploadManager, type ManagedUploadItem } from "./-useVideoUpload
 import { DashboardUploadProvider } from "@/lib/dashboardUploadContext";
 import { videoPath, watchPath } from "@/lib/routes";
 import { useHeldWhileLoading } from "@/lib/useHeldWhileLoading";
+import { prewarmProject } from "./-project.data";
 import { prewarmVideo } from "./-video.data";
 import { resolveDashboardAccess } from "@/lib/dashboardAccess";
 import { CommandPaletteProvider } from "@/lib/commandPalette";
@@ -378,6 +379,7 @@ export default function DashboardLayout() {
   const { isLoaded, userId } = useAuth();
   const { isLoading: isConvexAuthLoading, isAuthenticated: isConvexAuthenticated } =
     useConvexAuth();
+  const convex = useConvex();
   const location = useLocation();
   const { pathname, searchStr } = location;
   const params = useParams({ strict: false });
@@ -386,7 +388,7 @@ export default function DashboardLayout() {
   const rawVideoId = typeof params.videoId === "string" ? params.videoId : undefined;
   const publicPlaybackId = useQuery(
     api.videos.getPublicIdByVideoId,
-    rawVideoId ? { videoId: rawVideoId } : "skip",
+    rawVideoId ? { videoId: rawVideoId, teamSlug, projectId: rawProjectId } : "skip",
   );
   const contextRequired = Boolean(teamSlug || rawProjectId || rawVideoId);
   // Held briefly while a new route's context loads so fast switches don't flash "Checking access".
@@ -403,6 +405,17 @@ export default function DashboardLayout() {
         : "skip",
     ),
   );
+  // On a cold open (a link from an email) the page only mounts once the access
+  // check is back. Start its queries now instead of after it.
+  useEffect(() => {
+    if (!isConvexAuthenticated || !teamSlug || !rawProjectId) return;
+    const projectId = rawProjectId as Id<"projects">;
+    if (rawVideoId) {
+      void prewarmVideo(convex, { teamSlug, projectId, videoId: rawVideoId as Id<"videos"> });
+    } else {
+      void prewarmProject(convex, { teamSlug, projectId });
+    }
+  }, [convex, isConvexAuthenticated, rawProjectId, rawVideoId, teamSlug]);
   const access = resolveDashboardAccess({
     clerkLoaded: isLoaded,
     hasClerkUser: Boolean(userId),

@@ -39,6 +39,8 @@ test("J/K/L, held keys, frame steps, Space, mute, fullscreen and browser shortcu
   await page.keyboard.up("l");
   expect((await mediaState(page)).rate).toBe(4);
   await page.keyboard.press("k");
+  // Chromium moves the time to the last frame it showed once the pause is through.
+  await page.waitForTimeout(100);
   const stopped = (await mediaState(page)).time;
   await page.keyboard.press("k");
   await page.waitForTimeout(150);

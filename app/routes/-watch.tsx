@@ -5,6 +5,7 @@ import { useUser } from "@clerk/tanstack-react-start";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { VideoPlayer, type VideoPlayerHandle } from "@/components/video-player/VideoPlayer";
 import { Button } from "@/components/ui/button";
+import { FormError } from "@/components/ui/form-error";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import {
@@ -16,10 +17,11 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { CommentText } from "@/components/comments/CommentText";
+import { PublicCommentList } from "@/components/comments/PublicCommentList";
 import { triggerDownload } from "@/lib/download";
+import { getErrorMessage } from "@/lib/errorMessage";
 import { watchPath } from "@/lib/routes";
-import { cn, formatDuration, formatTimestamp, formatRelativeTime } from "@/lib/utils";
+import { cn, formatDuration } from "@/lib/utils";
 import {
   AlertCircle,
   Layers3,
@@ -31,23 +33,14 @@ import {
   X,
 } from "lucide-react";
 import { useSidebarCollapsed } from "@/lib/useSidebarCollapsed";
-import {
-  prefetchHlsRuntime,
-  selectMuxPlaybackSource,
-  type MuxPlaybackRecovery,
-} from "@/lib/muxPlayback";
+import { getReviewPlaybackId } from "@/lib/muxPlayback";
+import { getCommentMarkers } from "@/lib/commentMarkers";
+import { usePlaybackClock } from "@/lib/playbackClock";
+import { usePlaybackSession } from "@/lib/usePlaybackSession";
+import { PlaybackNotice, PlaybackPlaceholder } from "@/components/video-player/PlaybackStatus";
+import { PlaybackTimestamp } from "@/components/video-player/PlaybackTimestamp";
 import { useWatchData } from "./-watch.data";
 import { Logo } from "@/components/Logo";
-
-type PlaybackRecoveryRequest = {
-  scopeKey: string;
-  playbackId: string;
-  revision: number;
-};
-
-type PlaybackRecoveryError = PlaybackRecoveryRequest & {
-  message: string;
-};
 
 export default function WatchPage() {
   const params = useParams({ strict: false });
@@ -60,12 +53,7 @@ export default function WatchPage() {
   const getDownloadUrl = useAction(api.videoActions.getPublicDownloadUrl);
 
   const { videoData, versions, comments } = useWatchData({ publicId });
-  const [playbackRecovery, setPlaybackRecovery] = useState<MuxPlaybackRecovery | null>(null);
-  const [playbackRequest, setPlaybackRequest] = useState<PlaybackRecoveryRequest | null>(null);
-  const [playbackRecoveryError, setPlaybackRecoveryError] = useState<PlaybackRecoveryError | null>(
-    null,
-  );
-  const [currentTime, setCurrentTime] = useState(0);
+  const clock = usePlaybackClock(publicId);
   const [commentText, setCommentText] = useState("");
   const [isSubmittingComment, setIsSubmittingComment] = useState(false);
   const [commentError, setCommentError] = useState<string | null>(null);
@@ -74,136 +62,23 @@ export default function WatchPage() {
   const [mobileCommentsOpen, setMobileCommentsOpen] = useState(false);
   const [sidebarCollapsed, toggleSidebarCollapsed] = useSidebarCollapsed();
   const playerRef = useRef<VideoPlayerHandle | null>(null);
-  const bucketPlaybackId = videoData?.video?.bucketPlayback
-    ? "bucket:" + videoData.video.bucketPlayback.prefix
-    : null;
-  const muxPlaybackId = bucketPlaybackId ?? videoData?.video?.muxPlaybackId ?? null;
-  const playbackSource = selectMuxPlaybackSource({
+  const playback = usePlaybackSession({
     scopeKey: publicId,
-    playbackId: muxPlaybackId,
-    recovery: playbackRecovery,
+    playbackId: getReviewPlaybackId(videoData?.video),
+    loadSession: (scopeKey) => getPlaybackSession({ publicId: scopeKey }),
   });
-  const activePlaybackRequest =
-    playbackRequest != null &&
-    playbackRequest.scopeKey === publicId &&
-    playbackRequest.playbackId === muxPlaybackId
-      ? playbackRequest
-      : null;
-  const activePlaybackError =
-    playbackRecoveryError != null &&
-    playbackRecoveryError.scopeKey === publicId &&
-    playbackRecoveryError.playbackId === muxPlaybackId
-      ? playbackRecoveryError.message
-      : null;
-  const isLoadingPlayback = activePlaybackRequest !== null;
-
-  useEffect(() => {
-    if (!muxPlaybackId) return;
-    prefetchHlsRuntime();
-  }, [muxPlaybackId]);
-
-  const requestPlaybackRecovery = useCallback(() => {
-    if (!muxPlaybackId) return;
-    setPlaybackRecoveryError(null);
-    setPlaybackRequest((request) => {
-      if (
-        request != null &&
-        request.scopeKey === publicId &&
-        request.playbackId === muxPlaybackId
-      ) {
-        return request;
-      }
-      return {
-        scopeKey: publicId,
-        playbackId: muxPlaybackId,
-        revision: (playbackSource?.revision ?? 0) + 1,
-      };
-    });
-  }, [muxPlaybackId, playbackSource?.revision, publicId]);
-
-  useEffect(() => {
-    if (!bucketPlaybackId) return;
-    setPlaybackRequest({ scopeKey: publicId, playbackId: bucketPlaybackId, revision: 1 });
-  }, [publicId, bucketPlaybackId]);
-
-  const handlePlaybackIssue = useCallback(() => {
-    if (!muxPlaybackId || !playbackSource || activePlaybackRequest) return;
-    if (playbackSource.revision > 0) {
-      setPlaybackRecoveryError({
-        scopeKey: publicId,
-        playbackId: muxPlaybackId,
-        revision: playbackSource.revision,
-        message: "Unable to load the stream.",
-      });
-      return;
-    }
-    requestPlaybackRecovery();
-  }, [activePlaybackRequest, muxPlaybackId, playbackSource, publicId, requestPlaybackRecovery]);
-
-  useEffect(() => {
-    if (!activePlaybackRequest) return;
-
-    let cancelled = false;
-    const request = activePlaybackRequest;
-
-    void getPlaybackSession({ publicId })
-      .then((session) => {
-        if (cancelled) return;
-        setPlaybackRecovery({
-          ...request,
-          ...session,
-        });
-        setPlaybackRecoveryError(null);
-      })
-      .catch(() => {
-        if (cancelled) return;
-        setPlaybackRecoveryError({
-          ...request,
-          message: "Unable to load playback session.",
-        });
-      })
-      .finally(() => {
-        if (cancelled) return;
-        setPlaybackRequest((current) =>
-          current != null &&
-          current.scopeKey === request.scopeKey &&
-          current.playbackId === request.playbackId &&
-          current.revision === request.revision
-            ? null
-            : current,
-        );
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [activePlaybackRequest, getPlaybackSession, publicId]);
 
   useEffect(() => {
     setIsDownloading(false);
     setDownloadError(null);
   }, [publicId]);
 
-  const flattenedComments = useMemo(() => {
-    if (!comments) return [] as Array<{ _id: string; timestampSeconds: number; resolved: boolean }>;
+  const commentMarkers = useMemo(() => getCommentMarkers(comments), [comments]);
 
-    const markers: Array<{ _id: string; timestampSeconds: number; resolved: boolean }> = [];
-    for (const comment of comments) {
-      markers.push({
-        _id: comment._id,
-        timestampSeconds: comment.timestampSeconds,
-        resolved: comment.resolved,
-      });
-      for (const reply of comment.replies) {
-        markers.push({
-          _id: reply._id,
-          timestampSeconds: reply.timestampSeconds,
-          resolved: reply.resolved,
-        });
-      }
-    }
-    return markers;
-  }, [comments]);
+  const handleTimeUpdate = (time: number) => {
+    clock.set(time);
+    playback.reportTime(time);
+  };
 
   // Writing a note pauses the video, so the note keeps the frame the person
   // was looking at when they started, not where playback reached by the time
@@ -220,11 +95,11 @@ export default function WatchPage() {
       await createComment({
         publicId,
         text: commentText.trim(),
-        timestampSeconds: currentTime,
+        timestampSeconds: clock.get(),
       });
       setCommentText("");
-    } catch {
-      setCommentError("Failed to post comment.");
+    } catch (error) {
+      setCommentError(getErrorMessage(error, "Couldn't post your comment. Try again."));
     } finally {
       setIsSubmittingComment(false);
     }
@@ -240,9 +115,7 @@ export default function WatchPage() {
       triggerDownload(result.url, result.filename);
     } catch (error) {
       console.error("Failed to prepare public download:", error);
-      setDownloadError(
-        error instanceof Error ? error.message : "Unable to prepare this download right now.",
-      );
+      setDownloadError(getErrorMessage(error, "Unable to prepare this download right now."));
     } finally {
       setIsDownloading(false);
     }
@@ -301,6 +174,43 @@ export default function WatchPage() {
   }
 
   const video = videoData.video;
+  // Shown in the sidebar and in the mobile overlay.
+  const commentComposer =
+    isUserLoaded && user ? (
+      <form onSubmit={handleSubmitComment} className="space-y-2">
+        <div className="flex items-center gap-2 text-xs text-[#666]">
+          <Clock className="h-3.5 w-3.5" />
+          Comment at <PlaybackTimestamp clock={clock} />
+        </div>
+        <Textarea
+          value={commentText}
+          onChange={(event) => setCommentText(event.target.value)}
+          onFocus={pausePlayer}
+          placeholder="Leave a comment..."
+          className="min-h-[90px] text-sm"
+        />
+        <FormError message={commentError} className="text-xs" />
+        <Button
+          type="submit"
+          size="sm"
+          disabled={!commentText.trim() || isSubmittingComment}
+          className="w-full"
+        >
+          <MessageSquare className="mr-1.5 h-4 w-4" />
+          {isSubmittingComment ? "Posting..." : "Post comment"}
+        </Button>
+      </form>
+    ) : (
+      <a
+        href={`/sign-in?redirect_url=${encodeURIComponent(`/watch/${publicId}`)}`}
+        className="block"
+      >
+        <Button className="w-full">
+          <MessageSquare className="mr-1.5 h-4 w-4" />
+          Sign in to comment
+        </Button>
+      </a>
+    );
 
   return (
     <div className="flex h-[100dvh] flex-col bg-[#f0f0e8]">
@@ -418,30 +328,17 @@ export default function WatchPage() {
             </div>
           ) : null}
 
-          {playbackSource ? (
+          {playback.source ? (
             <>
-              {isLoadingPlayback || activePlaybackError ? (
-                <div
-                  className="flex flex-shrink-0 items-center justify-between gap-3 bg-[#2a2114] px-4 py-2 text-sm text-[#fff1d5]"
-                  role="status"
-                  aria-live="polite"
-                >
-                  <span>{isLoadingPlayback ? "Repairing playback…" : activePlaybackError}</span>
-                  {activePlaybackError && !isLoadingPlayback ? (
-                    <Button variant="outline" size="sm" onClick={requestPlaybackRecovery}>
-                      Retry
-                    </Button>
-                  ) : null}
-                </div>
-              ) : null}
+              <PlaybackNotice playback={playback} />
               <VideoPlayer
                 ref={playerRef}
-                src={playbackSource.url}
-                sourceRevision={playbackSource.revision}
-                poster={playbackSource.posterUrl}
-                comments={flattenedComments}
-                onTimeUpdate={setCurrentTime}
-                onPlaybackIssue={handlePlaybackIssue}
+                src={playback.source.url}
+                sourceRevision={playback.source.revision}
+                poster={playback.source.posterUrl}
+                comments={commentMarkers}
+                onTimeUpdate={handleTimeUpdate}
+                onPlaybackIssue={playback.reportIssue}
                 allowDownload={false}
                 controlsBelow
               />
@@ -449,11 +346,7 @@ export default function WatchPage() {
           ) : (
             <div className="flex flex-1 items-center justify-center">
               <div className="flex flex-col items-center gap-3 text-white">
-                <div className="h-8 w-8 animate-spin rounded-full border-2 border-white/20 border-t-white/80" />
-                <p className="text-sm font-medium text-white/85">
-                  {activePlaybackError ??
-                    (isLoadingPlayback ? "Loading stream..." : "Preparing stream...")}
-                </p>
+                <PlaybackPlaceholder playback={playback} />
               </div>
             </div>
           )}
@@ -481,100 +374,14 @@ export default function WatchPage() {
           </div>
 
           <div className="flex-1 space-y-4 overflow-y-auto p-4">
-            {comments === undefined ? (
-              <p className="text-sm text-[#888]">Loading comments...</p>
-            ) : comments.length === 0 ? (
-              <p className="text-sm text-[#888]">No comments yet.</p>
-            ) : (
-              <div className="space-y-3">
-                {comments.map((comment) => (
-                  <article key={comment._id} className="border-2 border-[#1a1a1a] bg-[#f0f0e8] p-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="text-sm font-bold text-[#1a1a1a]">{comment.userName}</div>
-                      <button
-                        type="button"
-                        className="font-mono text-xs text-[#2d5a2d] hover:text-[#1a1a1a]"
-                        onClick={() =>
-                          playerRef.current?.seekTo(comment.timestampSeconds, { play: true })
-                        }
-                      >
-                        {formatTimestamp(comment.timestampSeconds)}
-                      </button>
-                    </div>
-                    <p className="mt-1 text-sm break-words whitespace-pre-wrap text-[#1a1a1a]">
-                      <CommentText text={comment.text} />
-                    </p>
-                    <p className="mt-1 text-[11px] text-[#888]">
-                      {formatRelativeTime(comment._creationTime)}
-                    </p>
-
-                    {comment.replies.length > 0 ? (
-                      <div className="mt-3 ml-4 space-y-2 border-l-2 border-[#1a1a1a] pl-3">
-                        {comment.replies.map((reply) => (
-                          <div key={reply._id} className="text-sm">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="font-bold text-[#1a1a1a]">{reply.userName}</span>
-                              <button
-                                type="button"
-                                className="font-mono text-xs text-[#2d5a2d] hover:text-[#1a1a1a]"
-                                onClick={() =>
-                                  playerRef.current?.seekTo(reply.timestampSeconds, {
-                                    play: true,
-                                  })
-                                }
-                              >
-                                {formatTimestamp(reply.timestampSeconds)}
-                              </button>
-                            </div>
-                            <p className="break-words whitespace-pre-wrap text-[#1a1a1a]">
-                              <CommentText text={reply.text} />
-                            </p>
-                          </div>
-                        ))}
-                      </div>
-                    ) : null}
-                  </article>
-                ))}
-              </div>
-            )}
+            <PublicCommentList
+              comments={comments}
+              onSeek={(seconds) => playerRef.current?.seekTo(seconds, { play: true })}
+            />
           </div>
 
           <div className="flex-shrink-0 border-t-2 border-[#1a1a1a] bg-[#f0f0e8] p-4">
-            {isUserLoaded && user ? (
-              <form onSubmit={handleSubmitComment} className="space-y-2">
-                <div className="flex items-center gap-2 text-xs text-[#666]">
-                  <Clock className="h-3.5 w-3.5" />
-                  Comment at {formatTimestamp(currentTime)}
-                </div>
-                <Textarea
-                  value={commentText}
-                  onChange={(event) => setCommentText(event.target.value)}
-                  onFocus={pausePlayer}
-                  placeholder="Leave a comment..."
-                  className="min-h-[90px] text-sm"
-                />
-                {commentError ? <p className="text-xs text-[#dc2626]">{commentError}</p> : null}
-                <Button
-                  type="submit"
-                  size="sm"
-                  disabled={!commentText.trim() || isSubmittingComment}
-                  className="w-full"
-                >
-                  <MessageSquare className="mr-1.5 h-4 w-4" />
-                  {isSubmittingComment ? "Posting..." : "Post comment"}
-                </Button>
-              </form>
-            ) : (
-              <a
-                href={`/sign-in?redirect_url=${encodeURIComponent(`/watch/${publicId}`)}`}
-                className="block"
-              >
-                <Button className="w-full">
-                  <MessageSquare className="mr-1.5 h-4 w-4" />
-                  Sign in to comment
-                </Button>
-              </a>
-            )}
+            {commentComposer}
           </div>
         </aside>
       </div>
@@ -602,100 +409,17 @@ export default function WatchPage() {
           </div>
 
           <div className="flex-1 space-y-4 overflow-y-auto p-4">
-            {comments === undefined ? (
-              <p className="text-sm text-[#888]">Loading comments...</p>
-            ) : comments.length === 0 ? (
-              <p className="text-sm text-[#888]">No comments yet.</p>
-            ) : (
-              <div className="space-y-3">
-                {comments.map((comment) => (
-                  <article key={comment._id} className="border-2 border-[#1a1a1a] bg-[#f0f0e8] p-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="text-sm font-bold text-[#1a1a1a]">{comment.userName}</div>
-                      <button
-                        type="button"
-                        className="font-mono text-xs text-[#2d5a2d] hover:text-[#1a1a1a]"
-                        onClick={() => {
-                          playerRef.current?.seekTo(comment.timestampSeconds, { play: true });
-                          setMobileCommentsOpen(false);
-                        }}
-                      >
-                        {formatTimestamp(comment.timestampSeconds)}
-                      </button>
-                    </div>
-                    <p className="mt-1 text-sm break-words whitespace-pre-wrap text-[#1a1a1a]">
-                      <CommentText text={comment.text} />
-                    </p>
-                    <p className="mt-1 text-[11px] text-[#888]">
-                      {formatRelativeTime(comment._creationTime)}
-                    </p>
-
-                    {comment.replies.length > 0 ? (
-                      <div className="mt-3 ml-4 space-y-2 border-l-2 border-[#1a1a1a] pl-3">
-                        {comment.replies.map((reply) => (
-                          <div key={reply._id} className="text-sm">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="font-bold text-[#1a1a1a]">{reply.userName}</span>
-                              <button
-                                type="button"
-                                className="font-mono text-xs text-[#2d5a2d] hover:text-[#1a1a1a]"
-                                onClick={() => {
-                                  playerRef.current?.seekTo(reply.timestampSeconds, { play: true });
-                                  setMobileCommentsOpen(false);
-                                }}
-                              >
-                                {formatTimestamp(reply.timestampSeconds)}
-                              </button>
-                            </div>
-                            <p className="break-words whitespace-pre-wrap text-[#1a1a1a]">
-                              <CommentText text={reply.text} />
-                            </p>
-                          </div>
-                        ))}
-                      </div>
-                    ) : null}
-                  </article>
-                ))}
-              </div>
-            )}
+            <PublicCommentList
+              comments={comments}
+              onSeek={(seconds) => {
+                playerRef.current?.seekTo(seconds, { play: true });
+                setMobileCommentsOpen(false);
+              }}
+            />
           </div>
 
           <div className="pb-safe flex-shrink-0 border-t-2 border-[#1a1a1a] bg-[#f0f0e8] p-4">
-            {isUserLoaded && user ? (
-              <form onSubmit={handleSubmitComment} className="space-y-2">
-                <div className="flex items-center gap-2 text-xs text-[#666]">
-                  <Clock className="h-3.5 w-3.5" />
-                  Comment at {formatTimestamp(currentTime)}
-                </div>
-                <Textarea
-                  value={commentText}
-                  onChange={(event) => setCommentText(event.target.value)}
-                  onFocus={pausePlayer}
-                  placeholder="Leave a comment..."
-                  className="min-h-[90px] text-sm"
-                />
-                {commentError ? <p className="text-xs text-[#dc2626]">{commentError}</p> : null}
-                <Button
-                  type="submit"
-                  size="sm"
-                  disabled={!commentText.trim() || isSubmittingComment}
-                  className="w-full"
-                >
-                  <MessageSquare className="mr-1.5 h-4 w-4" />
-                  {isSubmittingComment ? "Posting..." : "Post comment"}
-                </Button>
-              </form>
-            ) : (
-              <a
-                href={`/sign-in?redirect_url=${encodeURIComponent(`/watch/${publicId}`)}`}
-                className="block"
-              >
-                <Button className="w-full">
-                  <MessageSquare className="mr-1.5 h-4 w-4" />
-                  Sign in to comment
-                </Button>
-              </a>
-            )}
+            {commentComposer}
           </div>
         </div>
       )}

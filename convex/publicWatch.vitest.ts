@@ -3,7 +3,7 @@
 import { convexTest } from "convex-test";
 import { expect, test } from "vitest";
 import { api } from "./_generated/api";
-import { createVersionRecord } from "./videos";
+import { createVersionRecord } from "./videoStacks.testing";
 import schema from "./schema";
 import type { Id } from "./_generated/dataModel";
 
@@ -237,8 +237,18 @@ test("returns null for an unknown public id", async () => {
   expect(result).toBeNull();
 });
 
+// The other parts of a video's dashboard URL, which the lookup asks for.
+async function dashboardUrlOf(t: ReturnType<typeof convexTest>, projectId: Id<"projects">) {
+  return await t.run(async (ctx) => {
+    const project = await ctx.db.get(projectId);
+    const team = await ctx.db.get(project!.teamId);
+    return { projectId, teamSlug: team!.slug };
+  });
+}
+
 test("dashboard aliases resolve public ids throughout the upload lifecycle", async () => {
   const { t, projectId } = await seedPublicStack();
+  const dashboardUrl = await dashboardUrlOf(t, projectId);
 
   for (const status of ["uploading", "processing", "ready", "failed"] as const) {
     const videoId = await t.run((ctx) =>
@@ -254,14 +264,15 @@ test("dashboard aliases resolve public ids throughout the upload lifecycle", asy
       }),
     );
 
-    await expect(t.query(api.videos.getPublicIdByVideoId, { videoId })).resolves.toBe(
-      `alias-${status}`,
-    );
+    await expect(
+      t.query(api.videos.getPublicIdByVideoId, { videoId, ...dashboardUrl }),
+    ).resolves.toBe(`alias-${status}`);
   }
 });
 
 test("dashboard aliases do not reveal private, missing, or malformed video ids", async () => {
   const { t, projectId } = await seedPublicStack();
+  const dashboardUrl = await dashboardUrlOf(t, projectId);
   const privateVideoId = await t.run((ctx) =>
     ctx.db.insert("videos", {
       projectId,
@@ -290,12 +301,32 @@ test("dashboard aliases do not reveal private, missing, or malformed video ids",
   });
 
   await expect(
-    t.query(api.videos.getPublicIdByVideoId, { videoId: privateVideoId }),
+    t.query(api.videos.getPublicIdByVideoId, { videoId: privateVideoId, ...dashboardUrl }),
   ).resolves.toBeNull();
   await expect(
-    t.query(api.videos.getPublicIdByVideoId, { videoId: missingVideoId }),
+    t.query(api.videos.getPublicIdByVideoId, { videoId: missingVideoId, ...dashboardUrl }),
   ).resolves.toBeNull();
   await expect(
-    t.query(api.videos.getPublicIdByVideoId, { videoId: "not-a-convex-id" }),
+    t.query(api.videos.getPublicIdByVideoId, { videoId: "not-a-convex-id", ...dashboardUrl }),
   ).resolves.toBeNull();
+});
+
+test("a new video is private until a member makes it public, and versions follow it", async () => {
+  const { t, projectId } = await seedPublicStack();
+  await t.run(async (ctx) => {
+    const project = await ctx.db.get(projectId);
+    await ctx.db.patch(project!.teamId, { compPlan: "basic" });
+  });
+  const owner = t.withIdentity({ subject: "user_1" });
+  const visibility = (videoId: Id<"videos">) =>
+    t.run(async (ctx) => (await ctx.db.get(videoId))?.visibility);
+
+  const first = await owner.mutation(api.videos.create, { projectId, title: "New cut" });
+  expect(await visibility(first)).toBe("private");
+  const second = await owner.mutation(api.videos.createVersion, { sourceVideoId: first });
+  expect(await visibility(second.videoId)).toBe("private");
+
+  await owner.mutation(api.videos.setVisibility, { videoId: first, visibility: "public" });
+  const third = await owner.mutation(api.videos.createVersion, { sourceVideoId: first });
+  expect(await visibility(third.videoId)).toBe("public");
 });

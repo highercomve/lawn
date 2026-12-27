@@ -4,7 +4,8 @@ import { convexTest } from "convex-test";
 import { expect, test, vi } from "vitest";
 import { api } from "./_generated/api";
 import { Id } from "./_generated/dataModel";
-import { createVersionRecord, MAX_BULK_VIDEO_ACTION } from "./videos";
+import { MAX_BULK_VIDEO_ACTION } from "./videos";
+import { createVersionRecord } from "./videoStacks.testing";
 import schema from "./schema";
 
 const modules = import.meta.glob("./**/*.ts");
@@ -134,6 +135,54 @@ test("removeStacks deletes every version of each selected stack", async () => {
     const removed = await t.run((ctx) => Promise.all(allIds.map((id) => ctx.db.get(id))));
     expect(removed).toEqual([null, null, null]);
     await t.finishAllScheduledFunctions(() => vi.runAllTimers());
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+// Convex refuses a mutation that schedules more than 1,000 functions.
+test("removeStacks stays inside the scheduler limit at its version cap", async () => {
+  vi.useFakeTimers();
+  try {
+    const { t, authed, sourceProjectId, a1 } = await seed();
+    const heads = await t.run(async (ctx) => {
+      const heads: Id<"videos">[] = [];
+      for (const [stack, versions] of [100, 100, 100, 33].entries()) {
+        const ids: Id<"videos">[] = [];
+        for (let version = 1; version <= versions; version += 1) {
+          ids.push(
+            await ctx.db.insert("videos", {
+              projectId: sourceProjectId,
+              uploadedByClerkId: "user_1",
+              uploaderName: "User",
+              title: "Cut",
+              visibility: "private",
+              publicId: `stack-${stack}-${version}`,
+              status: "ready",
+              workflowStatus: "review",
+              versionNumber: version,
+              muxAssetId: `asset-${stack}-${version}`,
+            }),
+          );
+        }
+        for (const [index, id] of ids.entries()) {
+          await ctx.db.patch(id, { versionStackId: ids[0], supersededByVideoId: ids[index + 1] });
+        }
+        heads.push(ids[0]);
+      }
+      return heads;
+    });
+    const scheduled = async () =>
+      (await t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect())).length;
+
+    // One more version than the cap is refused, with a message and no change.
+    await expect(
+      authed.mutation(api.videos.removeStacks, { videoIds: [...heads, a1] }),
+    ).rejects.toThrow("Too many versions");
+    expect(await scheduled()).toBe(0);
+
+    await authed.mutation(api.videos.removeStacks, { videoIds: heads });
+    expect(await scheduled()).toBe(999); // The files, asset and comments of each.
   } finally {
     vi.useRealTimers();
   }

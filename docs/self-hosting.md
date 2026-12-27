@@ -114,11 +114,28 @@ uses about 250 MB idle).
 3. `bun run deploy`
 
 It uploads `deploy/docker-compose.prod.yml` and `deploy/Caddyfile` to
-`/opt/cutroom`, starts the Convex backend, the web app, the MCP server and
-Caddy (automatic HTTPS), then pushes the Convex env vars and functions through
-an SSH tunnel: the backend's admin port is never exposed. The MCP server image
-is built on your machine like the web one and is served at
-`https://APP_DOMAIN/mcp`; see [mcp.md](mcp.md). Afterwards:
+`/opt/cutroom` and starts the Convex backend. Then it pushes the Convex env
+vars and functions through an SSH tunnel (the backend's admin port is never
+exposed) and starts the data migrations, which go on in the background. The web
+app, the MCP server and Caddy (automatic HTTPS) come last, so new pages never
+call functions that don't exist yet. The MCP server image is built on your
+machine like the web one and is served at `https://APP_DOMAIN/mcp`; see
+[mcp.md](mcp.md).
+
+Every deploy runs `bun run check` first and stops if it fails. In an emergency,
+`SKIP_CHECKS=1 bun run deploy` ships without it.
+
+Until a new migration has finished, the pages that need its data may be slower
+or miss older items. The deploy waits up to a minute for them and says why one
+failed. To see how far they are later, and to start failed ones again:
+
+- `bun run deploy run migrations:status`: each one should end with
+  `"state": "success"`.
+- `bun run deploy run migrations:runAll`: finished ones are skipped, the others
+  go on where they stopped. They run one after another, so a failed one also
+  holds up those after it. Its `"error"` in the status says why it failed.
+
+Afterwards:
 
 - `bun run deploy web` / `bun run deploy mcp` / `bun run deploy convex` —
   redeploy one part.

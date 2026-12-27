@@ -21,7 +21,11 @@ export default tseslint.config(
     // Hooks called after an early return crash the page on its next render.
     files: ["**/*.{ts,tsx}"],
     plugins: { "react-hooks": reactHooks },
-    rules: { "react-hooks/rules-of-hooks": "error" },
+    rules: {
+      "react-hooks/rules-of-hooks": "error",
+      // A missing dependency leaves an effect or callback working with old values.
+      "react-hooks/exhaustive-deps": "error",
+    },
   },
   {
     rules: {

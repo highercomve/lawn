@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { getErrorMessage } from "@/lib/errorMessage";
 
 // Mirrors MAX_BULK_VIDEO_ACTION in convex/videos.ts (not imported to keep server
 // code out of the client bundle).
@@ -83,7 +84,7 @@ export async function runBulkVideoAction<T>(
     try {
       await action(chunkIds);
     } catch (error) {
-      const message = error instanceof Error ? error.message : fallbackError;
+      const message = getErrorMessage(error, fallbackError);
       return {
         ok: false as const,
         error: completed > 0 ? `${message} (${completed} of ${ids.length} already done)` : message,

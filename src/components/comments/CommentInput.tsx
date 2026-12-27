@@ -5,6 +5,8 @@ import { useMutation } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import { Id } from "../../../convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
+import { FormError } from "@/components/ui/form-error";
+import { getErrorMessage } from "@/lib/errorMessage";
 import { formatTimestamp } from "@/lib/utils";
 import { Send, X } from "lucide-react";
 
@@ -37,6 +39,7 @@ export function CommentInput({
 }: CommentInputProps) {
   const [text, setText] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const createComment = useMutation(api.comments.create);
 
@@ -56,6 +59,7 @@ export function CommentInput({
     if (!text.trim()) return;
 
     setIsLoading(true);
+    setError(null);
     try {
       await createComment({
         videoId,
@@ -66,7 +70,7 @@ export function CommentInput({
       setText("");
       onSubmit?.();
     } catch (error) {
-      console.error("Failed to create comment:", error);
+      setError(getErrorMessage(error, "Couldn't post your comment. Try again."));
     } finally {
       setIsLoading(false);
     }
@@ -94,6 +98,10 @@ export function CommentInput({
         variant === "seamless" ? "relative w-full bg-[#f0f0e8]" : "relative w-full pr-1 pb-1"
       }
     >
+      <FormError
+        message={error}
+        className={variant === "seamless" ? "px-4 pt-3 text-xs" : "pb-2 text-xs"}
+      />
       <textarea
         ref={textareaRef}
         value={text}

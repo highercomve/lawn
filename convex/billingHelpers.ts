@@ -3,6 +3,7 @@ import { Doc, Id } from "./_generated/dataModel";
 import { MutationCtx, QueryCtx } from "./_generated/server";
 import { PLAN_RANK } from "./planRank";
 import { REFUND_WINDOW_DAYS } from "./refundPolicy";
+import { hasStoredFile } from "./videoUploadRules";
 
 export type TeamPlan = "basic" | "pro" | "studio";
 
@@ -272,7 +273,26 @@ export async function getTeamSubscriptionState(
   };
 }
 
+/** An upload in progress reserves its size. A failed video counts while its file is stored. */
+export function videoStorageBytes(video: Doc<"videos"> | null) {
+  if (!video || (video.status === "failed" && !hasStoredFile(video))) return 0;
+  const size = video.fileSize;
+  return typeof size === "number" && Number.isFinite(size) ? size : 0;
+}
+
+export function findTeamStorage(ctx: BillingCtx, teamId: Id<"teams">) {
+  return ctx.db
+    .query("teamStorage")
+    .withIndex("by_team_id", (q) => q.eq("teamId", teamId))
+    .unique();
+}
+
 export async function getTeamStorageUsedBytes(ctx: BillingCtx, teamId: Id<"teams">) {
+  const storage = await findTeamStorage(ctx, teamId);
+  return storage?.usedBytes ?? (await countTeamStorageBytes(ctx, teamId));
+}
+
+export async function countTeamStorageBytes(ctx: BillingCtx, teamId: Id<"teams">) {
   const projects = await ctx.db
     .query("projects")
     .withIndex("by_team", (q) => q.eq("teamId", teamId))
@@ -298,10 +318,7 @@ export async function getTeamStorageUsedBytes(ctx: BillingCtx, teamId: Id<"teams
   let total = assetsByProject.flat().reduce((sum, asset) => sum + asset.size, 0);
   for (const videos of videosByProject) {
     for (const video of videos) {
-      if (video.status === "failed") continue;
-      if (typeof video.fileSize === "number" && Number.isFinite(video.fileSize)) {
-        total += video.fileSize;
-      }
+      total += videoStorageBytes(video);
     }
   }
 
@@ -321,10 +338,8 @@ export async function assertTeamCanStoreBytes(
   teamId: Id<"teams">,
   incomingBytes: number,
 ) {
-  const [state, storageUsedBytes] = await Promise.all([
-    assertTeamHasActiveSubscription(ctx, teamId),
-    getTeamStorageUsedBytes(ctx, teamId),
-  ]);
+  const state = await assertTeamHasActiveSubscription(ctx, teamId);
+  const storageUsedBytes = await getTeamStorageUsedBytes(ctx, teamId);
   const storageLimitBytes = TEAM_PLAN_STORAGE_LIMIT_BYTES[state.plan];
   const requestedBytes = Number.isFinite(incomingBytes) ? Math.max(0, incomingBytes) : 0;
 

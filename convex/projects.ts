@@ -1,11 +1,11 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { internalQuery, query, MutationCtx, QueryCtx } from "./_generated/server";
-import { internalMutation, mutation } from "./functions";
+import { findFolderStats, internalMutation, latestFolderVideos, mutation } from "./functions";
 import { internal } from "./_generated/api";
 import { Doc, Id } from "./_generated/dataModel";
 import { getUser, requireTeamAccess, requireProjectAccess } from "./auth";
 import { assertTeamHasActiveSubscription } from "./billingHelpers";
-import { deleteVideoAndDependentsBatch } from "./videos";
+import { deleteVideoAndDependentsBatch } from "./videoDeletion";
 
 // Maximum folder nesting. depth(root) == 0; a folder may be created/moved under
 // a parent only when parentDepth + 1 <= MAX_FOLDER_DEPTH, so the deepest folder
@@ -23,7 +23,11 @@ const MOVE_SUBTREE_SCAN_LIMIT = 2000;
 
 // Documents deleted per subtree-delete batch. Each invocation follows one
 // root-to-leaf branch and never materializes the whole subtree.
-const DELETE_BATCH_DOCS = 500;
+// A primary delete can also update a counter, delete a search entry, or
+// schedule file cleanup. Rewiring a video chain can update its predecessor
+// and its search entry. A video or project delete can also write two folder
+// statistics rows. Allow up to eight writes per primary delete.
+const DELETE_BATCH_DOCS = 56;
 const DELETE_BRANCH_WALK_LIMIT = 1000;
 
 // --- helpers ---------------------------------------------------------------
@@ -69,14 +73,14 @@ async function assertSubtreeFitsDepth(
         )
         .first();
       if (child) {
-        throw new Error(`Folders can only be nested ${MAX_FOLDER_DEPTH} levels deep`);
+        throw new ConvexError(`Folders can only be nested ${MAX_FOLDER_DEPTH} levels deep`);
       }
       continue;
     }
 
     const remaining = MOVE_SUBTREE_SCAN_LIMIT - inspected;
     if (remaining <= 0) {
-      throw new Error(
+      throw new ConvexError(
         "This folder tree is too large to move deeper. Move it closer to the top level instead.",
       );
     }
@@ -88,7 +92,7 @@ async function assertSubtreeFitsDepth(
       )
       .take(remaining + 1);
     if (children.length > remaining) {
-      throw new Error(
+      throw new ConvexError(
         "This folder tree is too large to move deeper. Move it closer to the top level instead.",
       );
     }
@@ -125,15 +129,20 @@ function buildFolderPath(
 /** Number of videos and direct child folders for a folder (for card badges).
  *  Counts are capped at 100 via .take(101) so a folder with thousands of items
  *  doesn't materialize them all just to read .length. */
-async function folderCounts(ctx: QueryCtx, project: Doc<"projects">) {
+export async function folderCounts(ctx: QueryCtx, project: Doc<"projects">) {
+  const stats = await findFolderStats(ctx, project._id);
+  if (stats) {
+    return {
+      videoCount: Math.min(100, stats.videoCount),
+      lastUploadedAt: stats.lastUploadedAt,
+      subfolderCount: Math.min(100, stats.subfolderCount),
+      videoCountIsCapped: stats.videoCount > 100,
+      subfolderCountIsCapped: stats.subfolderCount > 100,
+    };
+  }
+
   const [videoPage, subfolderPage] = await Promise.all([
-    ctx.db
-      .query("videos")
-      .withIndex("by_project_and_superseded_by_video_id", (q) =>
-        q.eq("projectId", project._id).eq("supersededByVideoId", undefined),
-      )
-      .order("desc")
-      .take(101),
+    latestFolderVideos(ctx, project._id).take(101),
     ctx.db
       .query("projects")
       .withIndex("by_team_and_parent", (q) =>
@@ -166,11 +175,11 @@ export const create = mutation({
     if (args.parentId) {
       const parent = await ctx.db.get(args.parentId);
       if (!parent || parent.teamId !== args.teamId) {
-        throw new Error("Parent folder not found");
+        throw new ConvexError("Parent folder not found");
       }
       const parentDepth = (await collectAncestors(ctx, parent)).length;
       if (parentDepth + 1 > MAX_FOLDER_DEPTH) {
-        throw new Error(`Folders can only be nested ${MAX_FOLDER_DEPTH} levels deep`);
+        throw new ConvexError(`Folders can only be nested ${MAX_FOLDER_DEPTH} levels deep`);
       }
     }
 
@@ -378,11 +387,11 @@ export const move = mutation({
 
     if (args.newParentId) {
       if (args.newParentId === args.projectId) {
-        throw new Error("A folder can't be moved into itself");
+        throw new ConvexError("A folder can't be moved into itself");
       }
       const { project: newParent } = await requireProjectAccess(ctx, args.newParentId, "member");
       if (newParent.teamId !== project.teamId) {
-        throw new Error("Can't move a folder to a different team");
+        throw new ConvexError("Can't move a folder to a different team");
       }
 
       // Reject moving into one of the folder's own descendants before doing
@@ -391,7 +400,7 @@ export const move = mutation({
       let steps = 0;
       while (current && steps <= ANCESTOR_WALK_LIMIT) {
         if (current._id === args.projectId) {
-          throw new Error("Can't move a folder into its own subfolder");
+          throw new ConvexError("Can't move a folder into its own subfolder");
         }
         if (!current.parentId) break;
         current = await ctx.db.get(current.parentId);
@@ -406,7 +415,7 @@ export const move = mutation({
       const newParentDepthLength = newParentDepth.length;
       const newDepth = newParentDepthLength + 1;
       if (newDepth > MAX_FOLDER_DEPTH) {
-        throw new Error(`Folders can only be nested ${MAX_FOLDER_DEPTH} levels deep`);
+        throw new ConvexError(`Folders can only be nested ${MAX_FOLDER_DEPTH} levels deep`);
       }
       if (newDepth > currentDepthLength) {
         await assertSubtreeFitsDepth(ctx, project, newDepth);
@@ -424,7 +433,7 @@ export const move = mutation({
  * records there, then deletes the empty leaf. Repeating this eventually removes
  * the root without ever reading the entire subtree in one transaction.
  */
-async function runSubtreeDeleteBatch(
+export async function runSubtreeDeleteBatch(
   ctx: MutationCtx,
   teamId: Id<"teams">,
   rootProjectId: Id<"projects">,
@@ -432,7 +441,7 @@ async function runSubtreeDeleteBatch(
   const root = await ctx.db.get(rootProjectId);
   if (!root) return { done: true }; // already gone
   if (root.teamId !== teamId) {
-    throw new Error("Folder does not belong to the expected team");
+    throw new ConvexError("Folder does not belong to the expected team");
   }
 
   // Walk to one leaf. The high fixed cap keeps the read cost bounded while
@@ -446,7 +455,7 @@ async function runSubtreeDeleteBatch(
       .first();
     if (!child) break;
     if (visited.has(child._id)) {
-      throw new Error("Folder cycle detected during deletion");
+      throw new ConvexError("Folder cycle detected during deletion");
     }
     visited.add(child._id);
     leaf = child;
@@ -457,7 +466,7 @@ async function runSubtreeDeleteBatch(
     .withIndex("by_team_and_parent", (q) => q.eq("teamId", teamId).eq("parentId", leaf._id))
     .first();
   if (remainingChild) {
-    throw new Error("Folder tree is too deep to delete safely");
+    throw new ConvexError("Folder tree is too deep to delete safely");
   }
 
   let budget = DELETE_BATCH_DOCS;

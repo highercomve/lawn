@@ -70,7 +70,7 @@ export async function deleteAllVersionsOf(key: string) {
   return deleteEntries((await listVersions(key)).filter((entry) => entry.Key === key));
 }
 
-/** Retries a failed cleanup with backoff; the daily sweep catches anything left. */
+/** Retries a failed cleanup with backoff. The daily sweep catches bucket files that are left. */
 export async function retryLater(
   ctx: ActionCtx,
   attempt: number,
@@ -79,7 +79,7 @@ export async function retryLater(
   what: string,
 ) {
   if (attempt >= MAX_ATTEMPTS) {
-    console.error(`Giving up on ${what}; the daily sweep will remove it`, error);
+    console.error(`Giving up: couldn't ${what}`, error);
     return;
   }
   console.warn(`Couldn't ${what}; retrying`, { attempt, error: String(error) });
@@ -121,7 +121,7 @@ export const sweepOrphanedFiles = internalAction({
     // Video uploads and processed output, one folder per video id.
     for (const root of ["videos/", "review-output/"]) {
       const ids = await listFolders(root);
-      const live = new Set(await ctx.runQuery(internal.videos.existingVideoIds, { ids }));
+      const live = new Set(await ctx.runQuery(internal.videoDeletion.existingVideoIds, { ids }));
       for (const id of ids.filter((id) => !live.has(id))) {
         const entries = await listVersions(`${root}${id}/`);
         if (olderThanADay(entries, now)) removed += await deleteEntries(entries);

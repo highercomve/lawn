@@ -13,3 +13,8 @@ public
 
 bun.lock
 skills-lock.json
+
+# Zig packages and build output (also in desktop/.gitignore)
+desktop/zig-pkg/
+desktop/zig-out/
+desktop/.zig-cache/

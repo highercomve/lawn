@@ -282,7 +282,7 @@ test("a read-only agent token can read but not run mutations or actions", async 
   await expect(
     agent.mutation(api.comments.create, { videoId, text: "hi", timestampSeconds: 1 }),
   ).rejects.toThrow(/read-only/);
-  await expect(agent.mutation(api.videos.updateDuration, { videoId, duration: 5 })).rejects.toThrow(
+  await expect(agent.mutation(api.videos.update, { videoId, title: "Renamed" })).rejects.toThrow(
     /read-only/,
   );
   // Not even a comment shows up.

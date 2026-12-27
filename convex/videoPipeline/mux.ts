@@ -1,13 +1,12 @@
 "use node";
 
 import {
-  buildMuxPlaybackUrl,
   buildMuxThumbnailUrl,
   createMuxAssetFromInputUrl,
   createPublicPlaybackId,
   getMuxAsset,
 } from "../mux";
-import type { VideoDelivery, VideoProcessor } from "./contracts";
+import type { VideoProcessor } from "./contracts";
 
 async function publicPlaybackReference(
   assetId: string,
@@ -17,9 +16,18 @@ async function publicPlaybackReference(
   return existing?.id ?? (await createPublicPlaybackId(assetId)).id;
 }
 
+/** What `submit` stored on the asset, which Mux repeats in its webhook events. */
+export function parseMuxPassthrough(passthrough: string): { videoId: string; attempt?: string } {
+  const [videoId, attempt] = passthrough.split(":");
+  return { videoId, attempt };
+}
+
 export const muxProcessor: VideoProcessor = {
   async submit(input) {
-    const asset = await createMuxAssetFromInputUrl(input.videoId, input.sourceUrl);
+    const asset = await createMuxAssetFromInputUrl(
+      `${input.videoId}:${input.attempt}`,
+      input.sourceUrl,
+    );
     return { id: asset.id };
   },
 
@@ -42,24 +50,6 @@ export const muxProcessor: VideoProcessor = {
       playbackReference: reference,
       duration: asset.duration,
       posterUrl: buildMuxThumbnailUrl(reference),
-    };
-  },
-};
-
-export const muxDelivery: VideoDelivery = {
-  async resolve(input) {
-    let reference = input.playbackId;
-    if (input.assetId) {
-      const asset = await getMuxAsset(input.assetId);
-      reference =
-        (await publicPlaybackReference(input.assetId, asset.playback_ids ?? [])) ?? reference;
-    }
-    return {
-      reference,
-      session: {
-        url: buildMuxPlaybackUrl(reference),
-        posterUrl: buildMuxThumbnailUrl(reference),
-      },
     };
   },
 };

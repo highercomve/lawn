@@ -89,19 +89,18 @@ const ROLE_HIERARCHY = {
 
 type Role = keyof typeof ROLE_HIERARCHY;
 
-export async function requireTeamAccess(
-  ctx: QueryCtx | MutationCtx,
+async function requireMembership(
+  ctx: QueryCtx,
   teamId: Id<"teams">,
+  userClerkId: string,
   requiredRole?: Role,
 ) {
-  const user = await requireUser(ctx);
-
   const membership = await ctx.db
     .query("teamMembers")
-    .withIndex("by_team_and_user", (q) => q.eq("teamId", teamId).eq("userClerkId", user.subject))
+    .withIndex("by_team_and_user", (q) => q.eq("teamId", teamId).eq("userClerkId", userClerkId))
     .unique();
 
-  if (!membership) {
+  if (!membership || !(await ctx.db.get(membership.teamId))) {
     throw new ConvexError("Not a team member");
   }
 
@@ -109,6 +108,17 @@ export async function requireTeamAccess(
     throw new ConvexError(`Requires ${requiredRole} role or higher`);
   }
 
+  return membership;
+}
+
+export async function requireTeamAccess(
+  ctx: QueryCtx | MutationCtx,
+  teamId: Id<"teams">,
+  requiredRole?: Role,
+) {
+  const user = await requireUser(ctx);
+
+  const membership = await requireMembership(ctx, teamId, user.subject, requiredRole);
   return { user, membership };
 }
 
@@ -124,21 +134,7 @@ export async function requireProjectAccess(
     throw new ConvexError("Project not found");
   }
 
-  const membership = await ctx.db
-    .query("teamMembers")
-    .withIndex("by_team_and_user", (q) =>
-      q.eq("teamId", project.teamId).eq("userClerkId", user.subject),
-    )
-    .unique();
-
-  if (!membership) {
-    throw new ConvexError("Not a team member");
-  }
-
-  if (requiredRole && ROLE_HIERARCHY[membership.role] < ROLE_HIERARCHY[requiredRole]) {
-    throw new ConvexError(`Requires ${requiredRole} role or higher`);
-  }
-
+  const membership = await requireMembership(ctx, project.teamId, user.subject, requiredRole);
   return { user, membership, project };
 }
 
@@ -151,28 +147,14 @@ export async function requireVideoAccess(
 
   const video = await ctx.db.get(videoId);
   if (!video) {
-    throw new Error("Video not found");
+    throw new ConvexError("Video not found");
   }
 
   const project = await ctx.db.get(video.projectId);
   if (!project) {
-    throw new Error("Project not found");
+    throw new ConvexError("Project not found");
   }
 
-  const membership = await ctx.db
-    .query("teamMembers")
-    .withIndex("by_team_and_user", (q) =>
-      q.eq("teamId", project.teamId).eq("userClerkId", user.subject),
-    )
-    .unique();
-
-  if (!membership) {
-    throw new ConvexError("Not a team member");
-  }
-
-  if (requiredRole && ROLE_HIERARCHY[membership.role] < ROLE_HIERARCHY[requiredRole]) {
-    throw new ConvexError(`Requires ${requiredRole} role or higher`);
-  }
-
+  const membership = await requireMembership(ctx, project.teamId, user.subject, requiredRole);
   return { user, membership, project, video };
 }

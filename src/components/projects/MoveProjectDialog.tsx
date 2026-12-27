@@ -12,6 +12,7 @@ import {
 import { cn } from "@/lib/utils";
 import { collectDescendantIds } from "@/lib/folderTree";
 import { Home } from "lucide-react";
+import { getErrorMessage } from "@/lib/errorMessage";
 
 type MoveProjectDialogProps = {
   teamId: Id<"teams">;
@@ -50,7 +51,7 @@ export function MoveProjectDialog({ teamId, project, open, onOpenChange }: MoveP
       await move({ projectId: project._id, newParentId });
       onOpenChange(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to move folder");
+      setError(getErrorMessage(err, "Failed to move folder"));
     } finally {
       setIsMoving(false);
     }

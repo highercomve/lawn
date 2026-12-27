@@ -1,4 +1,4 @@
-import { useAction, useMutation } from "convex/react";
+import { useAction, useConvex, useMutation } from "convex/react";
 import { useCallback, useRef, useState } from "react";
 import { api } from "@convex/_generated/api";
 import { Id } from "@convex/_generated/dataModel";
@@ -8,16 +8,12 @@ import {
   deleteUploadResumeSession,
   findUploadResumeSessionByFingerprint,
   loadUploadResumeSession,
+  type MultipartUploadResumeSession,
   type UploadCreationIntent,
   uploadCreationIntentsMatch,
 } from "@/lib/uploadResumeDb";
-import {
-  createAsyncTaskQueue,
-  getUploadErrorMessage,
-  isProcessingRetryError,
-  isResumableUploadError,
-  uploadVideoFile,
-} from "@/lib/videoUpload";
+import { describeUploadFailure, type UploadFailure } from "@/lib/uploadFailure";
+import { createAsyncTaskQueue, startVideoProcessing, uploadVideoFile } from "@/lib/videoUpload";
 
 // Multipart uploads already use four parallel part PUTs, so two files bound the browser at eight.
 const UPLOAD_FILE_CONCURRENCY = 2;
@@ -29,6 +25,8 @@ export interface ManagedUploadItem {
   creationIntent: UploadCreationIntent;
   file: File;
   videoId?: Id<"videos">;
+  /** Names this upload to the server: the video may get another one meanwhile. */
+  s3Key?: string;
   progress: number;
   status: UploadStatus;
   error?: string;
@@ -44,10 +42,6 @@ function createUploadId() {
     return crypto.randomUUID();
   }
   return Math.random().toString(36).slice(2);
-}
-
-function isMissingVideoError(error: unknown) {
-  return error instanceof Error && error.message.includes("Video not found");
 }
 
 function createQueuedUpload(
@@ -72,7 +66,20 @@ function createQueuedUpload(
   } satisfies ManagedUploadItem;
 }
 
+function throwIfCancelled(signal: AbortSignal) {
+  if (signal.aborted) throw new Error("Upload cancelled");
+}
+
+/** What this device kept about the video's upload, if it was started for the same purpose. */
+async function loadMatchingResumeSession(videoId: Id<"videos">, intent: UploadCreationIntent) {
+  const session = await loadUploadResumeSession(videoId);
+  if (!session || uploadCreationIntentsMatch(session, intent)) return session;
+  await deleteUploadResumeSession(videoId);
+  return undefined;
+}
+
 export function useVideoUploadManager() {
+  const convex = useConvex();
   const createVideo = useMutation(api.videos.create);
   const createVersion = useMutation(api.videos.createVersion);
   const initiateVideoUpload = useAction(api.videoActions.initiateVideoUpload);
@@ -99,258 +106,183 @@ export function useVideoUploadManager() {
     [],
   );
 
+  const patchUpload = useCallback(
+    (uploadId: string, changes: Partial<ManagedUploadItem>) => {
+      updateUploads((prev) =>
+        prev.map((upload) => (upload.id === uploadId ? { ...upload, ...changes } : upload)),
+      );
+    },
+    [updateUploads],
+  );
+
+  const removeUpload = useCallback(
+    (uploadId: string) => {
+      updateUploads((prev) => prev.filter((upload) => upload.id !== uploadId));
+    },
+    [updateUploads],
+  );
+
+  /** Shows the upload as complete for a moment, then takes it off the list. */
+  const finishUpload = useCallback(
+    ({ id, creationIntent }: ManagedUploadItem) => {
+      patchUpload(id, { status: "complete", progress: 100, resuming: false });
+      setTimeout(() => removeUpload(id), creationIntent.kind === "version" ? 10_000 : 3000);
+    },
+    [patchUpload, removeUpload],
+  );
+
+  /** Whether the video of an earlier attempt still waits for its file. */
+  const isAwaitingFile = useCallback(
+    async (videoId: Id<"videos">) => {
+      const context = await convex.query(api.workspace.resolveContext, { videoId });
+      if (!context?.video) return false;
+      const { status } = await convex.query(api.videos.get, { videoId });
+      return status === "uploading" || status === "failed";
+    },
+    [convex],
+  );
+
+  /** Finds an unfinished upload of the same file and claims it, so only one copy continues it. */
+  const claimEarlierUpload = useCallback(
+    async (fingerprint: string, intent: UploadCreationIntent, signal: AbortSignal) => {
+      const session = await findUploadResumeSessionByFingerprint(fingerprint, intent);
+      throwIfCancelled(signal);
+      if (!session || claimedResumeVideoIdsRef.current.has(session.videoId)) return undefined;
+
+      const awaitingFile = await isAwaitingFile(session.videoId);
+      throwIfCancelled(signal);
+      if (!awaitingFile) {
+        await deleteUploadResumeSession(session.videoId);
+        return undefined;
+      }
+      // Another copy of this file may have claimed it while we asked.
+      if (claimedResumeVideoIdsRef.current.has(session.videoId)) return undefined;
+      claimedResumeVideoIdsRef.current.add(session.videoId);
+      return session;
+    },
+    [isAwaitingFile],
+  );
+
+  const createVideoFor = useCallback(
+    async (file: File, intent: UploadCreationIntent) => {
+      const fileInfo = { fileSize: file.size, contentType: file.type || "video/mp4" };
+      if (intent.kind === "version") {
+        const created = await createVersion({ sourceVideoId: intent.sourceVideoId, ...fileInfo });
+        return created.videoId;
+      }
+      return await createVideo({
+        projectId: intent.projectId,
+        title: file.name.replace(/\.[^/.]+$/, ""),
+        ...fileInfo,
+      });
+    },
+    [createVideo, createVersion],
+  );
+
+  /** Removes what a failed upload leaves behind, here and on the server. */
+  const cleanUpFailedUpload = useCallback(
+    async (kind: UploadFailure["kind"], videoId: Id<"videos">, s3Key: string | undefined) => {
+      if (kind === "cancelled" || kind === "rejected" || kind === "nothing-stored") {
+        await deleteUploadResumeSession(videoId);
+      }
+      if (kind === "cancelled") {
+        await abortVideoUpload({ videoId, s3Key }).catch(console.error);
+      } else if (kind === "nothing-stored") {
+        await markUploadFailed({ videoId, s3Key }).catch(console.error);
+      }
+    },
+    [abortVideoUpload, markUploadFailed],
+  );
+
   const processUpload = useCallback(
     async (queuedUpload: ManagedUploadItem) => {
       const { id: uploadId, file, creationIntent, abortController } = queuedUpload;
       if (!abortController || abortController.signal.aborted || queuedUpload.status === "error") {
         return undefined;
       }
-
-      const preparedUpload = await (async () => {
-        const fingerprint = await buildFileFingerprint(file);
-        if (abortController.signal.aborted) throw new Error("Upload cancelled");
-
-        const resumeCandidate = await findUploadResumeSessionByFingerprint(
-          fingerprint,
-          creationIntent,
-        );
-        if (abortController.signal.aborted) throw new Error("Upload cancelled");
-
-        const existingResume =
-          resumeCandidate && !claimedResumeVideoIdsRef.current.has(resumeCandidate.videoId)
-            ? resumeCandidate
-            : undefined;
-        if (existingResume) {
-          claimedResumeVideoIdsRef.current.add(existingResume.videoId);
-        }
-        return { fingerprint, existingResume };
-      })().catch((error) => {
-        if (abortController.signal.aborted) {
-          updateUploads((prev) => prev.filter((upload) => upload.id !== uploadId));
-        } else {
-          updateUploads((prev) =>
-            prev.map((upload) =>
-              upload.id === uploadId
-                ? {
-                    ...upload,
-                    status: "error",
-                    error: getUploadErrorMessage(error, "Upload failed"),
-                  }
-                : upload,
-            ),
-          );
-        }
-        return undefined;
-      });
-      if (!preparedUpload) return undefined;
-      const { fingerprint, existingResume } = preparedUpload;
-
-      updateUploads((prev) =>
-        prev.map((upload) =>
-          upload.id === uploadId ? { ...upload, resuming: Boolean(existingResume) } : upload,
-        ),
-      );
-
-      const createVideoForIntent = async () => {
-        if (creationIntent.kind === "version") {
-          const created = await createVersion({
-            sourceVideoId: creationIntent.sourceVideoId,
-            fileSize: file.size,
-            contentType: file.type || "video/mp4",
-          });
-          return created.videoId;
-        }
-
-        return await createVideo({
-          projectId: creationIntent.projectId,
-          title: file.name.replace(/\.[^/.]+$/, ""),
-          fileSize: file.size,
-          contentType: file.type || "video/mp4",
-        });
-      };
-
-      let createdVideoId: Id<"videos"> | undefined = existingResume?.videoId;
+      const { signal } = abortController;
+      let earlierUpload: MultipartUploadResumeSession | undefined;
+      let videoId: Id<"videos"> | undefined;
+      let s3Key: string | undefined;
 
       try {
-        if (!createdVideoId) {
-          createdVideoId = await createVideoForIntent();
-        }
-        if (abortController.signal.aborted) {
-          throw new Error("Upload cancelled");
-        }
+        const fileFingerprint = await buildFileFingerprint(file);
+        throwIfCancelled(signal);
+        earlierUpload = await claimEarlierUpload(fileFingerprint, creationIntent, signal);
+        patchUpload(uploadId, { resuming: Boolean(earlierUpload) });
 
-        const loadedResume = await loadUploadResumeSession(createdVideoId);
-        let resumeSession =
-          loadedResume && uploadCreationIntentsMatch(loadedResume, creationIntent)
-            ? loadedResume
-            : existingResume;
-        if (loadedResume && !uploadCreationIntentsMatch(loadedResume, creationIntent)) {
-          await deleteUploadResumeSession(loadedResume.videoId);
-        }
+        videoId = earlierUpload?.videoId ?? (await createVideoFor(file, creationIntent));
+        throwIfCancelled(signal);
+        const resumeSession =
+          (await loadMatchingResumeSession(videoId, creationIntent)) ?? earlierUpload;
+        // Until the server answers, a resumed upload is the one it was before.
+        s3Key = resumeSession?.s3Key;
+        patchUpload(uploadId, {
+          videoId,
+          s3Key,
+          status: "uploading",
+          resuming: Boolean(resumeSession),
+        });
 
-        const runUpload = async (videoId: Id<"videos">, currentResume: typeof resumeSession) => {
-          updateUploads((prev) =>
-            prev.map((upload) =>
-              upload.id === uploadId
-                ? {
-                    ...upload,
-                    videoId,
-                    status: "uploading",
-                    resuming: Boolean(currentResume),
-                  }
-                : upload,
-            ),
-          );
-
-          await uploadVideoFile({
-            file,
-            creationIntent,
-            videoId,
-            actions: {
-              initiateVideoUpload,
-              signUploadParts,
-              completeMultipartUpload,
-              markUploadComplete,
-            },
-            signal: abortController.signal,
-            resumeSession: currentResume,
-            fileFingerprint: fingerprint,
-            onResumingChange: (resuming) => {
-              updateUploads((prev) =>
-                prev.map((upload) => (upload.id === uploadId ? { ...upload, resuming } : upload)),
-              );
-            },
-            onProgress: (update) => {
-              updateUploads((prev) =>
-                prev.map((upload) =>
-                  upload.id === uploadId
-                    ? {
-                        ...upload,
-                        progress: update.progress,
-                        bytesPerSecond: update.bytesPerSecond,
-                        estimatedSecondsRemaining: update.estimatedSecondsRemaining,
-                      }
-                    : upload,
-                ),
-              );
-            },
-            onProcessing: () => {
-              updateUploads((prev) =>
-                prev.map((upload) =>
-                  upload.id === uploadId
-                    ? {
-                        ...upload,
-                        status: "processing",
-                        progress: 100,
-                        bytesPerSecond: 0,
-                        estimatedSecondsRemaining: 0,
-                      }
-                    : upload,
-                ),
-              );
-            },
-          });
-        };
-
-        try {
-          await runUpload(createdVideoId, resumeSession);
-        } catch (error) {
-          const staleResumeVideo =
-            Boolean(existingResume) &&
-            error instanceof Error &&
-            error.message.includes("Video not found");
-          if (!staleResumeVideo) {
-            throw error;
-          }
-
-          await deleteUploadResumeSession(createdVideoId);
-          createdVideoId = await createVideoForIntent();
-          resumeSession = undefined;
-          await runUpload(createdVideoId, resumeSession);
-        }
-
-        updateUploads((prev) =>
-          prev.map((upload) =>
-            upload.id === uploadId
-              ? { ...upload, status: "complete", progress: 100, resuming: false }
-              : upload,
-          ),
-        );
-
-        setTimeout(
-          () => {
-            updateUploads((prev) => prev.filter((upload) => upload.id !== uploadId));
+        await uploadVideoFile({
+          file,
+          creationIntent,
+          videoId,
+          actions: {
+            initiateVideoUpload,
+            signUploadParts,
+            completeMultipartUpload,
+            markUploadComplete,
           },
-          creationIntent.kind === "version" ? 10_000 : 3000,
-        );
+          signal,
+          resumeSession,
+          fileFingerprint,
+          onInitiated: (key) => {
+            s3Key = key;
+            patchUpload(uploadId, { s3Key });
+          },
+          onResumingChange: (resuming) => patchUpload(uploadId, { resuming }),
+          onProgress: ({ progress, bytesPerSecond, estimatedSecondsRemaining }) =>
+            patchUpload(uploadId, { progress, bytesPerSecond, estimatedSecondsRemaining }),
+          onProcessing: () =>
+            patchUpload(uploadId, {
+              status: "processing",
+              progress: 100,
+              bytesPerSecond: 0,
+              estimatedSecondsRemaining: 0,
+            }),
+        });
 
-        return createdVideoId;
+        finishUpload(queuedUpload);
+        return videoId;
       } catch (error) {
-        const errorMessage = getUploadErrorMessage(error, "Upload failed");
-        const cancelled = abortController.signal.aborted;
-        const resumable = isResumableUploadError(error);
-        const canRetryProcessing = isProcessingRetryError(error);
-
-        updateUploads((prev) =>
-          prev.map((upload) =>
-            upload.id === uploadId
-              ? {
-                  ...upload,
-                  status: cancelled ? "pending" : "error",
-                  error: cancelled ? undefined : errorMessage,
-                  canRetryProcessing,
-                }
-              : upload,
-          ),
-        );
-
-        if (cancelled) {
-          if (createdVideoId) {
-            try {
-              await deleteUploadResumeSession(createdVideoId);
-            } catch (cleanupError) {
-              console.error(cleanupError);
-            }
-            try {
-              await abortVideoUpload({ videoId: createdVideoId });
-            } catch (cleanupError) {
-              if (!isMissingVideoError(cleanupError)) {
-                console.error(cleanupError);
-              }
-            }
-          }
-          updateUploads((prev) => prev.filter((upload) => upload.id !== uploadId));
-        } else if (createdVideoId && !resumable && !canRetryProcessing) {
-          try {
-            await deleteUploadResumeSession(createdVideoId);
-          } catch (cleanupError) {
-            console.error(cleanupError);
-          }
-          try {
-            await markUploadFailed({ videoId: createdVideoId });
-          } catch (cleanupError) {
-            if (!isMissingVideoError(cleanupError)) {
-              console.error(cleanupError);
-            }
-          }
+        const { kind, message } = describeUploadFailure(error, signal.aborted);
+        if (kind === "cancelled") {
+          removeUpload(uploadId);
+        } else {
+          patchUpload(uploadId, {
+            status: "error",
+            error: message,
+            canRetryProcessing: kind === "retry-processing",
+          });
         }
+        if (videoId) await cleanUpFailedUpload(kind, videoId, s3Key);
         return undefined;
       } finally {
-        if (existingResume) {
-          claimedResumeVideoIdsRef.current.delete(existingResume.videoId);
-        }
+        if (earlierUpload) claimedResumeVideoIdsRef.current.delete(earlierUpload.videoId);
       }
     },
     [
-      createVideo,
-      createVersion,
       initiateVideoUpload,
       signUploadParts,
       completeMultipartUpload,
       markUploadComplete,
-      markUploadFailed,
-      abortVideoUpload,
-      updateUploads,
+      claimEarlierUpload,
+      createVideoFor,
+      cleanUpFailedUpload,
+      patchUpload,
+      removeUpload,
+      finishUpload,
     ],
   );
 
@@ -401,25 +333,17 @@ export function useVideoUploadManager() {
   const cancelUpload = useCallback(
     (uploadId: string) => {
       const upload = uploadsRef.current.find((item) => item.id === uploadId);
-      if (upload?.canRetryProcessing) {
-        updateUploads((prev) => prev.filter((item) => item.id !== uploadId));
-        return;
+      // Dismissing an error isn't cancelling: what is stored can still be used.
+      if (upload && upload.status !== "error") {
+        upload.abortController?.abort();
+        if (upload.videoId) {
+          abortVideoUpload({ videoId: upload.videoId, s3Key: upload.s3Key }).catch(console.error);
+          deleteUploadResumeSession(upload.videoId).catch(console.error);
+        }
       }
-
-      if (upload?.abortController) {
-        upload.abortController.abort();
-      }
-      if (upload?.videoId) {
-        abortVideoUpload({ videoId: upload.videoId }).catch((error) => {
-          if (!isMissingVideoError(error)) {
-            console.error(error);
-          }
-        });
-        deleteUploadResumeSession(upload.videoId).catch(console.error);
-      }
-      updateUploads((prev) => prev.filter((item) => item.id !== uploadId));
+      removeUpload(uploadId);
     },
-    [abortVideoUpload, updateUploads],
+    [abortVideoUpload, removeUpload],
   );
 
   const retryProcessing = useCallback(
@@ -427,56 +351,28 @@ export function useVideoUploadManager() {
       const upload = uploadsRef.current.find((item) => item.id === uploadId);
       if (!upload?.videoId || !upload.canRetryProcessing) return;
 
-      updateUploads((prev) =>
-        prev.map((item) =>
-          item.id === uploadId
-            ? {
-                ...item,
-                status: "processing",
-                error: undefined,
-                canRetryProcessing: false,
-              }
-            : item,
-        ),
-      );
+      patchUpload(uploadId, {
+        status: "processing",
+        error: undefined,
+        canRetryProcessing: false,
+      });
 
       try {
-        await markUploadComplete({ videoId: upload.videoId });
+        // No key: this is about the file the video has now.
+        await startVideoProcessing(markUploadComplete, upload.videoId);
         await deleteUploadResumeSession(upload.videoId);
-        updateUploads((prev) =>
-          prev.map((item) =>
-            item.id === uploadId
-              ? { ...item, status: "complete", progress: 100, resuming: false }
-              : item,
-          ),
-        );
-        setTimeout(
-          () => {
-            updateUploads((prev) => prev.filter((item) => item.id !== uploadId));
-          },
-          upload.creationIntent.kind === "version" ? 10_000 : 3000,
-        );
+        finishUpload(upload);
       } catch (error) {
-        const errorMessage = getUploadErrorMessage(error, "Processing failed");
-        const canRetryProcessing = isProcessingRetryError(error);
-        if (!canRetryProcessing) {
-          await deleteUploadResumeSession(upload.videoId);
-        }
-        updateUploads((prev) =>
-          prev.map((item) =>
-            item.id === uploadId
-              ? {
-                  ...item,
-                  status: "error",
-                  error: errorMessage,
-                  canRetryProcessing,
-                }
-              : item,
-          ),
-        );
+        const { kind, message } = describeUploadFailure(error, false);
+        if (kind === "rejected") await deleteUploadResumeSession(upload.videoId);
+        patchUpload(uploadId, {
+          status: "error",
+          error: message,
+          canRetryProcessing: kind === "retry-processing",
+        });
       }
     },
-    [markUploadComplete, updateUploads],
+    [markUploadComplete, patchUpload, finishUpload],
   );
 
   return {

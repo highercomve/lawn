@@ -21,8 +21,8 @@ import { API_KEY_PREFIX } from "./agentScopes";
 
 // Shorter than the desktop app's hour: a revoked key stops working within this.
 export const AGENT_TOKEN_TTL_SECONDS = 10 * 60;
-// A real key is "cr_live_" plus 43 characters; reject junk before hashing it.
-const MAX_KEY_LENGTH = 200;
+// What apiKeys.create issues; anything else is refused before a database read.
+const KEY_SUFFIX = /^[A-Za-z0-9_-]{43}$/;
 
 export const token = httpAction(async (ctx, request) => {
   const issuer = desktopIssuer();
@@ -35,13 +35,15 @@ export const token = httpAction(async (ctx, request) => {
   const body = await readJson(request);
   const apiKey = typeof body?.apiKey === "string" ? body.apiKey.trim() : "";
   if (!apiKey) return json({ error: "Missing apiKey" }, 400);
-  if (!apiKey.startsWith(API_KEY_PREFIX) || apiKey.length > MAX_KEY_LENGTH) {
+  if (!apiKey.startsWith(API_KEY_PREFIX) || !KEY_SUFFIX.test(apiKey.slice(API_KEY_PREFIX.length))) {
     return json({ error: "That isn't a valid API key." }, 401);
   }
 
-  const key = await ctx.runMutation(internal.apiKeys.redeemKey, {
-    keyHash: await sha256Hex(apiKey),
-  });
+  // Checked with a query first: guesses must not queue up as write transactions.
+  const keyHash = await sha256Hex(apiKey);
+  const key = (await ctx.runQuery(internal.apiKeys.isActiveKey, { keyHash }))
+    ? await ctx.runMutation(internal.apiKeys.redeemKey, { keyHash })
+    : null;
   // Unknown and revoked keys look the same from outside.
   if (!key) return json({ error: "That API key is invalid or has been revoked." }, 401);
 

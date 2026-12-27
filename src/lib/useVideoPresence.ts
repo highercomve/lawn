@@ -32,10 +32,11 @@ function getOrCreateClientId() {
   return clientId;
 }
 
+/** A team member is identified by the video, a share viewer by their grant. */
 export function useVideoPresence(input: {
   videoId?: Id<"videos">;
+  grantToken?: string;
   enabled?: boolean;
-  shareToken?: string;
   intervalMs?: number;
 }) {
   const convex = useConvex();
@@ -46,7 +47,7 @@ export function useVideoPresence(input: {
   const [roomToken, setRoomToken] = useState<string | null>(null);
   const sessionTokenRef = useRef<string | null>(null);
 
-  const { videoId, enabled = true, shareToken, intervalMs = DEFAULT_HEARTBEAT_INTERVAL_MS } = input;
+  const { videoId, grantToken, enabled = true, intervalMs = DEFAULT_HEARTBEAT_INTERVAL_MS } = input;
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -54,7 +55,7 @@ export function useVideoPresence(input: {
   }, []);
 
   useEffect(() => {
-    if (!enabled || !videoId || !clientId) {
+    if (!enabled || !(videoId || grantToken) || !clientId) {
       setRoomToken(null);
       return;
     }
@@ -65,10 +66,10 @@ export function useVideoPresence(input: {
     const runHeartbeat = async () => {
       const result = await heartbeat({
         videoId,
+        grantToken,
         sessionId,
         clientId,
         interval: intervalMs,
-        shareToken,
       });
 
       if (!active) return;
@@ -112,7 +113,7 @@ export function useVideoPresence(input: {
         });
       }
     };
-  }, [clientId, convex.url, disconnect, enabled, heartbeat, intervalMs, shareToken, videoId]);
+  }, [clientId, convex.url, disconnect, enabled, grantToken, heartbeat, intervalMs, videoId]);
 
   const state = useQuery(api.videoPresence.list, roomToken ? { roomToken } : "skip");
 

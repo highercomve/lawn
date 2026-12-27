@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { useAction, useMutation, useQuery } from "convex/react";
-import { ConvexError } from "convex/values";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { copyTextToClipboard } from "@/lib/clipboard";
+import { getErrorMessage } from "@/lib/errorMessage";
 
 // Mirrors convex/agentScopes.ts. The server decides which scopes it accepts;
 // this list only controls what the form offers.
@@ -23,11 +23,6 @@ function formatDate(ms: number) {
     month: "short",
     day: "numeric",
   });
-}
-
-function errorMessage(error: unknown) {
-  if (error instanceof ConvexError && typeof error.data === "string") return error.data;
-  return "Couldn't create the key. Try again.";
 }
 
 /** Personal API keys that let AI agents (the MCP server) read reviews as the current user. */
@@ -61,7 +56,7 @@ export function ApiKeysSection() {
       setName("");
       setScopes(["comments:read"]);
     } catch (caught) {
-      setError(errorMessage(caught));
+      setError(getErrorMessage(caught, "Couldn't create the key. Try again."));
     } finally {
       setBusy(false);
     }

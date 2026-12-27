@@ -46,6 +46,7 @@ const syncArgs = {
   teamId: v.optional(v.string()),
   polarCustomerId: v.optional(v.string()),
   polarSubscriptionId: v.string(),
+  polarSubscriptionModifiedAt: v.optional(v.number()),
   polarProductId: v.optional(v.string()),
   status: v.string(),
   currentPeriodEnd: v.optional(v.number()),
@@ -58,7 +59,7 @@ async function requireOwnedTeam(ctx: ActionCtx, teamId: Id<"teams">) {
     throw new Error("Team not found");
   }
   if (team.role !== "owner") {
-    throw new Error("Only team owners can manage billing.");
+    throw new ConvexError("Only team owners can manage billing.");
   }
   return team;
 }
@@ -84,7 +85,7 @@ export const createSubscriptionCheckout = action({
     const team = await requireOwnedTeam(ctx, args.teamId);
 
     if (hasActiveTeamSubscriptionStatus(team.billingStatus) && team.polarSubscriptionId) {
-      throw new Error(
+      throw new ConvexError(
         "This team already has an active subscription. Use the billing portal to manage it.",
       );
     }
@@ -185,7 +186,7 @@ export const createCustomerPortalSession = action({
     const team = await requireOwnedTeam(ctx, args.teamId);
 
     if (!team.polarCustomerId) {
-      throw new Error("No billing account found for this team yet.");
+      throw new ConvexError("No billing account found for this team yet.");
     }
 
     const session = await createCustomerSessions(getPolarCore())({
@@ -209,24 +210,24 @@ export const updateTeamSubscriptionPlan = action({
     const team = await requireOwnedTeam(ctx, args.teamId);
 
     if (!team.polarSubscriptionId) {
-      throw new Error("No active subscription found for this team.");
+      throw new ConvexError("No active subscription found for this team.");
     }
 
     const polar = getPolarCore();
     const subscription: PolarSubscription = await getSubscriptions(polar)(team.polarSubscriptionId);
 
     if (!hasActiveTeamSubscriptionStatus(subscription.status)) {
-      throw new Error("Only active subscriptions can be upgraded.");
+      throw new ConvexError("Only active subscriptions can be upgraded.");
     }
 
     const currentPlan =
       resolvePlanFromPolarProductId(subscription.product_id) ?? normalizeStoredTeamPlan(team.plan);
 
     if (args.plan === currentPlan) {
-      throw new Error(`This team is already on ${args.plan}.`);
+      throw new ConvexError(`This team is already on ${args.plan}.`);
     }
     if (PLAN_RANK[args.plan] <= PLAN_RANK[currentPlan]) {
-      throw new Error("Use the billing portal to downgrade this subscription.");
+      throw new ConvexError("Use the billing portal to downgrade this subscription.");
     }
 
     const updated = await updateSubscriptions(polar)(subscription.id, {
@@ -361,6 +362,15 @@ export const syncTeamSubscriptionFromPolar = internalMutation({
       return null;
     }
 
+    if (
+      !isOtherSubscription &&
+      args.polarSubscriptionModifiedAt !== undefined &&
+      team.polarSubscriptionModifiedAt !== undefined &&
+      args.polarSubscriptionModifiedAt < team.polarSubscriptionModifiedAt
+    ) {
+      return null;
+    }
+
     const mappedPlan = resolvePlanFromPolarProductId(args.polarProductId);
     // Starting to pay ends the no-card trial (also an extended one): from then
     // on Polar decides the plan. Only on that transition. An operator's comp
@@ -376,6 +386,9 @@ export const syncTeamSubscriptionFromPolar = internalMutation({
       plan: mappedPlan ?? normalizeStoredTeamPlan(team.plan),
       polarCustomerId: args.polarCustomerId ?? team.polarCustomerId,
       polarSubscriptionId: args.polarSubscriptionId,
+      polarSubscriptionModifiedAt:
+        args.polarSubscriptionModifiedAt ??
+        (isOtherSubscription ? undefined : team.polarSubscriptionModifiedAt),
       polarProductId: args.polarProductId ?? team.polarProductId,
       billingStatus: args.status,
       // First time a Polar subscription was active (a card trial or paid), for the

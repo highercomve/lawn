@@ -88,18 +88,22 @@ test("processing is claimed once and older attempts cannot publish over a new pr
   });
   const coconut = { videoId, external: { provider: "coconut" as const, attempt: "one" } };
   const chunkify = { videoId, external: { provider: "chunkify" as const, attempt: "two" } };
-  expect(await t.mutation(internal.videos.markAsProcessing, coconut)).toBe(true);
-  expect(await t.mutation(internal.videos.markAsProcessing, chunkify)).toBe(false);
-  await t.mutation(internal.videos.publishExternalJob, { videoId, attempt: "one" });
-  expect(await t.mutation(internal.videos.markAsProcessing, chunkify)).toBe(true);
+  expect(await t.mutation(internal.videoProcessing.markAsProcessing, coconut)).toBe("one");
+  expect(await t.mutation(internal.videoProcessing.markAsProcessing, chunkify)).toBeNull();
+  await t.mutation(internal.videoProcessing.publishExternalJob, { videoId, attempt: "one" });
+  expect(await t.mutation(internal.videoProcessing.markAsProcessing, chunkify)).toBe("two");
   const output = {
     prefix: "review-output/example/two/",
     playlistKey: "review-output/example/two/master.m3u8",
     posterKey: "review-output/example/two/poster.jpg",
   };
-  await t.mutation(internal.videos.publishExternalJob, { videoId, attempt: "one", output });
+  await t.mutation(internal.videoProcessing.publishExternalJob, {
+    videoId,
+    attempt: "one",
+    output,
+  });
   expect(await t.run((ctx) => ctx.db.get(videoId))).toMatchObject({ status: "processing" });
-  await t.mutation(internal.videos.publishExternalJob, {
+  await t.mutation(internal.videoProcessing.publishExternalJob, {
     videoId,
     attempt: "two",
     output,

@@ -6,43 +6,18 @@ import {
   useEffectEvent,
   useState,
   useCallback,
-  useMemo,
   forwardRef,
   useImperativeHandle,
 } from "react";
-import { createShuttleController, bindPlaybackShortcuts, type PlaybackAction } from "./shuttle";
-import type Hls from "hls.js";
-import {
-  Play,
-  Pause,
-  Volume2,
-  VolumeX,
-  Maximize2,
-  Minimize2,
-  Download,
-  RotateCcw,
-  RotateCw,
-  Timer,
-  Settings2,
-  Check,
-  ChevronDown,
-  RectangleHorizontal,
-} from "lucide-react";
-import { cn, formatDuration, formatTimestamp } from "@/lib/utils";
+import { Download, Pause, Play, Timer } from "lucide-react";
 import { triggerDownload } from "@/lib/download";
-import {
-  createVideoPlaybackHealthState,
-  markVideoPlaybackIssueReported,
-  observeVideoPlayback,
-  resetVideoPlaybackHealthWindow,
-} from "@/lib/videoPlaybackHealth";
-import { loadHlsRuntime } from "@/lib/muxPlayback";
+import { clamp, cn, formatTimestamp } from "@/lib/utils";
+import { PlayerControls, type PlayerComment, type PlayerQualityOption } from "./PlayerControls";
+import { bindPlaybackShortcuts, type PlaybackAction } from "./shuttle";
+import { usePlaybackState } from "./usePlaybackState";
+import { useVideoSource, type VideoPlaybackIssue } from "./useVideoSource";
 
-interface Comment {
-  _id: string;
-  timestampSeconds: number;
-  resolved: boolean;
-}
+export type { VideoPlaybackIssue };
 
 interface DownloadResult {
   url: string;
@@ -53,9 +28,9 @@ interface VideoPlayerProps {
   src: string;
   sourceRevision?: number;
   poster?: string;
-  comments?: Comment[];
+  comments?: PlayerComment[];
   onTimeUpdate?: (currentTime: number) => void;
-  onMarkerClick?: (comment: Comment) => void;
+  onMarkerClick?: (comment: PlayerComment) => void;
   initialTime?: number;
   initialPlay?: boolean;
   onPlaybackIssue?: (issue: VideoPlaybackIssue) => void;
@@ -65,11 +40,7 @@ interface VideoPlayerProps {
   downloadFilename?: string;
   onRequestDownload?: () =>
     Promise<DownloadResult | null | undefined> | DownloadResult | null | undefined;
-  qualityOptionsConfig?: Array<{
-    id: string;
-    label: string;
-    disabled?: boolean;
-  }>;
+  qualityOptionsConfig?: PlayerQualityOption[];
   selectedQualityId?: string;
   onSelectQuality?: (id: string) => void;
   /** Render controls below the video frame instead of overlaid. Ideal for mobile. */
@@ -79,39 +50,9 @@ interface VideoPlayerProps {
   onToggleTheater?: () => void;
 }
 
-export type VideoPlaybackIssue =
-  | {
-      type: "frozen-video";
-      currentTime: number;
-      wasPlaying: boolean;
-    }
-  | {
-      type: "media-error";
-      currentTime: number;
-      wasPlaying: boolean;
-      code: number;
-      message: string;
-    };
-
 export interface VideoPlayerHandle {
   seekTo: (time: number, options?: { play?: boolean }) => void;
   pause: () => void;
-}
-
-const PLAYBACK_RATES = [0.5, 0.75, 1, 1.25, 1.5, 2] as const;
-const AUTO_QUALITY_LEVEL = -1 as const;
-
-type QualityLevelOption = {
-  level: number;
-  label: string;
-};
-
-function clamp(value: number, min: number, max: number) {
-  return Math.min(Math.max(value, min), max);
-}
-
-function isHlsSource(src: string) {
-  return src.includes(".m3u8");
 }
 
 export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(function VideoPlayer(
@@ -142,184 +83,40 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
 ) {
   const wrapperRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const shuttleRef = useRef<ReturnType<typeof createShuttleController> | null>(null);
-  const hlsRef = useRef<Hls | null>(null);
-  const trackRef = useRef<HTMLDivElement>(null);
+  const playback = usePlaybackState({ onTimeUpdate });
+  const {
+    videoRef,
+    shuttleRef,
+    displayTime,
+    isPlaying,
+    isMediaReady,
+    isBuffering,
+    controlsVisible,
+    setControlsVisible,
+    showControls,
+    loopEnabled,
+    toggleLoop,
+    seekTo,
+    seekBy,
+    pause,
+    togglePlay,
+    toggleMute,
+  } = playback;
+  const source = useVideoSource({
+    src,
+    sourceRevision,
+    initialTime,
+    initialPlay,
+    playback,
+    onTimeUpdate,
+    onPlaybackIssue,
+  });
 
-  const [duration, setDuration] = useState(0);
-  const [currentTime, setCurrentTime] = useState(0);
-  const [bufferedPercent, setBufferedPercent] = useState(0);
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [isMediaReady, setIsMediaReady] = useState(false);
-  const [isBuffering, setIsBuffering] = useState(false);
-  const [controlsVisible, setControlsVisible] = useState(true);
-  const [volume, setVolume] = useState(1);
-  const [isMuted, setIsMuted] = useState(false);
-  const [playbackRate, setPlaybackRate] = useState(1);
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [isScrubbing, setIsScrubbing] = useState(false);
-  const [scrubTime, setScrubTime] = useState(0);
   const [isDownloading, setIsDownloading] = useState(false);
-  const [loopEnabled, setLoopEnabled] = useState(false);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
-  const [qualityMenuOpen, setQualityMenuOpen] = useState(false);
-  const [qualityOptions, setQualityOptions] = useState<QualityLevelOption[]>([]);
-  const [selectedQualityLevel, setSelectedQualityLevel] = useState<number>(AUTO_QUALITY_LEVEL);
-
-  const hideControlsTimeoutRef = useRef<number | null>(null);
-  const wasPlayingBeforeScrubRef = useRef(false);
-  const scrubTimeRef = useRef(0);
-  const volumeBeforeMuteRef = useRef(1);
-  const isPlayingRef = useRef(false);
-  const isScrubbingRef = useRef(false);
-  const resumeTimeOnSourceChangeRef = useRef<number | null>(null);
-  const resumePlaybackOnSourceChangeRef = useRef(initialPlay);
-  const hasAttachedSourceRef = useRef(false);
-  const notifyPlaybackIssue = useEffectEvent((issue: VideoPlaybackIssue) => {
-    onPlaybackIssue?.(issue);
-  });
-  const reportTimeUpdate = useEffectEvent((time: number) => {
-    onTimeUpdate?.(time);
-  });
-
-  useEffect(() => {
-    const video = videoRef.current;
-    if (!video) return;
-    const shuttle = createShuttleController(video, (playing, rate) => {
-      isPlayingRef.current = playing;
-      setIsPlaying(playing);
-      setPlaybackRate(rate);
-    });
-    shuttleRef.current = shuttle;
-    return () => {
-      shuttle.dispose();
-      shuttleRef.current = null;
-    };
-  }, []);
-
-  const groupedMarkers = useMemo(() => {
-    if (!duration || comments.length === 0) return [] as { position: number; comment: Comment }[];
-
-    const markers: { position: number; comment: Comment }[] = [];
-    for (const comment of comments) {
-      const position = (comment.timestampSeconds / duration) * 100;
-      const existing = markers.find((m) => Math.abs(m.position - position) < 1);
-      if (!existing) {
-        markers.push({ position, comment });
-      }
-    }
-    return markers;
-  }, [comments, duration]);
-
-  const showControls = useCallback(() => {
-    setControlsVisible(true);
-    if (hideControlsTimeoutRef.current !== null) {
-      window.clearTimeout(hideControlsTimeoutRef.current);
-      hideControlsTimeoutRef.current = null;
-    }
-    if (isPlayingRef.current) {
-      hideControlsTimeoutRef.current = window.setTimeout(() => {
-        setControlsVisible(false);
-      }, 2500);
-    }
-  }, []);
-
-  const updateBuffered = useCallback(() => {
-    const video = videoRef.current;
-    if (!video || !video.duration || video.buffered.length === 0) return;
-    const end = video.buffered.end(video.buffered.length - 1);
-    setBufferedPercent(clamp(end / video.duration, 0, 1));
-  }, []);
-
-  const applyTime = useCallback(
-    (time: number) => {
-      const video = videoRef.current;
-      if (!video) return;
-      const actualDuration = duration || video.duration || 0;
-      const next = actualDuration > 0 ? clamp(time, 0, actualDuration) : Math.max(time, 0);
-      video.currentTime = next;
-      setCurrentTime(next);
-      onTimeUpdate?.(next);
-    },
-    [duration, onTimeUpdate],
-  );
-
-  const seekTo = useCallback(
-    (time: number, options?: { play?: boolean }) => {
-      applyTime(time);
-      if (options?.play) {
-        const video = videoRef.current;
-        if (video) {
-          shuttleRef.current?.play();
-        }
-      }
-      showControls();
-    },
-    [applyTime, showControls],
-  );
-
-  const pause = useCallback(() => shuttleRef.current?.pause(), []);
 
   useImperativeHandle(ref, () => ({ seekTo, pause }), [seekTo, pause]);
-
-  const handleSeekBy = useCallback(
-    (delta: number) => {
-      applyTime((videoRef.current?.currentTime ?? 0) + delta);
-      showControls();
-    },
-    [applyTime, showControls],
-  );
-
-  const togglePlay = useCallback(() => {
-    const video = videoRef.current;
-    if (!video) return;
-
-    showControls();
-
-    shuttleRef.current?.toggle();
-  }, [showControls]);
-
-  const setVideoVolume = useCallback((nextVolume: number) => {
-    const video = videoRef.current;
-    if (!video) return;
-    const clamped = clamp(nextVolume, 0, 1);
-    video.volume = clamped;
-    video.muted = clamped === 0;
-    setVolume(clamped);
-    setIsMuted(video.muted);
-  }, []);
-
-  const toggleMute = useCallback(() => {
-    const video = videoRef.current;
-    if (!video) return;
-
-    showControls();
-
-    if (video.muted || video.volume === 0) {
-      const restored = volumeBeforeMuteRef.current > 0 ? volumeBeforeMuteRef.current : 1;
-      setVideoVolume(restored);
-      video.muted = false;
-      setIsMuted(false);
-    } else {
-      volumeBeforeMuteRef.current = video.volume;
-      video.muted = true;
-      setIsMuted(true);
-    }
-  }, [setVideoVolume, showControls]);
-
-  const cyclePlaybackRate = useCallback(() => {
-    const video = videoRef.current;
-    if (!video) return;
-
-    showControls();
-
-    const currentRate = Math.abs(shuttleRef.current?.rate ?? video.playbackRate);
-    const currentIndex = PLAYBACK_RATES.findIndex((rate) => rate === currentRate);
-    const nextIndex = currentIndex === -1 ? 2 : (currentIndex + 1) % PLAYBACK_RATES.length;
-    const nextRate = PLAYBACK_RATES[nextIndex];
-    shuttleRef.current?.setRate(nextRate);
-  }, [showControls]);
 
   const toggleFullscreen = useCallback(async () => {
     const target = controlsBelow ? wrapperRef.current : containerRef.current;
@@ -375,10 +172,10 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
         shuttleRef.current?.step(1);
         break;
       case "seekBack":
-        handleSeekBy(-5);
+        seekBy(-5);
         break;
       case "seekForward":
-        handleSeekBy(5);
+        seekBy(5);
         break;
       case "fullscreen":
         void toggleFullscreen();
@@ -425,480 +222,15 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
     showControls,
   ]);
 
-  const copyTimestamp = useCallback(async () => {
-    const timeToCopy = isScrubbing ? scrubTimeRef.current : currentTime;
-    const label = formatTimestamp(timeToCopy);
+  const copyTimestamp = async () => {
     try {
-      await navigator.clipboard.writeText(label);
+      await navigator.clipboard.writeText(formatTimestamp(displayTime));
     } catch {
       // Clipboard access may fail on some browsers; ignore silently.
     }
     setContextMenu(null);
     showControls();
-  }, [currentTime, isScrubbing, showControls]);
-
-  const toggleLoop = useCallback(() => {
-    const video = videoRef.current;
-    if (!video) return;
-    const next = !loopEnabled;
-    video.loop = next;
-    setLoopEnabled(next);
-    setContextMenu(null);
-    showControls();
-  }, [loopEnabled, showControls]);
-
-  const applyQualityLevel = useCallback(
-    (level: number) => {
-      const hls = hlsRef.current;
-      if (!hls) return;
-      hls.currentLevel = level;
-      setSelectedQualityLevel(level);
-      setQualityMenuOpen(false);
-      showControls();
-    },
-    [showControls],
-  );
-
-  const getTimeFromClientX = useCallback(
-    (clientX: number) => {
-      const track = trackRef.current;
-      if (!track || !duration) return 0;
-      const rect = track.getBoundingClientRect();
-      if (rect.width <= 0) return 0;
-      const percent = clamp((clientX - rect.left) / rect.width, 0, 1);
-      return percent * duration;
-    },
-    [duration],
-  );
-
-  const startScrub = useCallback(
-    (clientX: number) => {
-      const video = videoRef.current;
-      if (!video || !duration) return;
-
-      wasPlayingBeforeScrubRef.current = shuttleRef.current?.playing ?? !video.paused;
-      shuttleRef.current?.pause();
-      setIsScrubbing(true);
-
-      const nextTime = getTimeFromClientX(clientX);
-      scrubTimeRef.current = nextTime;
-      setScrubTime(nextTime);
-      setCurrentTime(nextTime);
-      onTimeUpdate?.(nextTime);
-    },
-    [duration, getTimeFromClientX, onTimeUpdate],
-  );
-
-  const updateScrub = useCallback(
-    (clientX: number) => {
-      if (!isScrubbingRef.current) return;
-      const nextTime = getTimeFromClientX(clientX);
-      scrubTimeRef.current = nextTime;
-      setScrubTime(nextTime);
-      setCurrentTime(nextTime);
-      onTimeUpdate?.(nextTime);
-    },
-    [getTimeFromClientX, onTimeUpdate],
-  );
-
-  const endScrub = useCallback(() => {
-    const video = videoRef.current;
-    if (!video || !duration) return;
-
-    const finalTime = clamp(scrubTimeRef.current, 0, duration);
-    video.currentTime = finalTime;
-    setCurrentTime(finalTime);
-    setIsScrubbing(false);
-
-    if (wasPlayingBeforeScrubRef.current) {
-      shuttleRef.current?.play();
-    }
-  }, [duration]);
-
-  useEffect(() => {
-    isPlayingRef.current = isPlaying;
-  }, [isPlaying]);
-
-  useEffect(() => {
-    isScrubbingRef.current = isScrubbing;
-  }, [isScrubbing]);
-
-  useEffect(() => {
-    return () => {
-      if (hideControlsTimeoutRef.current !== null) {
-        window.clearTimeout(hideControlsTimeoutRef.current);
-        hideControlsTimeoutRef.current = null;
-      }
-    };
-  }, []);
-
-  useEffect(() => {
-    const video = videoRef.current;
-    if (!video) return;
-
-    let cancelled = false;
-    let waitingForResumeSeek = false;
-    let metadataLoaded = false;
-    let frameCallbackId: number | null = null;
-    let healthIntervalId: number | null = null;
-    let healthMonitoringActive = false;
-    let latestPresentedFrames = 0;
-    let playbackHealth = createVideoPlaybackHealthState();
-
-    const reportPlaybackIssue = (issue: VideoPlaybackIssue) => {
-      if (playbackHealth.issueReported) return;
-      resumePlaybackOnSourceChangeRef.current = issue.wasPlaying;
-      playbackHealth = markVideoPlaybackIssueReported(playbackHealth);
-      notifyPlaybackIssue(issue);
-      stopPlaybackHealthMonitor();
-    };
-
-    const resetPlaybackHealth = () => {
-      playbackHealth = resetVideoPlaybackHealthWindow(
-        playbackHealth,
-        video.currentTime,
-        latestPresentedFrames,
-      );
-    };
-
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === "hidden") {
-        resetPlaybackHealth();
-      }
-    };
-
-    function stopPlaybackHealthMonitor() {
-      healthMonitoringActive = false;
-      if (frameCallbackId !== null) {
-        video.cancelVideoFrameCallback(frameCallbackId);
-        frameCallbackId = null;
-      }
-      if (healthIntervalId !== null) {
-        window.clearInterval(healthIntervalId);
-        healthIntervalId = null;
-      }
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-    }
-
-    const resumePlaybackIfReady = () => {
-      if (
-        cancelled ||
-        !metadataLoaded ||
-        waitingForResumeSeek ||
-        !resumePlaybackOnSourceChangeRef.current ||
-        video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA
-      ) {
-        return;
-      }
-
-      resumePlaybackOnSourceChangeRef.current = false;
-      shuttleRef.current?.play();
-    };
-
-    const handleLoadedMetadata = () => {
-      if (cancelled) return;
-      metadataLoaded = true;
-      video.playbackRate = Math.min(Math.abs(shuttleRef.current?.rate ?? 1), 16);
-      setDuration(video.duration || 0);
-      updateBuffered();
-      const isFirstSource = !hasAttachedSourceRef.current;
-      const resumeTime =
-        resumeTimeOnSourceChangeRef.current ?? (isFirstSource ? initialTime : undefined);
-      hasAttachedSourceRef.current = true;
-      if (resumeTime !== undefined && resumeTime > 0) {
-        const nextTime = clamp(resumeTime, 0, video.duration || resumeTime);
-        waitingForResumeSeek = Math.abs(video.currentTime - nextTime) > 0.01;
-        video.currentTime = nextTime;
-        setCurrentTime(nextTime);
-      }
-      resumeTimeOnSourceChangeRef.current = null;
-      resumePlaybackIfReady();
-    };
-
-    const handleLoadedData = () => {
-      if (cancelled) return;
-      setIsMediaReady(true);
-      setIsBuffering(false);
-    };
-
-    const handleDurationChange = () => {
-      if (cancelled) return;
-      setDuration(video.duration || 0);
-    };
-
-    const handleTimeUpdate = () => {
-      if (cancelled || isScrubbingRef.current) return;
-      const time = video.currentTime || 0;
-      setCurrentTime(time);
-      reportTimeUpdate(time);
-    };
-
-    const handlePlay = () => {
-      if (cancelled) return;
-      setIsPlaying(true);
-      setIsBuffering(false);
-      showControls();
-    };
-
-    const handlePause = () => {
-      if (cancelled) return;
-      resetPlaybackHealth();
-      setIsPlaying(shuttleRef.current?.playing ?? false);
-      setIsBuffering(false);
-      setControlsVisible(true);
-    };
-
-    const handleWaiting = () => {
-      if (cancelled) return;
-      setIsBuffering(true);
-    };
-
-    const handlePlaying = () => {
-      if (cancelled) return;
-      setIsMediaReady(true);
-      setIsBuffering(false);
-    };
-
-    const handleCanPlay = () => {
-      if (cancelled) return;
-      setIsMediaReady(true);
-      resumePlaybackIfReady();
-    };
-
-    const handleError = () => {
-      if (cancelled) return;
-      setIsMediaReady(true);
-      setIsBuffering(false);
-      const mediaError = video.error;
-      reportPlaybackIssue({
-        type: "media-error",
-        currentTime: video.currentTime,
-        wasPlaying: isPlayingRef.current || (!video.paused && !video.ended),
-        code: mediaError?.code ?? 0,
-        message: mediaError?.message ?? "The browser could not play this video source.",
-      });
-    };
-
-    const handleSeeking = () => {
-      if (cancelled) return;
-      resetPlaybackHealth();
-    };
-
-    const handleSeeked = () => {
-      if (cancelled) return;
-      waitingForResumeSeek = false;
-      resetPlaybackHealth();
-      resumePlaybackIfReady();
-    };
-
-    const handleVolumeChange = () => {
-      if (cancelled) return;
-      setVolume(video.volume);
-      setIsMuted(video.muted || video.volume === 0);
-    };
-
-    const handleRateChange = () => {
-      if (cancelled) return;
-      setPlaybackRate(shuttleRef.current?.rate ?? video.playbackRate ?? 1);
-    };
-
-    const handleProgress = () => {
-      if (cancelled) return;
-      updateBuffered();
-    };
-
-    const handleEnded = () => {
-      if (cancelled) return;
-      setIsPlaying(false);
-      setControlsVisible(true);
-    };
-
-    const startPlaybackHealthMonitor = () => {
-      if (isHlsSource(src) || typeof video.requestVideoFrameCallback !== "function") return;
-      healthMonitoringActive = true;
-      document.addEventListener("visibilitychange", handleVisibilityChange);
-
-      const recordPresentedFrame: VideoFrameRequestCallback = (_now, metadata) => {
-        if (cancelled || !healthMonitoringActive) return;
-        latestPresentedFrames = metadata.presentedFrames;
-        frameCallbackId = video.requestVideoFrameCallback(recordPresentedFrame);
-      };
-
-      frameCallbackId = video.requestVideoFrameCallback(recordPresentedFrame);
-      healthIntervalId = window.setInterval(() => {
-        if (cancelled) return;
-        const result = observeVideoPlayback(playbackHealth, {
-          nowMs: performance.now(),
-          mediaTime: video.currentTime,
-          presentedFrames: latestPresentedFrames,
-          playing: !video.paused && !video.ended,
-          seeking: video.seeking,
-          buffering: video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA,
-          visible: document.visibilityState === "visible",
-        });
-        playbackHealth = result.state;
-        if (playbackHealth.monitoringComplete) {
-          stopPlaybackHealthMonitor();
-          return;
-        }
-        if (result.issueDetected) {
-          const issue = {
-            type: "frozen-video",
-            currentTime: video.currentTime,
-            wasPlaying: !video.paused && !video.ended,
-          } as const;
-          resumePlaybackOnSourceChangeRef.current = issue.wasPlaying;
-          notifyPlaybackIssue(issue);
-          stopPlaybackHealthMonitor();
-        }
-      }, 500);
-    };
-
-    const attachSource = async () => {
-      const currentSourceTime = video.currentTime;
-      resumeTimeOnSourceChangeRef.current =
-        currentSourceTime > 0 ? currentSourceTime : resumeTimeOnSourceChangeRef.current;
-
-      // Clean up any previous HLS instance.
-      if (hlsRef.current) {
-        hlsRef.current.destroy();
-        hlsRef.current = null;
-      }
-
-      setDuration(0);
-      setCurrentTime(0);
-      setBufferedPercent(0);
-      setIsMediaReady(false);
-      setIsBuffering(false);
-      setQualityMenuOpen(false);
-      setQualityOptions([]);
-      setSelectedQualityLevel(AUTO_QUALITY_LEVEL);
-
-      // Reset the element source before attaching a new one.
-      video.removeAttribute("src");
-      video.load();
-
-      if (isHlsSource(src)) {
-        const hlsRuntime = await loadHlsRuntime();
-        if (!hlsRuntime || cancelled) return;
-        const { default: Hls } = hlsRuntime;
-
-        if (Hls.isSupported()) {
-          const hls = new Hls({ enableWorker: true });
-          hlsRef.current = hls;
-          hls.loadSource(src);
-          hls.attachMedia(video);
-          hls.on(Hls.Events.MANIFEST_PARSED, () => {
-            // Populate available manual quality levels and default to auto.
-            const dedupedByHeight = new Map<number, { level: number; bitrate: number }>();
-            hls.levels.forEach((levelInfo, levelIndex) => {
-              const height = levelInfo.height;
-              if (!height) return;
-              const bitrate = levelInfo.bitrate ?? 0;
-              const existing = dedupedByHeight.get(height);
-              if (!existing || bitrate >= existing.bitrate) {
-                dedupedByHeight.set(height, { level: levelIndex, bitrate });
-              }
-            });
-
-            const nextOptions = Array.from(dedupedByHeight.entries())
-              .sort((a, b) => b[0] - a[0])
-              .map(([height, data]) => ({
-                level: data.level,
-                label: `${height}p`,
-              }));
-            setQualityOptions(nextOptions);
-            setSelectedQualityLevel(AUTO_QUALITY_LEVEL);
-          });
-          hls.on(Hls.Events.LEVEL_SWITCHED, () => {
-            if (hls.autoLevelEnabled) {
-              setSelectedQualityLevel(AUTO_QUALITY_LEVEL);
-            }
-          });
-          hls.on(Hls.Events.ERROR, (_event, data) => {
-            if (cancelled || !data.fatal) return;
-            reportPlaybackIssue({
-              type: "media-error",
-              currentTime: video.currentTime,
-              wasPlaying: isPlayingRef.current || (!video.paused && !video.ended),
-              code: video.error?.code ?? 0,
-              message: `HLS playback failed: ${data.details}`,
-            });
-          });
-        } else {
-          video.src = src;
-        }
-      } else {
-        video.src = src;
-      }
-
-      startPlaybackHealthMonitor();
-    };
-
-    video.addEventListener("loadedmetadata", handleLoadedMetadata);
-    video.addEventListener("loadeddata", handleLoadedData);
-    video.addEventListener("durationchange", handleDurationChange);
-    video.addEventListener("timeupdate", handleTimeUpdate);
-    video.addEventListener("play", handlePlay);
-    video.addEventListener("pause", handlePause);
-    video.addEventListener("waiting", handleWaiting);
-    video.addEventListener("playing", handlePlaying);
-    video.addEventListener("canplay", handleCanPlay);
-    video.addEventListener("error", handleError);
-    video.addEventListener("seeking", handleSeeking);
-    video.addEventListener("seeked", handleSeeked);
-    video.addEventListener("volumechange", handleVolumeChange);
-    video.addEventListener("ratechange", handleRateChange);
-    video.addEventListener("progress", handleProgress);
-    video.addEventListener("ended", handleEnded);
-
-    attachSource().catch(() => {
-      // If HLS import fails, fall back to setting the src directly.
-      video.src = src;
-    });
-
-    return () => {
-      cancelled = true;
-
-      // Save current time before teardown so a source change can resume.
-      const ct = video.currentTime;
-      if (ct > 0) {
-        resumeTimeOnSourceChangeRef.current = ct;
-      }
-      resumePlaybackOnSourceChangeRef.current =
-        resumePlaybackOnSourceChangeRef.current ||
-        isPlayingRef.current ||
-        (!video.paused && !video.ended);
-
-      shuttleRef.current?.pause();
-      stopPlaybackHealthMonitor();
-
-      video.removeEventListener("loadedmetadata", handleLoadedMetadata);
-      video.removeEventListener("loadeddata", handleLoadedData);
-      video.removeEventListener("durationchange", handleDurationChange);
-      video.removeEventListener("timeupdate", handleTimeUpdate);
-      video.removeEventListener("play", handlePlay);
-      video.removeEventListener("pause", handlePause);
-      video.removeEventListener("waiting", handleWaiting);
-      video.removeEventListener("playing", handlePlaying);
-      video.removeEventListener("canplay", handleCanPlay);
-      video.removeEventListener("error", handleError);
-      video.removeEventListener("seeking", handleSeeking);
-      video.removeEventListener("seeked", handleSeeked);
-      video.removeEventListener("volumechange", handleVolumeChange);
-      video.removeEventListener("ratechange", handleRateChange);
-      video.removeEventListener("progress", handleProgress);
-      video.removeEventListener("ended", handleEnded);
-
-      if (hlsRef.current) {
-        hlsRef.current.destroy();
-        hlsRef.current = null;
-      }
-
-      video.removeAttribute("src");
-      video.load();
-    };
-  }, [src, sourceRevision, initialTime, showControls, updateBuffered]);
+  };
 
   useEffect(() => {
     const handleFullscreenChange = () => {
@@ -909,21 +241,6 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
       document.removeEventListener("fullscreenchange", handleFullscreenChange);
     };
   }, []);
-
-  useEffect(() => {
-    if (!isScrubbing) return;
-
-    const handleMove = (e: PointerEvent) => updateScrub(e.clientX);
-    const handleUp = () => endScrub();
-
-    window.addEventListener("pointermove", handleMove);
-    window.addEventListener("pointerup", handleUp, { once: true });
-
-    return () => {
-      window.removeEventListener("pointermove", handleMove);
-      window.removeEventListener("pointerup", handleUp);
-    };
-  }, [endScrub, isScrubbing, updateScrub]);
 
   useEffect(() => {
     if (!contextMenu) return;
@@ -940,320 +257,26 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
     };
   }, [contextMenu]);
 
-  useEffect(() => {
-    if (!qualityMenuOpen) return;
-
-    const handleClose = () => setQualityMenuOpen(false);
-    window.addEventListener("click", handleClose);
-    window.addEventListener("blur", handleClose);
-
-    return () => {
-      window.removeEventListener("click", handleClose);
-      window.removeEventListener("blur", handleClose);
-    };
-  }, [qualityMenuOpen]);
-
-  const displayTime = isScrubbing ? scrubTime : currentTime;
-  const playedPercent = duration > 0 ? clamp(displayTime / duration, 0, 1) : 0;
   const canDownload = allowDownload && (Boolean(downloadUrl) || Boolean(onRequestDownload));
-  const isHls = isHlsSource(src);
-  const hasExternalQualityOptions = Boolean(
-    qualityOptionsConfig && qualityOptionsConfig.length > 0,
-  );
-  const qualityLabel = useMemo(() => {
-    if (hasExternalQualityOptions) {
-      return (
-        qualityOptionsConfig?.find((option) => option.id === selectedQualityId)?.label ?? "Quality"
-      );
-    }
-    if (!isHls) return "Original";
-    if (selectedQualityLevel === AUTO_QUALITY_LEVEL) return "Auto";
-    return qualityOptions.find((option) => option.level === selectedQualityLevel)?.label ?? "Auto";
-  }, [
-    hasExternalQualityOptions,
-    isHls,
-    qualityOptions,
-    qualityOptionsConfig,
-    selectedQualityId,
-    selectedQualityLevel,
-  ]);
-  const hasManualQualityOptions = isHls && qualityOptions.length > 0;
   const isExternalControls = controlsBelow && !isFullscreen;
 
-  // ── Controls content (timeline + buttons) ─────────────────────────
-  // Rendered either as an overlay inside the video frame or below it.
-  const controlsContent = (
-    <>
-      {/* Timeline */}
-      <div
-        ref={trackRef}
-        className="relative mb-3 h-3 w-full cursor-pointer rounded-full border border-white/10 bg-white/10"
-        onPointerDown={(e) => {
-          e.preventDefault();
-          showControls();
-          startScrub(e.clientX);
-        }}
-      >
-        <div
-          className="absolute inset-y-0 left-0 rounded-full bg-white/20"
-          style={{ width: `${bufferedPercent * 100}%` }}
-        />
-        <div
-          className="absolute inset-y-0 left-0 rounded-full bg-[color:var(--accent)]"
-          style={{ width: `${playedPercent * 100}%` }}
-        />
-
-        {/* Comment markers */}
-        {groupedMarkers.map((marker) => {
-          const isResolved = marker.comment.resolved;
-          const isActive = Math.abs(displayTime - marker.comment.timestampSeconds) < 1.5;
-          return (
-            <button
-              key={marker.comment._id}
-              type="button"
-              className={cn(
-                "absolute top-1/2 z-10 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#1a1a1a]",
-                // Brand colours: open notes in green, resolved ones in cream.
-                isResolved ? "bg-[#f0f0e8]" : "bg-[#7cb87c]",
-                isActive && "ring-2 ring-white/60",
-              )}
-              style={{ left: `${marker.position}%` }}
-              onPointerDown={(e) => {
-                e.stopPropagation();
-              }}
-              onClick={(e) => {
-                e.stopPropagation();
-                applyTime(marker.comment.timestampSeconds);
-                onMarkerClick?.(marker.comment);
-                showControls();
-              }}
-              aria-label={`Jump to comment at ${formatTimestamp(marker.comment.timestampSeconds)}`}
-              title={`Comment at ${formatTimestamp(marker.comment.timestampSeconds)}`}
-            />
-          );
-        })}
-
-        {/* Scrubber */}
-        <div
-          className="absolute top-1/2 z-20 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/30 bg-white shadow"
-          style={{ left: `${playedPercent * 100}%` }}
-        />
-      </div>
-
-      {/* Control row */}
-      <div className="flex flex-wrap items-center gap-2 text-white">
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            togglePlay();
-          }}
-          className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-white/10 transition hover:border-white/25 hover:bg-white/20"
-          aria-label={isPlaying ? "Pause" : "Play"}
-          title={isPlaying ? "Pause (Space)" : "Play (Space)"}
-          aria-keyshortcuts="Space"
-        >
-          {isPlaying ? <Pause className="h-4 w-4" /> : <Play className="ml-0.5 h-4 w-4" />}
-        </button>
-
-        <div className="hidden items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-2 py-1 sm:flex">
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              toggleMute();
-            }}
-            className="inline-flex h-7 w-7 items-center justify-center rounded-full text-white/90 transition hover:bg-white/10"
-            aria-label={isMuted ? "Unmute" : "Mute"}
-          >
-            {isMuted || volume === 0 ? (
-              <VolumeX className="h-4 w-4" />
-            ) : (
-              <Volume2 className="h-4 w-4" />
-            )}
-          </button>
-          <input
-            aria-label="Volume"
-            type="range"
-            min={0}
-            max={1}
-            step={0.01}
-            value={isMuted ? 0 : volume}
-            onChange={(e) => {
-              e.stopPropagation();
-              setVideoVolume(Number(e.target.value));
-            }}
-            className="h-1 w-24 cursor-pointer accent-[color:var(--accent)]"
-          />
-        </div>
-
-        <div className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs text-white/90">
-          <span className="font-mono">
-            {formatDuration(displayTime)} / {formatDuration(duration || 0)}
-          </span>
-        </div>
-
-        <div className="ml-auto flex items-center gap-2">
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              handleSeekBy(-10);
-            }}
-            className="hidden h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-white/5 transition hover:border-white/25 hover:bg-white/15 sm:inline-flex"
-            aria-label="Rewind 10 seconds"
-            title="Rewind 10 seconds"
-          >
-            <RotateCcw className="h-4 w-4" />
-          </button>
-
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              handleSeekBy(10);
-            }}
-            className="hidden h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-white/5 transition hover:border-white/25 hover:bg-white/15 sm:inline-flex"
-            aria-label="Forward 10 seconds"
-            title="Forward 10 seconds"
-          >
-            <RotateCw className="h-4 w-4" />
-          </button>
-
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              cyclePlaybackRate();
-            }}
-            className="inline-flex h-9 min-w-[56px] items-center justify-center rounded-full border border-white/10 bg-white/5 px-3 text-xs font-medium text-white/95 transition hover:border-white/25 hover:bg-white/15"
-            aria-label={`Playback speed ${playbackRate}x`}
-            title="Change playback speed"
-          >
-            {playbackRate}x
-          </button>
-
-          <div className="relative">
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                showControls();
-                setQualityMenuOpen((c) => !c);
-              }}
-              className="inline-flex h-9 min-w-[108px] items-center justify-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-3 text-xs font-medium text-white/95 transition hover:border-white/25 hover:bg-white/15"
-              aria-label={`Quality ${qualityLabel}`}
-              title="Quality settings"
-            >
-              <Settings2 className="h-3.5 w-3.5" />
-              {qualityLabel}
-              <ChevronDown className="h-3.5 w-3.5" />
-            </button>
-
-            {qualityMenuOpen && (
-              <div
-                className="absolute right-0 bottom-11 z-30 min-w-[170px] rounded-lg border border-white/10 bg-black/90 p-1.5 text-sm text-white shadow-2xl backdrop-blur"
-                onClick={(e) => e.stopPropagation()}
-              >
-                {hasExternalQualityOptions ? (
-                  <>
-                    {qualityOptionsConfig?.map((option) => (
-                      <button
-                        key={option.id}
-                        type="button"
-                        onClick={() => {
-                          if (option.disabled) return;
-                          onSelectQuality?.(option.id);
-                          setQualityMenuOpen(false);
-                          showControls();
-                        }}
-                        disabled={option.disabled}
-                        className="flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-white/95 transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50"
-                      >
-                        <span>{option.label}</span>
-                        {selectedQualityId === option.id && <Check className="h-4 w-4" />}
-                      </button>
-                    ))}
-                  </>
-                ) : hasManualQualityOptions ? (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => applyQualityLevel(AUTO_QUALITY_LEVEL)}
-                      className="flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-white/95 transition hover:bg-white/10"
-                    >
-                      <span>Auto</span>
-                      {selectedQualityLevel === AUTO_QUALITY_LEVEL && <Check className="h-4 w-4" />}
-                    </button>
-                    {qualityOptions.map((option) => (
-                      <button
-                        key={option.level}
-                        type="button"
-                        onClick={() => applyQualityLevel(option.level)}
-                        className="flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-white/95 transition hover:bg-white/10"
-                      >
-                        <span>{option.label}</span>
-                        {selectedQualityLevel === option.level && <Check className="h-4 w-4" />}
-                      </button>
-                    ))}
-                  </>
-                ) : (
-                  <div className="flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-white/85">
-                    <span>{isHls ? "Auto (browser)" : "Original source"}</span>
-                    <Check className="h-4 w-4" />
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-
-          {canDownload && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                void handleDownload();
-              }}
-              disabled={isDownloading}
-              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 text-xs font-medium text-white transition hover:border-white/25 hover:bg-white/20 disabled:opacity-60 sm:px-3"
-              aria-label="Download video"
-              title="Download video"
-            >
-              <Download className="h-3.5 w-3.5 flex-shrink-0" />
-              <span className="hidden sm:inline">
-                {isDownloading ? "Preparing..." : "Download"}
-              </span>
-            </button>
-          )}
-
-          {onToggleTheater && (
-            <button
-              type="button"
-              onClick={onToggleTheater}
-              aria-label={theaterMode ? "Exit theater mode" : "Enter theater mode"}
-              aria-pressed={theaterMode}
-              title={theaterMode ? "Exit theater mode" : "Theater mode"}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-white/10 transition hover:border-white/25 hover:bg-white/20"
-            >
-              <RectangleHorizontal className="h-4 w-4" aria-hidden="true" />
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              toggleFullscreen();
-            }}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-white/10 transition hover:border-white/25 hover:bg-white/20"
-            aria-label={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
-            title={isFullscreen ? "Exit fullscreen" : "Fullscreen"}
-          >
-            {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
-          </button>
-        </div>
-      </div>
-    </>
+  const controls = (
+    <PlayerControls
+      playback={playback}
+      source={source}
+      comments={comments}
+      onMarkerClick={onMarkerClick}
+      qualityOptionsConfig={qualityOptionsConfig}
+      selectedQualityId={selectedQualityId}
+      onSelectQuality={onSelectQuality}
+      canDownload={canDownload}
+      isDownloading={isDownloading}
+      onDownload={() => void handleDownload()}
+      theaterMode={theaterMode}
+      onToggleTheater={onToggleTheater}
+      isFullscreen={isFullscreen}
+      onToggleFullscreen={() => void toggleFullscreen()}
+    />
   );
 
   return (
@@ -1291,7 +314,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
         onContextMenu={(e) => {
           e.preventDefault();
           showControls();
-          setQualityMenuOpen(false);
+          source.quality.setMenuOpen(false);
           const rect = e.currentTarget.getBoundingClientRect();
           const menuWidth = 180;
           const menuHeight = 120;
@@ -1364,7 +387,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
             )}
           >
             <div className="pointer-events-auto bg-gradient-to-t from-black/90 via-black/70 to-transparent px-4 pt-10 pb-4">
-              {controlsContent}
+              {controls}
             </div>
           </div>
         )}
@@ -1396,7 +419,10 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
             </button>
             <button
               type="button"
-              onClick={toggleLoop}
+              onClick={() => {
+                toggleLoop();
+                setContextMenu(null);
+              }}
               className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-white/95 transition hover:bg-white/10"
             >
               {loopEnabled ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
@@ -1413,7 +439,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
           onMouseMove={showControls}
           onMouseEnter={showControls}
         >
-          {controlsContent}
+          {controls}
         </div>
       )}
     </div>

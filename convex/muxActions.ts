@@ -4,7 +4,14 @@ import { v } from "convex/values";
 import { internalAction, ActionCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { Id } from "./_generated/dataModel";
-import { buildMuxThumbnailUrl, getMuxAsset, verifyMuxWebhookSignature } from "./mux";
+import { retryLater } from "./bucketCleanup";
+import {
+  buildMuxThumbnailUrl,
+  deleteMuxAsset,
+  getMuxAsset,
+  verifyMuxWebhookSignature,
+} from "./mux";
+import { parseMuxPassthrough } from "./videoPipeline/mux";
 
 type MuxData = {
   id?: string;
@@ -63,19 +70,9 @@ async function resolveVideoIdFromMuxRefs(
   ctx: ActionCtx,
   data: MuxData,
 ): Promise<Id<"videos"> | null> {
-  const uploadId = asString(data.upload_id);
-  if (uploadId) {
-    const fromUpload = (await ctx.runQuery(internal.videos.getVideoByMuxUploadId, {
-      muxUploadId: uploadId,
-    })) as { videoId?: Id<"videos"> } | null;
-    if (fromUpload?.videoId) {
-      return fromUpload.videoId;
-    }
-  }
-
   const assetId = asString(data.asset_id);
   if (assetId) {
-    const fromAsset = (await ctx.runQuery(internal.videos.getVideoByMuxAssetId, {
+    const fromAsset = (await ctx.runQuery(internal.videoProcessing.getVideoByMuxAssetId, {
       muxAssetId: assetId,
     })) as { videoId?: Id<"videos"> } | null;
     if (fromAsset?.videoId) {
@@ -84,12 +81,36 @@ async function resolveVideoIdFromMuxRefs(
   }
 
   const passthrough = asString(data.passthrough);
-  if (passthrough) {
-    return passthrough as Id<"videos">;
-  }
+  if (!passthrough) return null;
 
-  return null;
+  const { videoId } = parseMuxPassthrough(passthrough);
+  const [existing] = await ctx.runQuery(internal.videoDeletion.existingVideoIds, {
+    ids: [videoId],
+  });
+  return existing ? (videoId as Id<"videos">) : null;
 }
+
+/** Deletes an asset no video uses anymore. An action, because it calls Mux. */
+export const deleteAsset = internalAction({
+  args: { assetId: v.string(), attempt: v.optional(v.number()) },
+  handler: async (ctx, { assetId, attempt = 0 }): Promise<void> => {
+    try {
+      await deleteMuxAsset(assetId);
+    } catch (error) {
+      await retryLater(
+        ctx,
+        attempt,
+        (delay, next) =>
+          ctx.scheduler.runAfter(delay, internal.muxActions.deleteAsset, {
+            assetId,
+            attempt: next,
+          }),
+        error,
+        `delete the Mux asset ${assetId}`,
+      );
+    }
+  },
+});
 
 export const processWebhook = internalAction({
   args: {
@@ -147,7 +168,11 @@ export const processWebhook = internalAction({
               asset_id: assetId,
             })) ?? null;
 
-          if (!videoId) {
+          // An asset that names no video and attempt of ours may belong to another
+          // app on the same Mux account, so it is left alone.
+          const passthrough = asString(data.passthrough);
+          const attempt = passthrough && parseMuxPassthrough(passthrough).attempt;
+          if (!videoId || !attempt) {
             console.error("Could not resolve video for Mux asset.created", {
               eventType,
               ...eventSummary,
@@ -155,11 +180,12 @@ export const processWebhook = internalAction({
             break;
           }
 
-          await ctx.runMutation(internal.videos.setMuxAssetReference, {
+          await ctx.runMutation(internal.videoProcessing.setMuxAssetReference, {
             videoId,
             muxAssetId: assetId,
+            attempt,
           });
-          console.log("Mapped Mux asset to video", {
+          console.log("Handled the asset of a Mux attempt", {
             eventType,
             videoId,
             assetId,
@@ -201,7 +227,6 @@ export const processWebhook = internalAction({
             (await resolveVideoIdFromMuxRefs(ctx, {
               ...data,
               asset_id: assetId,
-              upload_id: asString(data.upload_id),
               passthrough: resolvedPassthrough,
             })) ?? null;
 
@@ -215,7 +240,7 @@ export const processWebhook = internalAction({
             break;
           }
 
-          await ctx.runMutation(internal.videos.markAsReady, {
+          await ctx.runMutation(internal.videoProcessing.markAsReady, {
             videoId,
             muxAssetId: assetId,
             muxPlaybackId: playbackId,
@@ -234,6 +259,11 @@ export const processWebhook = internalAction({
 
         case "video.asset.errored": {
           const assetId = asString(data.id) ?? asString(data.asset_id);
+          if (!assetId) {
+            console.error("Mux asset.errored missing asset id");
+            break;
+          }
+
           const videoId = await resolveVideoIdFromMuxRefs(ctx, {
             ...data,
             asset_id: assetId,
@@ -255,8 +285,9 @@ export const processWebhook = internalAction({
             assetId,
             errorMessage,
           });
-          await ctx.runMutation(internal.videos.markAsFailed, {
+          await ctx.runMutation(internal.videoProcessing.markMuxAssetAsFailed, {
             videoId,
+            muxAssetId: assetId,
             uploadError: errorMessage,
           });
           break;
@@ -268,37 +299,6 @@ export const processWebhook = internalAction({
             eventType,
             ...eventSummary,
             assetId,
-          });
-          break;
-        }
-
-        case "video.upload.cancelled":
-        case "video.upload.errored": {
-          const uploadId = asString(data.id) ?? asString(data.upload_id);
-          const videoId = await resolveVideoIdFromMuxRefs(ctx, {
-            ...data,
-            upload_id: uploadId,
-          });
-
-          if (!videoId) {
-            console.error("Could not resolve video for Mux upload failure", {
-              eventType,
-              ...eventSummary,
-              uploadId,
-            });
-            break;
-          }
-
-          const errorMessage = getErrorMessage(data) ?? "Mux upload failed or was cancelled.";
-          console.error("Marking video failed from Mux upload failure", {
-            eventType,
-            videoId,
-            uploadId,
-            errorMessage,
-          });
-          await ctx.runMutation(internal.videos.markAsFailed, {
-            videoId,
-            uploadError: errorMessage,
           });
           break;
         }

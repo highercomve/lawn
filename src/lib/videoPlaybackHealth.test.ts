@@ -3,9 +3,8 @@ import test from "node:test";
 
 import {
   createVideoPlaybackHealthState,
-  markVideoPlaybackIssueReported,
   observeVideoPlayback,
-  resetVideoPlaybackHealthWindow,
+  watchPlayback,
 } from "./videoPlaybackHealth";
 
 const playingSample = {
@@ -28,7 +27,6 @@ test("allows a five-second opening hold before confirming a startup freeze", () 
   });
 
   assert.equal(result.issueDetected, false);
-  assert.equal(result.state.issueReported, false);
 });
 
 test("confirms a startup freeze after eight seconds of media-clock-only progress", () => {
@@ -42,7 +40,6 @@ test("confirms a startup freeze after eight seconds of media-clock-only progress
   });
 
   assert.equal(result.issueDetected, true);
-  assert.equal(result.state.issueReported, true);
 });
 
 test("healthy frame progress completes startup monitoring before a held frame", () => {
@@ -121,16 +118,99 @@ test("hidden playback resets and gates the startup freeze window", () => {
   assert.equal(visibleAgain.issueDetected, false);
 });
 
-test("reports at most once until a new source state is created", () => {
-  const reported = markVideoPlaybackIssueReported(createVideoPlaybackHealthState());
-  const reset = resetVideoPlaybackHealthWindow(reported, 1, 1);
-  const result = observeVideoPlayback(
-    { ...reset, frozenSinceMs: 0 },
-    { ...playingSample, nowMs: 10_000, mediaTime: 2 },
-    100,
-  );
+/** A video whose clock runs with the mocked time, and whose picture moves only when told. */
+function fakeVideo() {
+  const video = Object.assign(new EventTarget(), {
+    currentTime: 0,
+    paused: false,
+    ended: false,
+    seeking: false,
+    readyState: 4,
+    frame: undefined as VideoFrameRequestCallback | undefined,
+    requestVideoFrameCallback(callback: VideoFrameRequestCallback) {
+      video.frame = callback;
+      return 1;
+    },
+    cancelVideoFrameCallback() {
+      video.frame = undefined;
+    },
+  });
+  return video;
+}
 
-  assert.equal(result.issueDetected, false);
-  assert.equal(result.state.issueReported, true);
-  assert.equal(createVideoPlaybackHealthState().issueReported, false);
+function watchFor(run: (video: ReturnType<typeof fakeVideo>, play: (ms: number) => void) => void) {
+  const replaced = ["window", "document", "HTMLMediaElement", "performance"].map(
+    (name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)] as const,
+  );
+  let now = 0;
+  let check: (() => void) | undefined;
+  const fakes = {
+    window: {
+      setInterval: (callback: () => void) => {
+        check = callback;
+        return 1;
+      },
+      clearInterval: () => {
+        check = undefined;
+      },
+    },
+    document: Object.assign(new EventTarget(), { visibilityState: "visible" }),
+    HTMLMediaElement: { HAVE_FUTURE_DATA: 3 },
+    performance: { now: () => now },
+  };
+  for (const [name, value] of Object.entries(fakes)) {
+    Object.defineProperty(globalThis, name, { value, configurable: true });
+  }
+  const video = fakeVideo();
+  let issues = 0;
+  const stop = watchPlayback(video as unknown as HTMLVideoElement, () => {
+    issues += 1;
+  });
+  try {
+    run(video, (ms) => {
+      for (const end = now + ms; now < end;) {
+        now += 500;
+        video.currentTime += 0.5;
+        check?.();
+      }
+    });
+    return { issues, watching: check !== undefined };
+  } finally {
+    stop();
+    for (const [name, descriptor] of replaced) {
+      if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+      else Reflect.deleteProperty(globalThis, name);
+    }
+  }
+}
+
+test("watching reports a frozen picture once and ends", () => {
+  const { issues, watching } = watchFor((_video, play) => play(30_000));
+
+  assert.equal(issues, 1);
+  assert.equal(watching, false);
+});
+
+test("watching ends without an issue once the picture moves", () => {
+  const { issues, watching } = watchFor((video, play) => {
+    play(1_000);
+    video.frame?.(0, { presentedFrames: 2 } as VideoFrameCallbackMetadata);
+    play(30_000);
+  });
+
+  assert.equal(issues, 0);
+  assert.equal(watching, false);
+});
+
+test("a pause or a seek starts the wait for a frozen picture again", () => {
+  for (const name of ["pause", "seeking", "seeked"]) {
+    const { issues, watching } = watchFor((video, play) => {
+      play(6_000);
+      video.dispatchEvent(new Event(name));
+      play(6_000);
+    });
+
+    assert.equal(issues, 0, name);
+    assert.equal(watching, true, name);
+  }
 });

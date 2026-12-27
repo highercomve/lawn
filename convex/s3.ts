@@ -10,23 +10,6 @@ function storageEnv(name: string): string | undefined {
 
 export const BUCKET_NAME = storageEnv("BUCKET_NAME") || "videos";
 
-function getBasePublicUrl(): string {
-  const baseUrl = storageEnv("PUBLIC_URL") || storageEnv("ENDPOINT");
-  if (!baseUrl) {
-    throw new Error("Missing S3_PUBLIC_URL or S3_ENDPOINT for bucket URLs");
-  }
-  return baseUrl;
-}
-
-export function buildPublicUrl(key: string): string {
-  const includeBucket = storageEnv("PUBLIC_URL_INCLUDE_BUCKET") !== "false";
-  const url = new URL(getBasePublicUrl());
-  const basePath = url.pathname.endsWith("/") ? url.pathname.slice(0, -1) : url.pathname;
-  const objectPath = includeBucket ? `${BUCKET_NAME}/${key}` : key;
-  url.pathname = `${basePath}/${objectPath}`;
-  return url.toString();
-}
-
 let _s3Client: S3Client | null = null;
 
 export function getS3Client(): S3Client {

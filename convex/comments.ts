@@ -1,10 +1,12 @@
-import { v } from "convex/values";
-import { query, MutationCtx, QueryCtx } from "./_generated/server";
+import { ConvexError, v } from "convex/values";
+import { query, MutationCtx } from "./_generated/server";
 import { mutation } from "./functions";
 import { identityAvatarUrl, identityName, requireVideoAccess, requireUser } from "./auth";
 import { resolveActiveShareGrant } from "./shareAccess";
-import { resolvePublicVideo } from "./videos";
-import type { Id } from "./_generated/dataModel";
+import { resolvePublicVideo } from "./videoPublicWatch";
+import { MINUTE, RateLimiter } from "@convex-dev/rate-limiter";
+import { components } from "./_generated/api";
+import type { Doc, Id } from "./_generated/dataModel";
 
 function toThreadedComments<
   T extends { _id: string; parentId?: string; timestampSeconds: number; _creationTime: number },
@@ -59,12 +61,83 @@ function toPublicCommentPayload(comment: {
   };
 }
 
-async function getPublicVideoByPublicId(ctx: QueryCtx | MutationCtx, publicId: string) {
-  // Resolve to the same version the public watch page serves so comments are
-  // read from and written to the cut the viewer is actually watching.
-  return await resolvePublicVideo(ctx, publicId);
+const COMMENT_TEXT_MAX = 5000;
+// Threads are read whole. Reviewers stop well before the team does, so link
+// holders can't use up the room the team needs to answer.
+const REVIEWER_COMMENTS_MAX = 1000;
+const TEAM_COMMENTS_MAX = 5000;
+const GUEST_NAME_MAX = 60;
+
+const commentRateLimiter = new RateLimiter(components.rateLimiter, {
+  // Per share grant, or per signed-in person on a public video.
+  commentByReviewer: { kind: "fixed window", rate: 20, period: MINUTE },
+  commentByVideo: { kind: "fixed window", rate: 60, period: MINUTE },
+});
+
+function validateComment(text: string, timestampSeconds: number) {
+  if (!text.trim()) throw new ConvexError("Enter a comment.");
+  if (text.length > COMMENT_TEXT_MAX) {
+    throw new ConvexError("Shorten your comment to 5,000 characters or fewer.");
+  }
+  if (!Number.isFinite(timestampSeconds) || timestampSeconds < 0) {
+    throw new ConvexError("Choose a valid time in the video.");
+  }
 }
 
+async function checkCommentCapacity(ctx: MutationCtx, video: Doc<"videos">, max: number) {
+  const count =
+    video.commentCount ??
+    (
+      await ctx.db
+        .query("comments")
+        .withIndex("by_video", (q) => q.eq("videoId", video._id))
+        .take(max)
+    ).length;
+  if (count >= max) {
+    throw new ConvexError(
+      "This video has reached its comment limit. Delete an old comment to add another.",
+    );
+  }
+}
+
+async function checkReviewerLimits(ctx: MutationCtx, video: Doc<"videos">, reviewer: string) {
+  for (const [name, key] of [
+    ["commentByReviewer", reviewer],
+    ["commentByVideo", video._id],
+  ] as const) {
+    const { ok } = await commentRateLimiter.limit(ctx, name, { key });
+    if (!ok) throw new ConvexError("Wait a minute before commenting again.");
+  }
+  await checkCommentCapacity(ctx, video, REVIEWER_COMMENTS_MAX);
+}
+
+async function commentTeam(ctx: MutationCtx, video: Doc<"videos">) {
+  const project = await ctx.db.get(video.projectId);
+  if (!project || !(await ctx.db.get(project.teamId))) {
+    throw new ConvexError("This video is no longer available.");
+  }
+  return project.teamId;
+}
+
+async function checkParent(ctx: MutationCtx, videoId: Id<"videos">, parentId?: Id<"comments">) {
+  if (!parentId) return;
+  const parent = await ctx.db.get(parentId);
+  if (!parent || parent.videoId !== videoId) {
+    throw new ConvexError("The comment you are replying to no longer exists.");
+  }
+}
+
+async function requireOwnCommentAccess(ctx: MutationCtx, comment: Doc<"comments">) {
+  const video = await ctx.db.get(comment.videoId);
+  // Signed-in public reviewers can manage their notes while the cut is public.
+  if (video && (await resolvePublicVideo(ctx, video.publicId))?._id === video._id) {
+    await commentTeam(ctx, video);
+    return;
+  }
+  await requireVideoAccess(ctx, comment.videoId);
+}
+
+// For web pages opened before they moved to getThreaded; no client calls it now.
 export const list = query({
   args: { videoId: v.id("videos") },
   handler: async (ctx, args) => {
@@ -87,17 +160,14 @@ export const create = mutation({
     parentId: v.optional(v.id("comments")),
   },
   handler: async (ctx, args) => {
-    const { user } = await requireVideoAccess(ctx, args.videoId, "viewer");
-
-    if (args.parentId) {
-      const parent = await ctx.db.get(args.parentId);
-      if (!parent || parent.videoId !== args.videoId) {
-        throw new Error("Invalid parent comment");
-      }
-    }
+    const { user, video, project } = await requireVideoAccess(ctx, args.videoId, "viewer");
+    validateComment(args.text, args.timestampSeconds);
+    await checkParent(ctx, video._id, args.parentId);
+    await checkCommentCapacity(ctx, video, TEAM_COMMENTS_MAX);
 
     return await ctx.db.insert("comments", {
       videoId: args.videoId,
+      teamId: project.teamId,
       userClerkId: user.subject,
       userName: identityName(user),
       userAvatarUrl: identityAvatarUrl(user),
@@ -118,21 +188,17 @@ export const createForPublic = mutation({
   },
   handler: async (ctx, args) => {
     const user = await requireUser(ctx);
-    const video = await getPublicVideoByPublicId(ctx, args.publicId);
+    const video = await resolvePublicVideo(ctx, args.publicId);
 
-    if (!video) {
-      throw new Error("Video not found");
-    }
-
-    if (args.parentId) {
-      const parent = await ctx.db.get(args.parentId);
-      if (!parent || parent.videoId !== video._id) {
-        throw new Error("Invalid parent comment");
-      }
-    }
+    if (!video) throw new ConvexError("This video is no longer public.");
+    validateComment(args.text, args.timestampSeconds);
+    await checkParent(ctx, video._id, args.parentId);
+    const teamId = await commentTeam(ctx, video);
+    await checkReviewerLimits(ctx, video, user.subject);
 
     return await ctx.db.insert("comments", {
       videoId: video._id,
+      teamId,
       userClerkId: user.subject,
       userName: identityName(user),
       userAvatarUrl: identityAvatarUrl(user),
@@ -143,9 +209,6 @@ export const createForPublic = mutation({
     });
   },
 });
-
-const GUEST_NAME_MAX = 60;
-const COMMENT_TEXT_MAX = 5000;
 
 // Share-link viewers can comment without an account: signed-in viewers comment
 // as themselves, everyone else gives a name.
@@ -160,30 +223,26 @@ export const createForShareGrant = mutation({
   handler: async (ctx, args) => {
     const user = await ctx.auth.getUserIdentity();
     const text = args.text.trim();
-    if (!text) throw new Error("Comment is empty");
-    if (text.length > COMMENT_TEXT_MAX) throw new Error("Comment is too long");
+    validateComment(args.text, args.timestampSeconds);
 
     const guestName = args.guestName?.trim().replace(/\s+/g, " ") ?? "";
-    if (!user && !guestName) throw new Error("Add your name to comment");
-    if (!user && guestName.length > GUEST_NAME_MAX) throw new Error("Name is too long");
+    if (!user && !guestName) throw new ConvexError("Add your name to comment.");
+    if (!user && guestName.length > GUEST_NAME_MAX)
+      throw new ConvexError("Shorten your name to 60 characters or fewer.");
 
     const resolved = await resolveActiveShareGrant(ctx, args.grantToken);
 
     if (!resolved) {
-      throw new Error("Invalid share grant");
+      throw new ConvexError("Your access to this link has ended. Open the link again to comment.");
     }
 
     const video = await ctx.db.get(resolved.shareLink.videoId);
     if (!video || video.status !== "ready") {
-      throw new Error("Video not found");
+      throw new ConvexError("This video isn't ready to review yet.");
     }
-
-    if (args.parentId) {
-      const parent = await ctx.db.get(args.parentId);
-      if (!parent || parent.videoId !== video._id) {
-        throw new Error("Invalid parent comment");
-      }
-    }
+    const teamId = await commentTeam(ctx, video);
+    await checkParent(ctx, video._id, args.parentId);
+    await checkReviewerLimits(ctx, video, resolved.grant._id);
 
     const author = user
       ? {
@@ -196,6 +255,7 @@ export const createForShareGrant = mutation({
     return await ctx.db.insert("comments", {
       videoId: video._id,
       ...author,
+      teamId,
       text,
       timestampSeconds: args.timestampSeconds,
       parentId: args.parentId,
@@ -213,12 +273,14 @@ export const update = mutation({
     const user = await requireUser(ctx);
 
     const comment = await ctx.db.get(args.commentId);
-    if (!comment) throw new Error("Comment not found");
+    if (!comment) throw new ConvexError("This comment no longer exists.");
 
     if (comment.userClerkId !== user.subject) {
-      throw new Error("You can only edit your own comments");
+      throw new ConvexError("You can only edit your own comments.");
     }
 
+    await requireOwnCommentAccess(ctx, comment);
+    validateComment(args.text, comment.timestampSeconds);
     await ctx.db.patch(args.commentId, { text: args.text });
   },
 });
@@ -229,9 +291,11 @@ export const remove = mutation({
     const user = await requireUser(ctx);
 
     const comment = await ctx.db.get(args.commentId);
-    if (!comment) throw new Error("Comment not found");
+    if (!comment) throw new ConvexError("This comment no longer exists.");
 
-    if (comment.userClerkId !== user.subject) {
+    if (comment.userClerkId === user.subject) {
+      await requireOwnCommentAccess(ctx, comment);
+    } else {
       await requireVideoAccess(ctx, comment.videoId, "admin");
     }
 
@@ -252,7 +316,7 @@ export const toggleResolved = mutation({
   args: { commentId: v.id("comments") },
   handler: async (ctx, args) => {
     const comment = await ctx.db.get(args.commentId);
-    if (!comment) throw new Error("Comment not found");
+    if (!comment) throw new ConvexError("This comment no longer exists.");
 
     await requireVideoAccess(ctx, comment.videoId, "member");
 
@@ -277,7 +341,7 @@ export const getThreaded = query({
 export const getThreadedForPublic = query({
   args: { publicId: v.string() },
   handler: async (ctx, args) => {
-    const video = await getPublicVideoByPublicId(ctx, args.publicId);
+    const video = await resolvePublicVideo(ctx, args.publicId);
     if (!video) {
       return [];
     }
@@ -313,23 +377,47 @@ export const getThreadedForShareGrant = query({
   },
 });
 
-// Bounds for the inbox: it reads across every project the user can see, so it
-// looks at the most recent videos and comments only.
-const INBOX_MAX_PROJECTS = 300;
-const INBOX_VIDEOS_PER_PROJECT = 50;
-const INBOX_MAX_VIDEOS = 600;
-const INBOX_COMMENTS_PER_VIDEO = 200;
+const INBOX_SCAN_PER_TEAM = 300;
+
+function inboxItem(
+  comment: Doc<"comments">,
+  video: Doc<"videos">,
+  project: Doc<"projects">,
+  team: Doc<"teams">,
+) {
+  return {
+    commentId: comment._id,
+    videoId: video._id,
+    videoTitle: video.title,
+    projectId: project._id,
+    projectName: project.name,
+    teamName: team.name,
+    teamSlug: team.slug,
+    authorName: comment.userName,
+    isGuest: comment.isGuest === true,
+    text: comment.text,
+    timestampSeconds: comment.timestampSeconds,
+    createdAt: comment._creationTime,
+    webPath: `/dashboard/${team.slug}/${project._id}/${video._id}`,
+  };
+}
+
+type Item = ReturnType<typeof inboxItem>;
 
 /**
  * Open notes left by other people, newest first, across every team the user
- * belongs to. The desktop app shows it as an inbox and polls it with `since`
- * (a _creationTime) for notifications.
+ * belongs to: the desktop app's inbox. Notifications use `inboxSince`. `since`
+ * (a _creationTime) stays for older desktop versions, which poll this one; drop
+ * it once they have updated.
  */
 export const inbox = query({
   args: { limit: v.optional(v.number()), since: v.optional(v.number()) },
   handler: async (ctx, args) => {
     const user = await requireUser(ctx);
-    const limit = Math.min(Math.max(Math.floor(args.limit ?? 50), 1), 100);
+    const requestedLimit = args.limit ?? 50;
+    const limit = Number.isFinite(requestedLimit)
+      ? Math.min(Math.max(Math.floor(requestedLimit), 1), 100)
+      : 50;
     const since = args.since ?? 0;
 
     const memberships = await ctx.db
@@ -337,75 +425,102 @@ export const inbox = query({
       .withIndex("by_user", (q) => q.eq("userClerkId", user.subject))
       .collect();
 
-    type Item = {
-      commentId: Id<"comments">;
-      videoId: Id<"videos">;
-      videoTitle: string;
-      projectId: Id<"projects">;
-      projectName: string;
-      teamName: string;
-      teamSlug: string;
-      authorName: string;
-      isGuest: boolean;
-      text: string;
-      timestampSeconds: number;
-      createdAt: number;
-      webPath: string;
-    };
     const items: Item[] = [];
-    let projectsSeen = 0;
-    let videosSeen = 0;
 
-    for (const membership of memberships) {
-      const team = await ctx.db.get(membership.teamId);
+    for (const { teamId } of memberships) {
+      const team = await ctx.db.get(teamId);
       if (!team) continue;
-      const projects = await ctx.db
-        .query("projects")
-        .withIndex("by_team", (q) => q.eq("teamId", team._id))
-        .take(INBOX_MAX_PROJECTS - projectsSeen);
-      projectsSeen += projects.length;
+      const notes = ctx.db
+        .query("comments")
+        .withIndex("by_team_id_and_parent_id_and_resolved", (q) =>
+          q
+            .eq("teamId", teamId)
+            .eq("parentId", undefined)
+            .eq("resolved", false)
+            .gt("_creationTime", since),
+        )
+        .order("desc");
 
-      for (const project of projects) {
-        if (videosSeen >= INBOX_MAX_VIDEOS) break;
-        const videos = await ctx.db
-          .query("videos")
-          .withIndex("by_project", (q) => q.eq("projectId", project._id))
-          .order("desc")
-          .take(Math.min(INBOX_VIDEOS_PER_PROJECT, INBOX_MAX_VIDEOS - videosSeen));
-        videosSeen += videos.length;
+      let accepted = 0;
+      const iterator = notes[Symbol.asyncIterator]();
+      for (let scanned = 0; scanned < INBOX_SCAN_PER_TEAM; scanned++) {
+        const next = await iterator.next();
+        if (next.done) break;
+        const comment = next.value;
+        if (comment.userClerkId === user.subject) continue;
+        const video = await ctx.db.get(comment.videoId);
+        const project = video && (await ctx.db.get(video.projectId));
+        if (!video || project?.teamId !== teamId) continue;
 
-        for (const video of videos) {
-          const comments = await ctx.db
-            .query("comments")
-            .withIndex("by_video", (q) => q.eq("videoId", video._id))
-            .order("desc")
-            .take(INBOX_COMMENTS_PER_VIDEO);
-          for (const comment of comments) {
-            if (comment.parentId || comment.resolved) continue;
-            if (comment.userClerkId === user.subject) continue;
-            if (comment._creationTime <= since) continue;
-            items.push({
-              commentId: comment._id,
-              videoId: video._id,
-              videoTitle: video.title,
-              projectId: project._id,
-              projectName: project.name,
-              teamName: team.name,
-              teamSlug: team.slug,
-              authorName: comment.userName,
-              isGuest: comment.isGuest === true,
-              text: comment.text,
-              timestampSeconds: comment.timestampSeconds,
-              createdAt: comment._creationTime,
-              webPath: `/dashboard/${team.slug}/${project._id}/${video._id}`,
-            });
-          }
-        }
+        items.push(inboxItem(comment, video, project, team));
+        if (++accepted === limit) break;
       }
-      if (projectsSeen >= INBOX_MAX_PROJECTS) break;
     }
 
     items.sort((a, b) => b.createdAt - a.createdAt);
     return items.slice(0, limit);
+  },
+});
+
+/** Read oldest first, advancing only through the portion scanned by every team. */
+export const inboxSince = query({
+  args: { since: v.number(), limit: v.optional(v.number()) },
+  handler: async (ctx, { since, limit: requestedLimit = 50 }) => {
+    if (!Number.isFinite(since)) throw new Error("Choose a valid inbox cursor");
+    const limit = Number.isFinite(requestedLimit)
+      ? Math.min(Math.max(Math.floor(requestedLimit), 1), 100)
+      : 50;
+    const user = await requireUser(ctx);
+    const memberships = await ctx.db
+      .query("teamMembers")
+      .withIndex("by_user", (q) => q.eq("userClerkId", user.subject))
+      .collect();
+    const candidates: Array<{ comment: Doc<"comments">; team: Doc<"teams"> }> = [];
+    let firstUnread = Infinity;
+
+    for (const { teamId } of memberships) {
+      const team = await ctx.db.get(teamId);
+      if (!team) continue;
+      const openNotes = ctx.db
+        .query("comments")
+        .withIndex("by_team_id_and_parent_id_and_resolved", (q) =>
+          q
+            .eq("teamId", teamId)
+            .eq("parentId", undefined)
+            .eq("resolved", false)
+            .gt("_creationTime", since)
+            .lte("_creationTime", firstUnread),
+        );
+      let scanned = 0;
+      let boundary: number | undefined;
+      for await (const comment of openNotes) {
+        // Drain the entire timestamp before moving a cursor past it.
+        if (scanned >= INBOX_SCAN_PER_TEAM && comment._creationTime !== boundary) {
+          firstUnread = Math.min(firstUnread, comment._creationTime);
+          break;
+        }
+        scanned++;
+        boundary = comment._creationTime;
+        candidates.push({ comment, team });
+      }
+    }
+
+    candidates.sort((a, b) => a.comment._creationTime - b.comment._creationTime);
+    const items: Item[] = [];
+    let next = since;
+    for (const { comment, team } of candidates) {
+      if (comment._creationTime >= firstUnread) break;
+      if (items.length >= limit && comment._creationTime > next) {
+        return { items, next, hasMore: true };
+      }
+      next = comment._creationTime;
+      if (comment.userClerkId === user.subject) continue;
+      const video = await ctx.db.get(comment.videoId);
+      const project = video && (await ctx.db.get(video.projectId));
+      if (video && project?.teamId === team._id) {
+        items.push(inboxItem(comment, video, project, team));
+      }
+    }
+    return { items, next, hasMore: firstUnread !== Infinity };
   },
 });

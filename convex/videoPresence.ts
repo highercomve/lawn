@@ -4,7 +4,8 @@ import { components } from "./_generated/api";
 import { query, MutationCtx } from "./_generated/server";
 import { mutation } from "./functions";
 import { identityAvatarUrl, identityName, requireProjectAccess, requireVideoAccess } from "./auth";
-import { findShareLinkByToken } from "./shareAccess";
+import type { Id } from "./_generated/dataModel";
+import { resolveActiveShareGrant } from "./shareAccess";
 
 const presence = new Presence(components.presence);
 const DEFAULT_HEARTBEAT_INTERVAL_MS = 15_000;
@@ -28,59 +29,39 @@ function guestDisplayName(clientId: string) {
   return `Guest ${suffix || "USER"}`;
 }
 
-async function hasShareTokenAccess(
+// A member names the video; a share-link viewer only holds a grant, which says
+// which video it is for.
+async function resolveWatchedVideoId(
   ctx: MutationCtx,
-  shareToken: string | undefined,
-  videoId: string,
-) {
-  if (!shareToken) return false;
-
-  const shareLink = await findShareLinkByToken(ctx, shareToken);
-  if (!shareLink) return false;
-  if (shareLink.expiresAt && shareLink.expiresAt <= Date.now()) return false;
-
-  return shareLink.videoId === videoId;
+  args: { videoId?: Id<"videos">; grantToken?: string },
+): Promise<Id<"videos">> {
+  if (args.grantToken !== undefined) {
+    const resolved = await resolveActiveShareGrant(ctx, args.grantToken);
+    if (resolved) return resolved.shareLink.videoId;
+  } else if (args.videoId) {
+    return (await requireVideoAccess(ctx, args.videoId, "viewer")).video._id;
+  }
+  throw new ConvexError({
+    code: "UNAUTHORIZED",
+    message: "You do not have access to this video.",
+  });
 }
 
 export const heartbeat = mutation({
   args: {
-    videoId: v.id("videos"),
+    videoId: v.optional(v.id("videos")),
+    grantToken: v.optional(v.string()),
     sessionId: v.string(),
     clientId: v.string(),
     interval: v.optional(v.number()),
-    shareToken: v.optional(v.string()),
   },
   returns: v.object({
     roomToken: v.string(),
     sessionToken: v.string(),
   }),
   handler: async (ctx, args) => {
+    const roomId = roomIdForVideo(await resolveWatchedVideoId(ctx, args));
     const identity = await ctx.auth.getUserIdentity();
-
-    let hasVideoAccess = false;
-    if (identity) {
-      try {
-        await requireVideoAccess(ctx, args.videoId, "viewer");
-        hasVideoAccess = true;
-      } catch {
-        hasVideoAccess = false;
-      }
-    }
-
-    // Only check share-token access when video membership didn't already grant
-    // access. This avoids a by_token index read on every authenticated
-    // heartbeat (the hottest path in the app).
-    if (!hasVideoAccess) {
-      const hasTokenAccess = await hasShareTokenAccess(ctx, args.shareToken, args.videoId);
-      if (!hasTokenAccess) {
-        throw new ConvexError({
-          code: "UNAUTHORIZED",
-          message: "You do not have access to this video.",
-        });
-      }
-    }
-
-    const roomId = roomIdForVideo(args.videoId);
     let userId: string;
     let data: {
       kind: "member" | "guest";

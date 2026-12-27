@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { AlertCircle, Users, Mail, Check } from "lucide-react";
 import { teamHomePath } from "@/lib/routes";
 import { useInviteData } from "./-invite.data";
+import { getErrorMessage } from "@/lib/errorMessage";
 
 export default function InvitePage() {
   const params = useParams({ strict: false });
@@ -31,7 +32,7 @@ export default function InvitePage() {
         navigate({ to: teamHomePath(team.slug) });
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to accept invite");
+      setError(getErrorMessage(err, "Failed to accept invite"));
     } finally {
       setIsAccepting(false);
     }

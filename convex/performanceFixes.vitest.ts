@@ -124,6 +124,42 @@ test("folder count responses identify capped values", async () => {
   });
 });
 
+test("a stored comment count is returned as is, without reading comments", async () => {
+  const t = convexTest(schema, modules);
+  const projectId = await t.run(async (ctx) => {
+    const teamId = await ctx.db.insert("teams", {
+      name: "Garden",
+      slug: "garden",
+      ownerClerkId: "owner",
+      plan: "basic",
+      compPlan: "basic",
+    });
+    await ctx.db.insert("teamMembers", {
+      teamId,
+      userClerkId: "owner",
+      userEmail: "owner@example.com",
+      userName: "Owner",
+      role: "owner",
+    });
+    return await ctx.db.insert("projects", { teamId, name: "Campaign" });
+  });
+  const owner = t.withIdentity({ subject: "owner" });
+  const first = await owner.mutation(api.videos.create, { projectId, title: "Cut" });
+  const { videoId } = await owner.mutation(api.videos.createVersion, { sourceVideoId: first });
+  const counts = async () =>
+    (
+      await owner.query(api.videos.list, {
+        projectId,
+        paginationOpts: { cursor: null, numItems: 10 },
+      })
+    ).page.map((video) => [video.commentCount, video.commentCountIsCapped]);
+
+  expect(await t.run(async (ctx) => (await ctx.db.get(first))?.commentCount)).toBe(0);
+  expect(await counts()).toEqual([[0, false]]);
+  await t.run((ctx) => ctx.db.patch(videoId, { commentCount: 345 }));
+  expect(await counts()).toEqual([[345, false]]);
+});
+
 test("stale upload selection includes legacy rows without activity timestamps", async () => {
   const t = convexTest(schema, modules);
   const seeded = await t.run(async (ctx) => {
@@ -158,7 +194,7 @@ test("stale upload selection includes legacy rows without activity timestamps", 
     return { legacyVideoId, datedVideoId };
   });
 
-  const candidates = await t.query(internal.videos.listStaleUploadCandidates, {
+  const candidates = await t.query(internal.videoUploads.listStaleUploadCandidates, {
     cutoff: Date.now() + 1_000,
     limit: 2,
   });
@@ -204,8 +240,12 @@ test("asset-less Mux rows rotate so valid candidates cannot remain blocked", asy
     });
   });
 
-  const first = await t.mutation(internal.videos.claimMuxProcessingCandidates, { limit: 10 });
-  const second = await t.mutation(internal.videos.claimMuxProcessingCandidates, { limit: 10 });
+  const first = await t.mutation(internal.videoProcessing.claimMuxProcessingCandidates, {
+    limit: 10,
+  });
+  const second = await t.mutation(internal.videoProcessing.claimMuxProcessingCandidates, {
+    limit: 10,
+  });
 
   expect(first).toEqual([]);
   expect(second).toContainEqual({ videoId: validVideoId, muxAssetId: "mux-valid" });

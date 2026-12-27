@@ -99,7 +99,7 @@ test("the orphan sweep only treats missing videos, projects and asset keys as ga
   });
 
   expect(
-    await t.query(internal.videos.existingVideoIds, {
+    await t.query(internal.videoDeletion.existingVideoIds, {
       ids: [seeded.videoId, seeded.deletedVideo, "__cleanup-check__"],
     }),
   ).toEqual([seeded.videoId]);

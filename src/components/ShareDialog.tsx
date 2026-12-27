@@ -26,6 +26,7 @@ import { cn, formatRelativeTime } from "@/lib/utils";
 import { copyTextToClipboard } from "@/lib/clipboard";
 import { watchPath } from "@/lib/routes";
 import { createRequestEpoch } from "@/lib/requestEpoch";
+import { getErrorMessage } from "@/lib/errorMessage";
 
 interface ShareDialogProps {
   videoId: Id<"videos">;
@@ -96,12 +97,13 @@ export function ShareDialog({ videoId, open, onOpenChange }: ShareDialogProps) {
   );
 
   useEffect(() => {
-    mutationContextEpochRef.current.invalidate();
+    const mutationContextEpoch = mutationContextEpochRef.current;
+    mutationContextEpoch.invalidate();
     clearCopyFeedback();
     resetMutationState();
 
     return () => {
-      mutationContextEpochRef.current.invalidate();
+      mutationContextEpoch.invalidate();
       copySequenceRef.current += 1;
       if (copyTimeoutRef.current !== null) {
         window.clearTimeout(copyTimeoutRef.current);
@@ -138,9 +140,11 @@ export function ShareDialog({ videoId, open, onOpenChange }: ShareDialogProps) {
         expiresInDays: undefined,
         password: undefined,
       });
-    } catch {
+    } catch (error) {
       if (!isMutationCurrent(contextEpoch, requestVideoId)) return;
-      setMutationError("Could not create the restricted link. Please try again.");
+      setMutationError(
+        getErrorMessage(error, "Could not create the restricted link. Please try again."),
+      );
     } finally {
       if (isMutationCurrent(contextEpoch, requestVideoId)) {
         setIsCreating(false);
@@ -157,9 +161,11 @@ export function ShareDialog({ videoId, open, onOpenChange }: ShareDialogProps) {
     setMutationError(null);
     try {
       await setVisibility({ videoId, visibility });
-    } catch {
+    } catch (error) {
       if (!isMutationCurrent(contextEpoch, requestVideoId)) return;
-      setMutationError("Could not update video visibility. Please try again.");
+      setMutationError(
+        getErrorMessage(error, "Could not update video visibility. Please try again."),
+      );
     } finally {
       if (isMutationCurrent(contextEpoch, requestVideoId)) {
         setIsUpdatingVisibility(false);
@@ -183,9 +189,11 @@ export function ShareDialog({ videoId, open, onOpenChange }: ShareDialogProps) {
     setMutationError(null);
     try {
       await setVersionBrowsing({ videoId, enabled });
-    } catch {
+    } catch (error) {
       if (!isMutationCurrent(contextEpoch, requestVideoId)) return;
-      setMutationError("Could not update version browsing. Please try again.");
+      setMutationError(
+        getErrorMessage(error, "Could not update version browsing. Please try again."),
+      );
     } finally {
       if (isMutationCurrent(contextEpoch, requestVideoId)) {
         setIsUpdatingVersionBrowsing(false);
@@ -245,9 +253,11 @@ export function ShareDialog({ videoId, open, onOpenChange }: ShareDialogProps) {
     setMutationError(null);
     try {
       await deleteShareLink({ linkId });
-    } catch {
+    } catch (error) {
       if (!isMutationCurrent(contextEpoch, requestVideoId)) return;
-      setMutationError("Could not delete the restricted link. Please try again.");
+      setMutationError(
+        getErrorMessage(error, "Could not delete the restricted link. Please try again."),
+      );
     } finally {
       if (isMutationCurrent(contextEpoch, requestVideoId)) {
         setDeletingLinkId(null);
@@ -255,6 +265,8 @@ export function ShareDialog({ videoId, open, onOpenChange }: ShareDialogProps) {
     }
   };
 
+  const isPublic = video?.visibility === "public";
+  const hasActiveLinks = shareLinks?.some((link) => !link.isExpired) ?? false;
   const publicWatchPath = video?.publicId ? watchPath(video.publicId) : null;
 
   return (
@@ -327,13 +339,23 @@ export function ShareDialog({ videoId, open, onOpenChange }: ShareDialogProps) {
               Private
             </Button>
           </div>
-          <p className="text-xs text-[#888]">
-            Private disables the public URL. Restricted share links still work.
-          </p>
+          {video ? (
+            <p className="text-xs text-[#888]">
+              {video.visibility === "private"
+                ? "Only your team and people with a restricted link can watch this video."
+                : "Private disables the public URL. Restricted share links still work."}
+            </p>
+          ) : null}
+          {isPublic && hasActiveLinks ? (
+            <p className="text-sm font-bold text-[#1a1a1a]">
+              Anyone with the public URL can watch this video without the limits of its restricted
+              links.
+            </p>
+          ) : null}
         </div>
 
         {/* Public URL + version browsing */}
-        {video?.visibility === "public" ? (
+        {isPublic ? (
           <div className="space-y-3">
             {publicWatchPath ? (
               <div className="flex items-center gap-2">
@@ -458,6 +480,12 @@ export function ShareDialog({ videoId, open, onOpenChange }: ShareDialogProps) {
                   }
                 />
               </div>
+
+              {isPublic ? (
+                <p className="text-sm font-bold text-[#1a1a1a]">
+                  Creating a restricted link makes this video private. Its public URL stops working.
+                </p>
+              ) : null}
 
               <Button onClick={handleCreateLink} disabled={isCreating} className="w-full">
                 <Plus className="mr-2 h-4 w-4" />

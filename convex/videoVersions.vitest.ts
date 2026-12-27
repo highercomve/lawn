@@ -4,7 +4,8 @@ import { convexTest } from "convex-test";
 import { expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import { getTeamStorageUsedBytes } from "./billingHelpers";
-import { createVersionRecord, MAX_VIDEO_STACK_SIZE } from "./videos";
+import { MAX_VIDEO_STACK_SIZE } from "./videoStacks";
+import { createVersionRecord } from "./videoStacks.testing";
 import schema from "./schema";
 
 const modules = import.meta.glob("./**/*.ts");
@@ -1130,7 +1131,7 @@ test("abandoned version uploads atomically restore the previous head", async () 
     }),
   );
 
-  const result = await t.mutation(internal.videos.finalizeAbandonedUpload, {
+  const result = await t.mutation(internal.videoUploads.finalizeAbandonedUpload, {
     videoId: v2,
     uploadError: "Upload cancelled.",
   });
@@ -1212,7 +1213,7 @@ test("rolling back a provisional middle version renumbers and remains appendable
       }
     });
 
-    const result = await t.mutation(internal.videos.finalizeAbandonedUpload, {
+    const result = await t.mutation(internal.videoUploads.finalizeAbandonedUpload, {
       videoId: v2,
       uploadError: "Upload cancelled.",
     });
@@ -1272,7 +1273,7 @@ test("rolling back a provisional middle version renumbers and remains appendable
   }
 });
 
-test("hard failure after promotion rolls back a version before a Mux asset exists", async () => {
+test("abandoning an upload leaves a version that is already processing alone", async () => {
   const t = convexTest(schema, modules);
   const seeded = await t.run(async (ctx) => {
     const teamId = await ctx.db.insert("teams", {
@@ -1305,20 +1306,20 @@ test("hard failure after promotion rolls back a version before a Mux asset exist
       publicId: "promoted-v2",
     }),
   );
-  await t.mutation(internal.videos.markAsProcessing, { videoId: v2 });
+  await t.mutation(internal.videoProcessing.markAsProcessing, { videoId: v2 });
 
-  const result = await t.mutation(internal.videos.finalizeAbandonedUpload, {
+  const result = await t.mutation(internal.videoUploads.finalizeAbandonedUpload, {
     videoId: v2,
     uploadError: "Uploaded object failed validation.",
   });
-  expect(result.removedVersion).toBe(true);
+  expect(result).toEqual({ removedVersion: false, storage: { kind: "none" } });
 
   const state = await t.run(async (ctx) => ({
     v1: await ctx.db.get(seeded.v1),
     v2: await ctx.db.get(v2),
   }));
-  expect(state.v2).toBeNull();
-  expect(state.v1?.supersededByVideoId).toBeUndefined();
+  expect(state.v2?.status).toBe("processing");
+  expect(state.v1?.supersededByVideoId).toBe(v2);
 });
 
 test("failure after Mux promotion stays retryable as the latest version", async () => {
@@ -1369,7 +1370,7 @@ test("failure after Mux promotion stays retryable as the latest version", async 
     }),
   );
 
-  const updated = await t.mutation(internal.videos.markMuxAssetAsFailed, {
+  const updated = await t.mutation(internal.videoProcessing.markMuxAssetAsFailed, {
     videoId: v2,
     muxAssetId: "mux-asset-v2",
     uploadError: "Mux could not encode this asset.",
@@ -1392,7 +1393,7 @@ test("failure after Mux promotion stays retryable as the latest version", async 
   expect(listed.page.map((video) => video._id)).toEqual([v2]);
 });
 
-test("abandoned upload with a Mux asset exercises the kept-as-failed branch", async () => {
+test("a rejected upload with a Mux asset exercises the kept-as-failed branch", async () => {
   const t = convexTest(schema, modules);
   const videoId = await t.run(async (ctx) => {
     const teamId = await ctx.db.insert("teams", {
@@ -1424,7 +1425,7 @@ test("abandoned upload with a Mux asset exercises the kept-as-failed branch", as
       title: "Cut",
       visibility: "public",
       publicId: "kept-v2",
-      status: "processing",
+      status: "failed",
       workflowStatus: "review",
       versionStackId: v1,
       versionNumber: 2,
@@ -1435,11 +1436,12 @@ test("abandoned upload with a Mux asset exercises the kept-as-failed branch", as
     return v2;
   });
 
-  const result = await t.mutation(internal.videos.finalizeAbandonedUpload, {
+  const result = await t.mutation(internal.videoUploads.rejectUpload, {
     videoId,
-    uploadError: "Permanent processing failure.",
+    s3Key: "videos/kept-v2/cut.mp4",
+    message: "Permanent processing failure.",
   });
-  expect(result.removedVersion).toBe(false);
+  expect(result.verdict.kind).toBe("rejected");
 
   const failed = await t.run((ctx) => ctx.db.get(videoId));
   expect(failed).toMatchObject({
@@ -1484,7 +1486,7 @@ test("stale provisional versions roll back even before storage is initiated", as
     }),
   );
 
-  const claimed = await t.mutation(internal.videos.claimStaleUpload, {
+  const claimed = await t.mutation(internal.videoUploads.claimStaleUpload, {
     videoId: v2,
     cutoff: Date.now() + 1000,
   });

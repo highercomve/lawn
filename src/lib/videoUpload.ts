@@ -1,5 +1,6 @@
 import { ConvexError } from "convex/values";
 import type { Id } from "@convex/_generated/dataModel";
+import { getErrorMessage } from "@/lib/errorMessage";
 import {
   MAX_SIGN_PARTS_BATCH,
   MULTIPART_UPLOAD_CONCURRENCY,
@@ -109,38 +110,86 @@ export function createFrameCoalescedPublisher<T>(
   };
 }
 
+/** Like getErrorMessage, and also shows what this browser's own upload code says. */
 export function getUploadErrorMessage(error: unknown, fallback: string) {
-  if (error instanceof ConvexError && typeof error.data === "string") return error.data;
-  return error instanceof Error ? error.message : fallback;
+  if (error instanceof ConvexError || !(error instanceof Error)) {
+    return getErrorMessage(error, fallback);
+  }
+  return error.message.startsWith("[CONVEX") ? fallback : error.message;
 }
 
+/** The server's final word on an upload; every other error can be tried again. */
+export function getUploadErrorCode(error: unknown) {
+  const data: unknown = error instanceof ConvexError ? error.data : undefined;
+  if (typeof data !== "object" || data === null || !("code" in data)) return null;
+  return data.code === "UPLOAD_REJECTED" || data.code === "UPLOAD_SUPERSEDED" ? data.code : null;
+}
+
+/** Part of the file, or all of it, is stored: the upload can continue later. */
 export class ResumableUploadError extends Error {
   constructor(error: unknown) {
-    const message = getUploadErrorMessage(error, "Upload failed");
-    super(message);
+    super(getUploadErrorMessage(error, "The upload couldn't be finished."));
     this.name = "ResumableUploadError";
   }
 }
 
+/** The whole file is stored, but processing it didn't start. */
 export class ProcessingRetryError extends Error {
   constructor(error: unknown) {
-    const message = getUploadErrorMessage(error, "Processing failed");
-    super(message);
+    super(
+      getUploadErrorMessage(
+        error,
+        "Your file is uploaded, but processing couldn't start. Retry it.",
+      ),
+    );
     this.name = "ProcessingRetryError";
   }
 }
 
-export function isResumableUploadError(error: unknown) {
-  return error instanceof ResumableUploadError;
+// The Convex client rejects a running action with this when its socket drops.
+// The action itself may well have finished.
+function isConnectionLostError(error: unknown) {
+  return error instanceof Error && error.message.includes("Connection lost while action");
 }
 
-export function isProcessingRetryError(error: unknown) {
-  return (
-    error instanceof ProcessingRetryError ||
-    (error instanceof Error &&
-      (error.message.includes("Mux ingest failed after upload.") ||
-        error.message.includes("Video processing failed after upload.")))
-  );
+const MAX_COMPLETION_ATTEMPTS = 3;
+
+/**
+ * The file is in storage by now, so a lost reply says nothing about it. Ask
+ * again: both completion actions can be repeated, and the client only sends
+ * them once it is connected.
+ */
+async function retryLostReplies<T>(action: () => Promise<T>) {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await action();
+    } catch (error) {
+      if (!isConnectionLostError(error) || attempt === MAX_COMPLETION_ATTEMPTS) throw error;
+    }
+  }
+}
+
+/**
+ * Starts processing an uploaded video. The file is stored, so anything but the
+ * server giving the upload up is a ProcessingRetryError.
+ */
+export async function startVideoProcessing(
+  markUploadComplete: VideoUploadActions["markUploadComplete"],
+  videoId: Id<"videos">,
+  s3Key?: string,
+) {
+  try {
+    await retryLostReplies(() => markUploadComplete({ videoId, s3Key }));
+  } catch (error) {
+    if (getUploadErrorCode(error)) throw error;
+    throw new ProcessingRetryError(
+      isConnectionLostError(error)
+        ? new Error(
+            "The connection dropped before processing was confirmed. Your file is uploaded.",
+          )
+        : error,
+    );
+  }
 }
 
 type UploadedPart = { partNumber: number; etag: string };
@@ -180,6 +229,7 @@ type InitiateAlreadyUploaded = {
 export type InitiateVideoUploadResult =
   InitiateSingle | InitiateMultipart | InitiateAlreadyUploaded;
 
+/** `s3Key` names the upload that is meant; without it, it is the file the video has now. */
 export type VideoUploadActions = {
   initiateVideoUpload: (args: {
     videoId: Id<"videos">;
@@ -189,13 +239,18 @@ export type VideoUploadActions = {
   }) => Promise<InitiateVideoUploadResult>;
   signUploadParts: (args: {
     videoId: Id<"videos">;
+    s3Key?: string;
     partNumbers: number[];
   }) => Promise<{ parts: Array<{ partNumber: number; url: string }> }>;
   completeMultipartUpload: (args: {
     videoId: Id<"videos">;
+    s3Key?: string;
     parts: UploadedPart[];
   }) => Promise<{ success: boolean }>;
-  markUploadComplete: (args: { videoId: Id<"videos"> }) => Promise<{ success: boolean }>;
+  markUploadComplete: (args: {
+    videoId: Id<"videos">;
+    s3Key?: string;
+  }) => Promise<{ success: boolean }>;
 };
 
 function normalizeEtag(etag: string) {
@@ -303,6 +358,7 @@ async function uploadPartWithRetry(args: {
   blob: Blob;
   partNumber: number;
   videoId: Id<"videos">;
+  s3Key: string;
   actions: VideoUploadActions;
   signal: AbortSignal;
   onProgress: (loaded: number) => void;
@@ -327,6 +383,7 @@ async function uploadPartWithRetry(args: {
       if (error instanceof UploadPartError && error.status === 403) {
         const signed = await args.actions.signUploadParts({
           videoId: args.videoId,
+          s3Key: args.s3Key,
           partNumbers: [args.partNumber],
         });
         const replacement = signed.parts[0];
@@ -640,6 +697,7 @@ async function uploadMultipartFile(args: {
 
       const { parts: signedParts } = await actions.signUploadParts({
         videoId,
+        s3Key: initiate.key,
         partNumbers: signBatch,
       });
 
@@ -659,6 +717,7 @@ async function uploadMultipartFile(args: {
             blob,
             partNumber: signedPart.partNumber,
             videoId,
+            s3Key: initiate.key,
             actions,
             signal: workerSignal,
             onProgress: (loaded) => {
@@ -695,7 +754,7 @@ async function uploadMultipartFile(args: {
   } catch (error) {
     uploadActive = false;
     inFlightLoaded.clear();
-    if (error instanceof Error && error.message === "Upload cancelled") {
+    if (signal.aborted) {
       throw error;
     }
     throw new ResumableUploadError(error);
@@ -709,10 +768,26 @@ async function uploadMultipartFile(args: {
   );
 
   if (allParts.length !== initiate.partCount) {
-    throw new Error("Multipart upload is missing one or more parts.");
+    throw new ResumableUploadError(new Error("Some parts of the file are missing."));
   }
 
-  await actions.completeMultipartUpload({ videoId, parts: allParts });
+  try {
+    await retryLostReplies(async () => {
+      if (signal.aborted) throw new Error("Upload cancelled");
+      return await actions.completeMultipartUpload({
+        videoId,
+        s3Key: initiate.key,
+        parts: allParts,
+      });
+    });
+  } catch (error) {
+    if (signal.aborted || getUploadErrorCode(error)) throw error;
+    throw new ResumableUploadError(
+      isConnectionLostError(error)
+        ? new Error("The connection dropped before the upload was confirmed.")
+        : error,
+    );
+  }
 }
 
 export async function uploadVideoFile(args: {
@@ -721,6 +796,8 @@ export async function uploadVideoFile(args: {
   videoId: Id<"videos">;
   actions: VideoUploadActions;
   signal: AbortSignal;
+  /** Told the upload's key as soon as it is known, also when it was cancelled meanwhile. */
+  onInitiated?: (s3Key: string) => void;
   onProgress: (update: UploadProgressUpdate) => void;
   onProcessing?: () => void;
   resumeSession?: MultipartUploadResumeSession;
@@ -735,12 +812,18 @@ export async function uploadVideoFile(args: {
   }
 
   const contentType = args.file.type || "video/mp4";
-  const initiate = await args.actions.initiateVideoUpload({
-    videoId: args.videoId,
-    filename: args.file.name,
-    fileSize: args.file.size,
-    contentType,
-  });
+  const initiate = await args.actions
+    .initiateVideoUpload({
+      videoId: args.videoId,
+      filename: args.file.name,
+      fileSize: args.file.size,
+      contentType,
+    })
+    .catch((error: unknown) => {
+      // The parts of the earlier attempt are still stored.
+      throw args.resumeSession ? new ResumableUploadError(error) : error;
+    });
+  args.onInitiated?.(initiate.key);
   if (args.signal.aborted) {
     throw new Error("Upload cancelled");
   }
@@ -767,13 +850,6 @@ export async function uploadVideoFile(args: {
   }
 
   args.onProcessing?.();
-  try {
-    await args.actions.markUploadComplete({ videoId: args.videoId });
-  } catch (error) {
-    if (isProcessingRetryError(error)) {
-      throw new ProcessingRetryError(error);
-    }
-    throw error;
-  }
+  await startVideoProcessing(args.actions.markUploadComplete, args.videoId, initiate.key);
   await deleteUploadResumeSession(args.videoId);
 }

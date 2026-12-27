@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
-  selectDashboardOriginalPlaybackUrl,
   selectDashboardPlaybackUrl,
   shouldRequestDashboardOriginalPlayback,
 } from "./dashboardPlaybackSource";
@@ -62,53 +61,6 @@ test("keeps Mux attached while a selected Original URL is loading", () => {
       muxPlaybackReady: true,
       muxUrl: "https://stream.example/video.m3u8",
       originalUrl: null,
-    }),
-    "https://stream.example/video.m3u8",
-  );
-});
-
-test("uses a cached Original URL only for the matching request attempt", () => {
-  const playback = {
-    videoId: "video-a",
-    attempt: 1,
-    url: "https://storage.example/original.mov",
-  };
-
-  assert.equal(
-    selectDashboardOriginalPlaybackUrl({
-      videoId: "video-a",
-      attempt: 1,
-      playback,
-    }),
-    playback.url,
-  );
-  assert.equal(
-    selectDashboardOriginalPlaybackUrl({
-      videoId: "video-a",
-      attempt: 2,
-      playback,
-    }),
-    null,
-  );
-});
-
-test("keeps Mux attached when retrying an expired Original URL", () => {
-  const originalUrl = selectDashboardOriginalPlaybackUrl({
-    videoId: "video-a",
-    attempt: 2,
-    playback: {
-      videoId: "video-a",
-      attempt: 1,
-      url: "https://storage.example/expired.mov",
-    },
-  });
-
-  assert.equal(
-    selectDashboardPlaybackUrl({
-      preferredSource: "original",
-      muxPlaybackReady: true,
-      muxUrl: "https://stream.example/video.m3u8",
-      originalUrl,
     }),
     "https://stream.example/video.m3u8",
   );

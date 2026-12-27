@@ -1,0 +1,148 @@
+// Mounts a real page with a made-up backend: see stubs/fake.ts.
+import type { ComponentType } from "react";
+import { createRoot } from "react-dom/client";
+import { ThemeProvider } from "@/components/theme/ThemeToggle";
+import { UploadProgress } from "@/components/upload/UploadProgress";
+import { CommandPaletteProvider } from "@/lib/commandPalette";
+import { DashboardUploadProvider } from "@/lib/dashboardUploadContext";
+import type { Id } from "@convex/_generated/dataModel";
+import SharePage from "../../app/routes/-share";
+import WatchPage from "../../app/routes/-watch";
+import { useVideoUploadManager } from "../../app/routes/dashboard/-useVideoUploadManager";
+import VideoPage from "../../app/routes/dashboard/-video";
+import { fake } from "./stubs/fake";
+import "../../app/app.css";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const createdAt = Date.now() - DAY_MS;
+
+const video = (id: string) => ({
+  _id: id,
+  _creationTime: createdAt,
+  title: `Cut ${id}`,
+  publicId: id,
+  duration: 20,
+  status: "ready",
+  visibility: "public",
+  workflowStatus: "review",
+  role: "owner",
+  uploaderName: "Ana",
+  projectId: "project",
+  versionStackId: "v1",
+  versionNumber: id === "v1" ? 1 : 2,
+  isLatestVersion: id !== "v1",
+  s3Key: "original.mp4",
+  bucketPlayback: { prefix: `review/${id}` },
+});
+
+const comments = [2, 6, 10, 14].map((timestampSeconds, index) => ({
+  _id: `note-${index}`,
+  _creationTime: createdAt,
+  videoId: "v1",
+  userName: "Ana",
+  text: `Note ${index}`,
+  timestampSeconds,
+  resolved: false,
+  replies: [],
+}));
+
+let grants = 0;
+let sessions = 0;
+const newSession = () => ({ url: `/sample.mp4?session=${++sessions}`, posterUrl: "" });
+
+fake.params = {
+  teamSlug: "team",
+  projectId: "project",
+  videoId: "v1",
+  publicId: "v1",
+  token: "link",
+};
+fake.queries = {
+  "workspace:resolveContext": ({ videoId }) => ({
+    isCanonical: true,
+    canonicalPath: "/page",
+    team: { _id: "team", slug: "team", role: "owner" },
+    project: { _id: "project", name: "Project" },
+    video: { _id: videoId },
+  }),
+  "videos:get": ({ videoId }) => video(String(videoId)),
+  "videos:listVersions": () => [video("v2"), video("v1")],
+  "videos:listPublicVersions": () => [video("v2"), video("v1")],
+  "videos:getByPublicId": ({ publicId }) => ({ video: video(String(publicId)) }),
+  "videos:getByShareGrant": () => ({
+    video: video("v1"),
+    allowDownload: true,
+    grantExpiresAt: createdAt + 2 * DAY_MS,
+  }),
+  "shareLinks:getByToken": () => ({ status: "ok" }),
+  "shareLinks:list": () => [],
+  "comments:list": () => comments,
+  "comments:getThreaded": () => comments,
+  "comments:getThreadedForPublic": () => comments,
+  "comments:getThreadedForShareGrant": () => comments,
+  "videoPresence:list": () => [],
+  "teams:list": () => [],
+};
+fake.actions = {
+  "shareLinks:issueAccessGrant": () => ({ ok: true, grantToken: `grant-${++grants}` }),
+  "videoActions:getPlaybackSession": newSession,
+  "videoActions:getPublicPlaybackSession": newSession,
+  "videoActions:getSharedPlaybackSession": newSession,
+  "videoPresence:heartbeat": () => ({ roomToken: "room", sessionToken: "session" }),
+  "videos:create": () => "new-video",
+  "videoActions:initiateVideoUpload": () => ({ strategy: "single", url: "/stored", key: "key" }),
+};
+
+function UploadPage() {
+  const manager = useVideoUploadManager();
+  return (
+    <div>
+      <input
+        type="file"
+        aria-label="File"
+        onChange={(event) =>
+          void manager.uploadFilesToProject(
+            "project" as Id<"projects">,
+            Array.from(event.target.files ?? []),
+          )
+        }
+      />
+      {manager.uploads.map((upload) => (
+        <UploadProgress
+          key={upload.id}
+          fileName={upload.file.name}
+          fileSize={upload.file.size}
+          progress={upload.progress}
+          status={upload.status}
+          error={upload.error}
+          onCancel={() => manager.cancelUpload(upload.id)}
+          onRetryProcessing={
+            upload.canRetryProcessing ? () => void manager.retryProcessing(upload.id) : undefined
+          }
+        />
+      ))}
+    </div>
+  );
+}
+
+const pages: Record<string, ComponentType> = {
+  share: SharePage,
+  watch: WatchPage,
+  video: VideoPage,
+  upload: UploadPage,
+};
+const query = new URLSearchParams(location.search);
+// A function that fails from the start.
+const failing = query.get("fails");
+if (failing) fake.fail(failing);
+const Page = pages[query.get("page") ?? ""];
+
+createRoot(document.getElementById("root")!).render(
+  <ThemeProvider>
+    <CommandPaletteProvider>
+      <DashboardUploadProvider value={{ requestUpload() {}, requestVersionUpload() {} }}>
+        <Page />
+      </DashboardUploadProvider>
+    </CommandPaletteProvider>
+  </ThemeProvider>,
+);
