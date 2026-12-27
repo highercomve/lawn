@@ -2,79 +2,58 @@ import { useAction, useMutation } from "convex/react";
 import { api } from "@convex/_generated/api";
 import { Link, useParams } from "@tanstack/react-router";
 import { useUser } from "@clerk/tanstack-react-start";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { VideoPlayer, type VideoPlayerHandle } from "@/components/video-player/VideoPlayer";
 import { Button } from "@/components/ui/button";
+import { FormError } from "@/components/ui/form-error";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { triggerDownload } from "@/lib/download";
-import { cn, formatDuration, formatTimestamp, formatRelativeTime } from "@/lib/utils";
+import { getErrorMessage } from "@/lib/errorMessage";
+import { cn, formatDuration } from "@/lib/utils";
 import { SAMPLE_REVIEW_TOKEN } from "@/lib/sampleReview";
 import { TRIAL_DAYS } from "@/lib/plans";
 import { useVideoPresence } from "@/lib/useVideoPresence";
 import { VideoWatchers } from "@/components/presence/VideoWatchers";
-import { CommentText } from "@/components/comments/CommentText";
+import { PublicCommentList } from "@/components/comments/PublicCommentList";
 import { Lock, Video, AlertCircle, MessageSquare, Clock, Download } from "lucide-react";
-import {
-  prefetchHlsRuntime,
-  selectMuxPlaybackSource,
-  type MuxPlaybackRecovery,
-} from "@/lib/muxPlayback";
-import { useShareData } from "./-share.data";
+import { getReviewPlaybackId } from "@/lib/muxPlayback";
+import { getCommentMarkers } from "@/lib/commentMarkers";
+import { usePlaybackClock } from "@/lib/playbackClock";
+import { usePlaybackSession } from "@/lib/usePlaybackSession";
+import { PlaybackNotice, PlaybackPlaceholder } from "@/components/video-player/PlaybackStatus";
+import { PlaybackTimestamp } from "@/components/video-player/PlaybackTimestamp";
+import { LINK_ENDED_MESSAGE, useShareGrant } from "./-useShareGrant";
 import { Logo } from "@/components/Logo";
-
-type PlaybackRecoveryRequest = {
-  scopeKey: string;
-  playbackId: string;
-  revision: number;
-};
-
-type PlaybackRecoveryError = PlaybackRecoveryRequest & {
-  message: string;
-};
-
-type GrantRequest = {
-  shareToken: string;
-  requestId: number;
-};
 
 const GUEST_NAME_KEY = "cutroom:guest-name";
 
-type ShareComment = NonNullable<ReturnType<typeof useShareData>["comments"]>[number];
+type ShareComment = NonNullable<ReturnType<typeof useShareGrant>["comments"]>[number];
 
 export default function SharePage() {
   const params = useParams({ strict: false });
   const token = params.token as string;
   const { user, isLoaded: isUserLoaded } = useUser();
 
-  const issueAccessGrant = useMutation(api.shareLinks.issueAccessGrant);
   const createComment = useMutation(api.comments.createForShareGrant);
   const getPlaybackSession = useAction(api.videoActions.getSharedPlaybackSession);
   const getDownloadUrl = useAction(api.videoActions.getSharedDownloadUrl);
 
-  const [accessGrant, setAccessGrant] = useState<{
-    shareToken: string;
-    grantToken: string;
-  } | null>(null);
-  const grantToken =
-    accessGrant != null && accessGrant.shareToken === token ? accessGrant.grantToken : null;
-  const [hasAttemptedAutoGrant, setHasAttemptedAutoGrant] = useState(false);
-  const [grantError, setGrantError] = useState<{
-    shareToken: string;
-    message: string;
-  } | null>(null);
-  const activeGrantError =
-    grantError != null && grantError.shareToken === token ? grantError.message : null;
+  const {
+    shareInfo,
+    videoData,
+    comments,
+    grantToken,
+    isOpening,
+    isRequesting: isRequestingGrant,
+    grantError,
+    passwordError,
+    acquireGrant,
+    getWorkingGrant,
+  } = useShareGrant(token);
   const [passwordInput, setPasswordInput] = useState("");
-  const [passwordError, setPasswordError] = useState(false);
-  const [grantRequest, setGrantRequest] = useState<GrantRequest | null>(null);
-  const [playbackRecovery, setPlaybackRecovery] = useState<MuxPlaybackRecovery | null>(null);
-  const [playbackRequest, setPlaybackRequest] = useState<PlaybackRecoveryRequest | null>(null);
-  const [playbackRecoveryError, setPlaybackRecoveryError] = useState<PlaybackRecoveryError | null>(
-    null,
-  );
-  const [currentTime, setCurrentTime] = useState(0);
+  const clock = usePlaybackClock(token);
   const [commentText, setCommentText] = useState("");
   const [guestName, setGuestName] = useState("");
   const isSample = token === SAMPLE_REVIEW_TOKEN;
@@ -85,13 +64,14 @@ export default function SharePage() {
   const [isDownloading, setIsDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState<string | null>(null);
   const playerRef = useRef<VideoPlayerHandle | null>(null);
-  const grantRequestIdRef = useRef(0);
-  const activeGrantRequestRef = useRef<GrantRequest | null>(null);
-  const isRequestingGrant = grantRequest != null && grantRequest.shareToken === token;
+  /** Where to go on after the password was asked for again. */
+  const [resumeTime, setResumeTime] = useState(0);
 
   useEffect(() => {
     setIsDownloading(false);
     setDownloadError(null);
+    setPasswordInput("");
+    setResumeTime(0);
   }, [token]);
 
   // Remember a guest reviewer's name on this device so they type it once.
@@ -103,193 +83,20 @@ export default function SharePage() {
     }
   }, []);
 
-  const { shareInfo, videoData, comments } = useShareData({ token, grantToken });
-  const bucketPlaybackId =
-    grantToken && videoData?.video?.bucketPlayback
-      ? "bucket:" + videoData.video.bucketPlayback.prefix
-      : null;
-  const muxPlaybackId =
-    bucketPlaybackId ?? (grantToken ? videoData?.video?.muxPlaybackId : null) ?? null;
-  const playbackSource = selectMuxPlaybackSource({
-    scopeKey: token,
-    playbackId: muxPlaybackId,
-    recovery: playbackRecovery,
-  });
-  const activePlaybackRequest =
-    playbackRequest != null &&
-    playbackRequest.scopeKey === token &&
-    playbackRequest.playbackId === muxPlaybackId
-      ? playbackRequest
-      : null;
-  const activePlaybackError =
-    playbackRecoveryError != null &&
-    playbackRecoveryError.scopeKey === token &&
-    playbackRecoveryError.playbackId === muxPlaybackId
-      ? playbackRecoveryError.message
-      : null;
-  const isLoadingPlayback = activePlaybackRequest !== null;
-  const canTrackPresence = Boolean(playbackSource && videoData?.video?._id);
-  const { watchers } = useVideoPresence({
-    videoId: videoData?.video?._id,
-    enabled: canTrackPresence,
-    shareToken: token,
-  });
-
-  useEffect(() => {
-    if (!muxPlaybackId) return;
-    prefetchHlsRuntime();
-  }, [muxPlaybackId]);
-
-  useEffect(() => {
-    grantRequestIdRef.current += 1;
-    activeGrantRequestRef.current = null;
-    setGrantRequest(null);
-    setAccessGrant(null);
-    setHasAttemptedAutoGrant(false);
-    setGrantError(null);
-    setPasswordInput("");
-    setPasswordError(false);
-  }, [token]);
-
-  const acquireGrant = useCallback(
-    (password?: string) => {
-      if (activeGrantRequestRef.current?.shareToken === token) return null;
-
-      const request = {
-        shareToken: token,
-        requestId: ++grantRequestIdRef.current,
-      };
-      activeGrantRequestRef.current = request;
-      setGrantRequest(request);
-      setGrantError(null);
-      setPasswordError(false);
-
-      const isCurrentRequest = () =>
-        activeGrantRequestRef.current?.requestId === request.requestId &&
-        activeGrantRequestRef.current.shareToken === request.shareToken;
-
-      return issueAccessGrant({ token, password })
-        .then((result) => {
-          if (!isCurrentRequest()) return false;
-          if (result.ok && result.grantToken) {
-            setAccessGrant({ shareToken: token, grantToken: result.grantToken });
-            return true;
-          }
-
-          if (password) {
-            setPasswordError(true);
-          } else {
-            setGrantError({
-              shareToken: token,
-              message: "Unable to open this shared video. Please try again.",
-            });
-          }
-          return false;
-        })
-        .catch(() => {
-          if (isCurrentRequest()) {
-            if (password) {
-              setPasswordError(true);
-            } else {
-              setGrantError({
-                shareToken: token,
-                message: "Unable to open this shared video. Please try again.",
-              });
-            }
-          }
-          return false;
-        })
-        .finally(() => {
-          if (!isCurrentRequest()) return;
-          activeGrantRequestRef.current = null;
-          setGrantRequest(null);
-        });
+  const playback = usePlaybackSession({
+    // The link, not the grant: a new grant doesn't interrupt what is playing.
+    scopeKey: grantToken && token,
+    playbackId: getReviewPlaybackId(videoData?.video),
+    loadSession: async () => {
+      const workingGrant = await getWorkingGrant();
+      if (!workingGrant) throw new Error(LINK_ENDED_MESSAGE);
+      return await getPlaybackSession({ grantToken: workingGrant });
     },
-    [issueAccessGrant, token],
-  );
-
-  useEffect(() => {
-    if (!shareInfo || grantToken) return;
-    if (shareInfo.status !== "ok" || hasAttemptedAutoGrant) return;
-
-    const request = acquireGrant();
-    if (!request) return;
-    setHasAttemptedAutoGrant(true);
-    void request;
-  }, [acquireGrant, grantToken, hasAttemptedAutoGrant, shareInfo]);
-
-  const requestPlaybackRecovery = useCallback(() => {
-    if (!grantToken || !muxPlaybackId) return;
-    setPlaybackRecoveryError(null);
-    setPlaybackRequest((request) => {
-      if (request != null && request.scopeKey === token && request.playbackId === muxPlaybackId) {
-        return request;
-      }
-      return {
-        scopeKey: token,
-        playbackId: muxPlaybackId,
-        revision: (playbackSource?.revision ?? 0) + 1,
-      };
-    });
-  }, [grantToken, muxPlaybackId, playbackSource?.revision, token]);
-
-  useEffect(() => {
-    if (!bucketPlaybackId) return;
-    setPlaybackRequest({ scopeKey: token, playbackId: bucketPlaybackId, revision: 1 });
-  }, [token, bucketPlaybackId]);
-
-  const handlePlaybackIssue = useCallback(() => {
-    if (!muxPlaybackId || !playbackSource || activePlaybackRequest) return;
-    if (playbackSource.revision > 0) {
-      setPlaybackRecoveryError({
-        scopeKey: token,
-        playbackId: muxPlaybackId,
-        revision: playbackSource.revision,
-        message: "Unable to load the stream.",
-      });
-      return;
-    }
-    requestPlaybackRecovery();
-  }, [activePlaybackRequest, muxPlaybackId, playbackSource, requestPlaybackRecovery, token]);
-
-  useEffect(() => {
-    if (!grantToken || !activePlaybackRequest) return;
-
-    let cancelled = false;
-    const request = activePlaybackRequest;
-
-    void getPlaybackSession({ grantToken })
-      .then((session) => {
-        if (cancelled) return;
-        setPlaybackRecovery({
-          ...request,
-          ...session,
-        });
-        setPlaybackRecoveryError(null);
-      })
-      .catch(() => {
-        if (cancelled) return;
-        setPlaybackRecoveryError({
-          ...request,
-          message: "Unable to load playback session.",
-        });
-      })
-      .finally(() => {
-        if (cancelled) return;
-        setPlaybackRequest((current) =>
-          current != null &&
-          current.scopeKey === request.scopeKey &&
-          current.playbackId === request.playbackId &&
-          current.revision === request.revision
-            ? null
-            : current,
-        );
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [activePlaybackRequest, getPlaybackSession, grantToken]);
+  });
+  const { watchers } = useVideoPresence({
+    grantToken: grantToken ?? undefined,
+    enabled: Boolean(playback.source && videoData?.video),
+  });
 
   const shownComments = useMemo((): ShareComment[] | undefined => {
     if (comments === undefined) return undefined;
@@ -297,27 +104,12 @@ export default function SharePage() {
     return [...comments, ...sampleNotes].sort((a, b) => a.timestampSeconds - b.timestampSeconds);
   }, [comments, sampleNotes]);
 
-  const flattenedComments = useMemo(() => {
-    if (!shownComments)
-      return [] as Array<{ _id: string; timestampSeconds: number; resolved: boolean }>;
+  const commentMarkers = useMemo(() => getCommentMarkers(shownComments), [shownComments]);
 
-    const markers: Array<{ _id: string; timestampSeconds: number; resolved: boolean }> = [];
-    for (const comment of shownComments) {
-      markers.push({
-        _id: comment._id,
-        timestampSeconds: comment.timestampSeconds,
-        resolved: comment.resolved,
-      });
-      for (const reply of comment.replies) {
-        markers.push({
-          _id: reply._id,
-          timestampSeconds: reply.timestampSeconds,
-          resolved: reply.resolved,
-        });
-      }
-    }
-    return markers;
-  }, [shownComments]);
+  const handleTimeUpdate = (time: number) => {
+    clock.set(time);
+    playback.reportTime(time);
+  };
 
   // Writing a note pauses the video, so the note keeps the frame the person
   // was looking at when they started, not where playback reached by the time
@@ -341,7 +133,7 @@ export default function SharePage() {
           _creationTime: Date.now(),
           userName: user ? (user.fullName ?? "You") : name,
           text: commentText.trim(),
-          timestampSeconds: currentTime,
+          timestampSeconds: clock.get(),
           resolved: false,
           replies: [],
           parentId: "",
@@ -353,13 +145,20 @@ export default function SharePage() {
       return;
     }
 
+    // Read now: a new grant may have to be asked for first.
+    const timestampSeconds = clock.get();
     setIsSubmittingComment(true);
     setCommentError(null);
     try {
+      const workingGrant = await getWorkingGrant();
+      if (!workingGrant) {
+        setCommentError(LINK_ENDED_MESSAGE);
+        return;
+      }
       await createComment({
-        grantToken,
+        grantToken: workingGrant,
         text: commentText.trim(),
-        timestampSeconds: currentTime,
+        timestampSeconds,
         ...(user ? {} : { guestName: name }),
       });
       setCommentText("");
@@ -370,36 +169,36 @@ export default function SharePage() {
           // Not remembering the name is fine.
         }
       }
-    } catch {
-      setCommentError("Couldn't post your comment. Try again.");
+    } catch (error) {
+      setCommentError(getErrorMessage(error, "Couldn't post your comment. Try again."));
     } finally {
       setIsSubmittingComment(false);
     }
   };
 
-  const handleDownload = useCallback(async () => {
+  const handleDownload = async () => {
     if (!grantToken || isDownloading) return;
 
     setDownloadError(null);
     setIsDownloading(true);
     try {
-      const result = await getDownloadUrl({ grantToken });
+      const workingGrant = await getWorkingGrant();
+      if (!workingGrant) {
+        setDownloadError(LINK_ENDED_MESSAGE);
+        return;
+      }
+      const result = await getDownloadUrl({ grantToken: workingGrant });
       triggerDownload(result.url, result.filename);
     } catch (error) {
       console.error("Failed to prepare shared download:", error);
-      setDownloadError(
-        error instanceof Error ? error.message : "Unable to prepare this download right now.",
-      );
+      setDownloadError(getErrorMessage(error, "Unable to prepare this download right now."));
     } finally {
       setIsDownloading(false);
     }
-  }, [getDownloadUrl, grantToken, isDownloading]);
+  };
 
   const isBootstrappingShare =
-    shareInfo === undefined ||
-    (shareInfo?.status === "ok" &&
-      ((!grantToken && (!hasAttemptedAutoGrant || isRequestingGrant)) ||
-        (Boolean(grantToken) && videoData === undefined)));
+    shareInfo === undefined || isOpening || (grantToken !== null && videoData === undefined);
 
   if (isBootstrappingShare) {
     return (
@@ -451,6 +250,7 @@ export default function SharePage() {
             <form
               onSubmit={async (event) => {
                 event.preventDefault();
+                setResumeTime(clock.get());
                 await acquireGrant(passwordInput);
               }}
               className="space-y-4"
@@ -477,7 +277,7 @@ export default function SharePage() {
     );
   }
 
-  if (shareInfo.status === "ok" && !grantToken && activeGrantError) {
+  if (shareInfo.status === "ok" && !grantToken && grantError) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#f0f0e8] p-4">
         <Card className="w-full max-w-md">
@@ -486,7 +286,7 @@ export default function SharePage() {
               <AlertCircle className="h-6 w-6 text-[#dc2626]" />
             </div>
             <CardTitle>Couldn&apos;t open shared video</CardTitle>
-            <CardDescription>{activeGrantError}</CardDescription>
+            <CardDescription>{grantError}</CardDescription>
           </CardHeader>
           <CardContent>
             <Button
@@ -527,15 +327,17 @@ export default function SharePage() {
           <Link preload="intent" to="/" aria-label="cutroom home" className="text-[#1a1a1a]">
             <Logo size="sm" />
           </Link>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => void handleDownload()}
-            disabled={!grantToken || isDownloading}
-          >
-            <Download className="h-4 w-4" />
-            {isDownloading ? "Preparing..." : "Download"}
-          </Button>
+          {videoData.allowDownload ? (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void handleDownload()}
+              disabled={!grantToken || isDownloading}
+            >
+              <Download className="h-4 w-4" />
+              {isDownloading ? "Preparing..." : "Download"}
+            </Button>
+          ) : null}
         </div>
       </header>
 
@@ -581,30 +383,18 @@ export default function SharePage() {
         </div>
 
         <div className="overflow-hidden border-2 border-[#1a1a1a]">
-          {playbackSource ? (
+          {playback.source ? (
             <>
-              {isLoadingPlayback || activePlaybackError ? (
-                <div
-                  className="flex items-center justify-between gap-3 bg-[#2a2114] px-4 py-2 text-sm text-[#fff1d5]"
-                  role="status"
-                  aria-live="polite"
-                >
-                  <span>{isLoadingPlayback ? "Repairing playback…" : activePlaybackError}</span>
-                  {activePlaybackError && !isLoadingPlayback ? (
-                    <Button variant="outline" size="sm" onClick={requestPlaybackRecovery}>
-                      Retry
-                    </Button>
-                  ) : null}
-                </div>
-              ) : null}
+              <PlaybackNotice playback={playback} />
               <VideoPlayer
                 ref={playerRef}
-                src={playbackSource.url}
-                sourceRevision={playbackSource.revision}
-                poster={playbackSource.posterUrl}
-                comments={flattenedComments}
-                onTimeUpdate={setCurrentTime}
-                onPlaybackIssue={handlePlaybackIssue}
+                src={playback.source.url}
+                sourceRevision={playback.source.revision}
+                poster={playback.source.posterUrl}
+                comments={commentMarkers}
+                initialTime={resumeTime}
+                onTimeUpdate={handleTimeUpdate}
+                onPlaybackIssue={playback.reportIssue}
                 allowDownload={false}
               />
             </>
@@ -619,11 +409,7 @@ export default function SharePage() {
               ) : null}
               <div className="absolute inset-0 bg-black/45" />
               <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-white">
-                <div className="h-8 w-8 animate-spin rounded-full border-2 border-white/20 border-t-white/80" />
-                <p className="text-sm font-medium text-white/85">
-                  {activePlaybackError ??
-                    (isLoadingPlayback ? "Loading stream..." : "Preparing stream...")}
-                </p>
+                <PlaybackPlaceholder playback={playback} />
               </div>
             </div>
           )}
@@ -632,14 +418,18 @@ export default function SharePage() {
         <section className="space-y-4 border-2 border-[#1a1a1a] bg-[#e8e8e0] p-4">
           <div className="flex items-center justify-between">
             <h2 className="font-black text-[#1a1a1a]">Comments</h2>
-            <span className="font-mono text-xs text-[#888]">{formatTimestamp(currentTime)}</span>
+            <span className="font-mono text-xs text-[#888]">
+              <PlaybackTimestamp clock={clock} />
+            </span>
           </div>
 
           {isUserLoaded ? (
             <form onSubmit={handleSubmitComment} className="space-y-2">
               <div className="flex items-center gap-2 text-xs text-[#666]">
                 <Clock className="h-3.5 w-3.5" />
-                Comment at {formatTimestamp(currentTime)}
+                <span id="share-comment-time">
+                  Comment at <PlaybackTimestamp clock={clock} />
+                </span>
               </div>
               {!user ? (
                 <Input
@@ -657,10 +447,10 @@ export default function SharePage() {
                 onChange={(event) => setCommentText(event.target.value)}
                 onFocus={pausePlayer}
                 placeholder="Leave a comment..."
-                aria-label={`Comment at ${formatTimestamp(currentTime)}`}
+                aria-labelledby="share-comment-time"
                 className="min-h-[90px]"
               />
-              {commentError ? <p className="text-xs text-[#dc2626]">{commentError}</p> : null}
+              <FormError message={commentError} className="text-xs" />
               {isSample && sampleNotes.length > 0 ? (
                 <p className="text-xs text-[#2d5a2d]">
                   This is a sample, so your note stays on your screen. On a real review, the team
@@ -684,62 +474,11 @@ export default function SharePage() {
             </form>
           ) : null}
 
-          {shownComments === undefined ? (
-            <p className="text-sm text-[#888]">Loading comments...</p>
-          ) : shownComments.length === 0 ? (
-            <p className="text-sm text-[#888]">No comments yet.</p>
-          ) : (
-            <div className="space-y-3">
-              {shownComments.map((comment) => (
-                <article key={comment._id} className="border-2 border-[#1a1a1a] bg-[#f0f0e8] p-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="text-sm font-bold text-[#1a1a1a]">{comment.userName}</div>
-                    <button
-                      type="button"
-                      className="font-mono text-xs text-[#2d5a2d] hover:text-[#1a1a1a]"
-                      onClick={() =>
-                        playerRef.current?.seekTo(comment.timestampSeconds, { play: true })
-                      }
-                    >
-                      {formatTimestamp(comment.timestampSeconds)}
-                    </button>
-                  </div>
-                  <p className="mt-1 text-sm break-words whitespace-pre-wrap text-[#1a1a1a]">
-                    <CommentText text={comment.text} />
-                  </p>
-                  {isSample ? null : (
-                    <p className="mt-1 text-[11px] text-[#888]">
-                      {formatRelativeTime(comment._creationTime)}
-                    </p>
-                  )}
-
-                  {comment.replies.length > 0 ? (
-                    <div className="mt-3 ml-4 space-y-2 border-l-2 border-[#1a1a1a] pl-3">
-                      {comment.replies.map((reply) => (
-                        <div key={reply._id} className="text-sm">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-bold text-[#1a1a1a]">{reply.userName}</span>
-                            <button
-                              type="button"
-                              className="font-mono text-xs text-[#2d5a2d] hover:text-[#1a1a1a]"
-                              onClick={() =>
-                                playerRef.current?.seekTo(reply.timestampSeconds, { play: true })
-                              }
-                            >
-                              {formatTimestamp(reply.timestampSeconds)}
-                            </button>
-                          </div>
-                          <p className="break-words whitespace-pre-wrap text-[#1a1a1a]">
-                            <CommentText text={reply.text} />
-                          </p>
-                        </div>
-                      ))}
-                    </div>
-                  ) : null}
-                </article>
-              ))}
-            </div>
-          )}
+          <PublicCommentList
+            comments={shownComments}
+            onSeek={(seconds) => playerRef.current?.seekTo(seconds, { play: true })}
+            showAge={!isSample}
+          />
         </section>
       </main>
 

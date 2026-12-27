@@ -40,7 +40,7 @@ const steps = [
     step: "2",
     action: "SHARE A LINK",
     description:
-      "Copy the review link and send it to your client. They don't need an account, they don't need to download anything. They just click and watch.",
+      "Create a review link and send it to your client. They don't need an account, they don't need to download anything. They just click and watch.",
   },
   {
     step: "3",

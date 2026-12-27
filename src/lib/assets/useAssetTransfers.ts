@@ -3,6 +3,7 @@ import { useCallback, useRef, useState } from "react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import type { PickedFile } from "./collectFiles";
+import { getUploadErrorMessage } from "@/lib/videoUpload";
 
 type FolderId = Id<"projectAssetFolders">;
 
@@ -32,15 +33,6 @@ function directoryPicker(): DirectoryPicker | undefined {
 // Writing a downloaded folder to disk needs the File System Access API
 // (Chrome, Edge). Elsewhere folders are downloaded with the desktop app.
 export const canDownloadFolders = () => Boolean(directoryPicker());
-
-// Server errors meant for people arrive as ConvexError data; anything else
-// is an internal message, so show the fallback instead.
-function message(error: unknown, fallback: string) {
-  const data = (error as { data?: unknown } | null)?.data;
-  if (typeof data === "string") return data;
-  if (error instanceof Error && !error.message.includes("[CONVEX")) return error.message;
-  return fallback;
-}
 
 function putFile(url: string, file: File, onProgress: (loaded: number) => void) {
   return new Promise<void>((resolve, reject) => {
@@ -131,7 +123,10 @@ export function useAssetTransfers(projectId: Id<"projects">) {
             await finish({ assetId });
             update(row.id, { status: "done", loaded: file.size });
           } catch (error) {
-            update(row.id, { status: "failed", error: message(error, "Upload failed.") });
+            update(row.id, {
+              status: "failed",
+              error: getUploadErrorMessage(error, "Upload failed."),
+            });
           }
         },
       );
@@ -204,7 +199,10 @@ export function useAssetTransfers(projectId: Id<"projects">) {
         }
         update(row.id, { status: "done", loaded: manifest.totalBytes });
       } catch (error) {
-        update(row.id, { status: "failed", error: message(error, "Download failed.") });
+        update(row.id, {
+          status: "failed",
+          error: getUploadErrorMessage(error, "Download failed."),
+        });
       }
     },
     [add, convex, downloadUrls, projectId, update],

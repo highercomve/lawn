@@ -27,10 +27,6 @@ export function usesMultipartUpload(fileSize: number) {
   return fileSize > SINGLE_PUT_MAX_BYTES;
 }
 
-export function isAboveLegacySinglePutMaxBytes(fileSize: number) {
-  return fileSize > LEGACY_SINGLE_PUT_MAX_BYTES;
-}
-
 export function assertVideoFileSizeAllowed(fileSize: number) {
   if (fileSize > MAX_VIDEO_FILE_SIZE_BYTES) {
     throw new ConvexError("Video file is too large. Maximum size is 75 GiB.");

@@ -7,6 +7,7 @@ import { assetType } from "@convex/assetTypes";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { loadHlsRuntime } from "@/lib/muxPlayback";
+import { getErrorMessage } from "@/lib/errorMessage";
 
 type Asset = { id: Id<"projectAssets">; filename: string };
 
@@ -136,11 +137,11 @@ function VideoPreview({ asset, originalUrl }: { asset: Asset; originalUrl: strin
         }
       } catch (error) {
         if (cancelled) return;
-        const message = error instanceof Error ? error.message : "";
         setFailure(
-          /subscription|couldn't be made|isn't|aren't/i.test(message)
-            ? message.replace(/^.*Uncaught ConvexError: /, "").split("\n")[0]
-            : "A preview couldn't be made right now. Try again later, or download the file.",
+          getErrorMessage(
+            error,
+            "A preview couldn't be made right now. Try again later, or download the file.",
+          ),
         );
         setPhase("failed");
       }

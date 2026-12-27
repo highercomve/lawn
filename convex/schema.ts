@@ -90,10 +90,32 @@ export default defineSchema({
     // then finds nothing to refund). A Polar trial never sets it. The refund
     // link depends on it.
     firstPaidAt: v.optional(v.number()),
+    // When Polar last changed the subscription (ms). Older events are ignored.
+    polarSubscriptionModifiedAt: v.optional(v.number()),
   })
     .index("by_slug", ["slug"])
     .index("by_polar_subscription_id", ["polarSubscriptionId"])
     .index("by_comp_until", ["compUntil"]),
+
+  // Bytes stored by a team's videos and assets, kept current by triggers in
+  // functions.ts. Apart from the team row, which every access check reads: an
+  // upload must not re-run every open query. No row until
+  // migrations.countTeamStorage has run for the team.
+  teamStorage: defineTable({
+    teamId: v.id("teams"),
+    usedBytes: v.number(),
+  }).index("by_team_id", ["teamId"]),
+
+  // What a folder's card shows, kept current by triggers in functions.ts, and
+  // apart from the project row for the same reason. No row until
+  // migrations.countFolders has run for the folder.
+  folderStats: defineTable({
+    projectId: v.id("projects"),
+    // Latest versions only, like the folder's page.
+    videoCount: v.number(),
+    subfolderCount: v.number(),
+    lastUploadedAt: v.optional(v.number()),
+  }).index("by_project_id", ["projectId"]),
 
   // One row per person who used the no-card trial, or paid on a team they
   // later deleted, so each gets one trial even after deleting the team
@@ -227,6 +249,8 @@ export default defineSchema({
       }),
     ),
     // Mux video references
+    // Deprecated: from when browsers uploaded straight to Mux. Kept optional so
+    // old rows still validate; nothing reads it anymore.
     muxUploadId: v.optional(v.string()),
     muxAssetId: v.optional(v.string()),
     muxPlaybackId: v.optional(v.string()),
@@ -248,6 +272,9 @@ export default defineSchema({
     fileSize: v.optional(v.number()),
     contentType: v.optional(v.string()),
     uploadError: v.optional(v.string()),
+    // Comments and replies on this version, kept current by a trigger in
+    // functions.ts. Missing until migrations.countVideoComments has run for it.
+    commentCount: v.optional(v.number()),
     status: v.union(
       v.literal("uploading"),
       v.literal("processing"),
@@ -273,7 +300,6 @@ export default defineSchema({
     .index("by_version_stack_id_and_version_number", ["versionStackId", "versionNumber"])
     .index("by_superseded_by_video_id", ["supersededByVideoId"])
     .index("by_public_id", ["publicId"])
-    .index("by_mux_upload_id", ["muxUploadId"])
     .index("by_mux_asset_id", ["muxAssetId"])
     .index("by_mux_playback_id", ["muxPlaybackId"])
     .index("by_status_and_upload_updated_at", ["status", "uploadUpdatedAt"])
@@ -315,7 +341,11 @@ export default defineSchema({
     // Set when a share-link viewer commented without signing in. userClerkId is
     // then "guest:<share grant id>", not a Clerk user.
     isGuest: v.optional(v.boolean()),
+    // The team that owns the video, for the inbox. Missing on comments written
+    // before migrations.setCommentTeams.
+    teamId: v.optional(v.id("teams")),
   })
+    .index("by_team_id_and_parent_id_and_resolved", ["teamId", "parentId", "resolved"])
     .index("by_video", ["videoId"])
     .index("by_video_and_timestamp", ["videoId", "timestampSeconds"])
     .index("by_parent", ["parentId"]),

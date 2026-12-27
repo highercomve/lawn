@@ -1,12 +1,13 @@
 import { MINUTE, RateLimiter } from "@convex-dev/rate-limiter";
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { components } from "./_generated/api";
-import { Doc, Id } from "./_generated/dataModel";
+import { Doc } from "./_generated/dataModel";
 import { query, MutationCtx } from "./_generated/server";
 import { mutation } from "./functions";
 import { identityName, requireVideoAccess } from "./auth";
 import { generateUniqueToken, hashPassword, verifyPassword } from "./security";
-import { findShareLinkByToken, issueShareAccessGrant } from "./shareAccess";
+import { endShareAccessGrants, findShareLinkByToken, issueShareAccessGrant } from "./shareAccess";
+import { setStackVisibility } from "./videoStacks";
 
 const shareLinkStatusValidator = v.union(
   v.literal("missing"),
@@ -20,20 +21,9 @@ const PASSWORD_MAX_FAILED_ATTEMPTS = 5;
 const PASSWORD_LOCKOUT_MS = 10 * MINUTE;
 
 const shareLinkRateLimiter = new RateLimiter(components.rateLimiter, {
-  grantGlobal: {
-    kind: "fixed window",
-    rate: 600,
-    period: MINUTE,
-    shards: 8,
-  },
   grantByToken: {
     kind: "fixed window",
     rate: 120,
-    period: MINUTE,
-  },
-  passwordFailuresByToken: {
-    kind: "fixed window",
-    rate: 10,
     period: MINUTE,
   },
 });
@@ -48,7 +38,7 @@ function normalizeProvidedPassword(password: string | null | undefined) {
   }
 
   if (password.length > MAX_SHARE_PASSWORD_LENGTH) {
-    throw new Error("Password is too long");
+    throw new ConvexError("Password is too long");
   }
 
   return password;
@@ -66,17 +56,6 @@ async function generateShareToken(ctx: MutationCtx) {
   );
 }
 
-async function deleteShareAccessGrantsForLink(ctx: MutationCtx, shareLinkId: Id<"shareLinks">) {
-  const grants = await ctx.db
-    .query("shareAccessGrants")
-    .withIndex("by_share_link", (q) => q.eq("shareLinkId", shareLinkId))
-    .collect();
-
-  for (const grant of grants) {
-    await ctx.db.delete(grant._id);
-  }
-}
-
 export const create = mutation({
   args: {
     videoId: v.id("videos"),
@@ -85,7 +64,7 @@ export const create = mutation({
     password: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const { user } = await requireVideoAccess(ctx, args.videoId, "member");
+    const { user, video } = await requireVideoAccess(ctx, args.videoId, "member");
 
     const token = await generateShareToken(ctx);
     const expiresAt = args.expiresInDays
@@ -107,6 +86,10 @@ export const create = mutation({
       lockedUntil: undefined,
       viewCount: 0,
     });
+
+    // A restricted link only restricts anything while the public URL is off.
+    // Members can make the video public again with videos.setVisibility.
+    await setStackVisibility(ctx, video, "private");
 
     return { token };
   },
@@ -145,11 +128,11 @@ export const remove = mutation({
   args: { linkId: v.id("shareLinks") },
   handler: async (ctx, args) => {
     const link = await ctx.db.get(args.linkId);
-    if (!link) throw new Error("Share link not found");
+    if (!link) throw new ConvexError("Share link not found");
 
     await requireVideoAccess(ctx, link.videoId, "member");
 
-    await deleteShareAccessGrantsForLink(ctx, args.linkId);
+    await endShareAccessGrants(ctx, args.linkId);
     await ctx.db.delete(args.linkId);
   },
 });
@@ -163,9 +146,9 @@ export const update = mutation({
   },
   handler: async (ctx, args) => {
     const link = await ctx.db.get(args.linkId);
-    if (!link) throw new Error("Share link not found");
+    if (!link) throw new ConvexError("Share link not found");
 
-    await requireVideoAccess(ctx, link.videoId, "member");
+    const { video } = await requireVideoAccess(ctx, link.videoId, "member");
 
     const updates: Partial<Doc<"shareLinks">> = {};
 
@@ -184,6 +167,8 @@ export const update = mutation({
       if (normalizedPassword) {
         updates.passwordHash = await hashPassword(normalizedPassword);
         updates.password = undefined;
+        // Whoever got in before has to enter the new password.
+        await endShareAccessGrants(ctx, args.linkId);
       } else {
         updates.passwordHash = undefined;
         updates.password = undefined;
@@ -193,6 +178,10 @@ export const update = mutation({
     }
 
     await ctx.db.patch(args.linkId, updates);
+
+    if (updates.expiresAt !== undefined || updates.passwordHash !== undefined) {
+      await setStackVisibility(ctx, video, "private");
+    }
   },
 });
 
@@ -235,21 +224,17 @@ export const issueAccessGrant = mutation({
     grantToken: v.union(v.string(), v.null()),
   }),
   handler: async (ctx, args) => {
-    const globalAccessLimit = await shareLinkRateLimiter.limit(ctx, "grantGlobal");
-    if (!globalAccessLimit.ok) {
+    const link = await findShareLinkByToken(ctx, args.token);
+    if (!link) {
       return { ok: false, grantToken: null };
     }
 
+    // Each link has its own limit. One shared by all links would let a few busy
+    // ones close everybody else's.
     const accessLimit = await shareLinkRateLimiter.limit(ctx, "grantByToken", {
       key: args.token,
     });
     if (!accessLimit.ok) {
-      return { ok: false, grantToken: null };
-    }
-
-    const link = await findShareLinkByToken(ctx, args.token);
-
-    if (!link) {
       return { ok: false, grantToken: null };
     }
 
@@ -278,10 +263,6 @@ export const issueAccessGrant = mutation({
       }
 
       if (!passwordMatches) {
-        await shareLinkRateLimiter.limit(ctx, "passwordFailuresByToken", {
-          key: args.token,
-        });
-
         const failedAccessAttempts = (link.failedAccessAttempts ?? 0) + 1;
         const updates: Partial<Doc<"shareLinks">> = {
           failedAccessAttempts,

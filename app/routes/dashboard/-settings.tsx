@@ -3,10 +3,12 @@ import { api } from "@convex/_generated/api";
 import { useLocation, useNavigate, useParams } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { FormError } from "@/components/ui/form-error";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { CreditCard, Trash2, Check, Pencil, UserPlus } from "lucide-react";
 import { MemberInvite } from "@/components/teams/MemberInvite";
+import { getErrorMessage } from "@/lib/errorMessage";
 import { dashboardHomePath, teamHomePath } from "@/lib/routes";
 import { useRoutePrewarmIntent } from "@/lib/useRoutePrewarmIntent";
 import { useSettingsData } from "./-settings.data";
@@ -96,6 +98,8 @@ export default function TeamSettingsPage() {
 
   const reconciledTeamIdRef = useRef<string | null>(null);
   const [isEditingName, setIsEditingName] = useState(false);
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [editedName, setEditedName] = useState("");
   const [memberDialogOpen, setMemberDialogOpen] = useState(false);
   const [isCheckingOutPlan, setIsCheckingOutPlan] = useState<BillingPlan | null>(null);
@@ -163,7 +167,7 @@ export default function TeamSettingsPage() {
     );
   }
 
-  if (context === null) {
+  if (!context || !team) {
     return (
       <div className="flex h-full items-center justify-center">
         <div className="text-[#888]">Team not found</div>
@@ -206,11 +210,12 @@ export default function TeamSettingsPage() {
 
   const handleSaveName = async () => {
     if (!editedName.trim()) return;
+    setNameError(null);
     try {
       await updateTeam({ teamId: team._id, name: editedName.trim() });
       setIsEditingName(false);
     } catch (error) {
-      console.error("Failed to update team name:", error);
+      setNameError(getErrorMessage(error, "Couldn't rename the team. Try again."));
     }
   };
 
@@ -232,11 +237,12 @@ export default function TeamSettingsPage() {
 
     if (!confirm("Type the team name to confirm: " + team.name)) return;
 
+    setDeleteError(null);
     try {
       await deleteTeam({ teamId: team._id });
       navigate({ to: dashboardHomePath() });
     } catch (error) {
-      console.error("Failed to delete team:", error);
+      setDeleteError(getErrorMessage(error, "Couldn't delete the team. Try again."));
     }
   };
 
@@ -274,13 +280,7 @@ export default function TeamSettingsPage() {
         setRefused(refusedOffer(team._id, billing, data));
         return;
       }
-      setBillingError(
-        typeof data === "string"
-          ? data
-          : error instanceof Error
-            ? error.message
-            : "Unable to start checkout.",
-      );
+      setBillingError(getErrorMessage(error, "Unable to start checkout."));
     } finally {
       setIsCheckingOutPlan(null);
     }
@@ -305,8 +305,7 @@ export default function TeamSettingsPage() {
       });
       setBillingNotice(`Plan updated to ${targetConfig.label}.`);
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Unable to change plan.";
-      setBillingError(message);
+      setBillingError(getErrorMessage(error, "Unable to change plan."));
     } finally {
       setIsChangingPlan(null);
     }
@@ -327,14 +326,7 @@ export default function TeamSettingsPage() {
         `Refunded ${amount} ${result.currency.toUpperCase()}. It reaches your card in 5–10 days.`,
       );
     } catch (error) {
-      const data = (error as { data?: unknown }).data;
-      setBillingError(
-        typeof data === "string"
-          ? data
-          : error instanceof Error
-            ? error.message
-            : "Unable to request a refund.",
-      );
+      setBillingError(getErrorMessage(error, "Unable to request a refund."));
     } finally {
       setIsRefunding(false);
     }
@@ -356,8 +348,7 @@ export default function TeamSettingsPage() {
 
       window.location.assign(session.url);
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Unable to open the billing portal.";
-      setBillingError(message);
+      setBillingError(getErrorMessage(error, "Unable to open the billing portal."));
     } finally {
       setIsOpeningPortal(false);
     }
@@ -408,6 +399,7 @@ export default function TeamSettingsPage() {
                   <button
                     onClick={() => {
                       setEditedName(team.name);
+                      setNameError(null);
                       setIsEditingName(true);
                     }}
                     className="text-[#888] opacity-0 transition-colors group-hover:opacity-100 hover:text-[#1a1a1a]"
@@ -417,6 +409,7 @@ export default function TeamSettingsPage() {
                 )}
               </div>
             )}
+            {isEditingName && <FormError message={nameError} className="mt-2" />}
             <p className="mt-1 font-mono text-sm text-[#888]">
               {typeof window !== "undefined"
                 ? `${window.location.origin}${teamHomePath(team.slug)}`
@@ -692,6 +685,7 @@ export default function TeamSettingsPage() {
                     ? "Permanently remove this team, all projects, and videos."
                     : "Cancel the active subscription before deleting this team."}
                 </p>
+                <FormError message={deleteError} className="mt-2" />
               </div>
               <Button
                 variant="destructive"

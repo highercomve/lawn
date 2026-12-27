@@ -78,7 +78,6 @@ http.route({
   }),
 });
 
-// Health check endpoint
 // One anonymous first visit per browser, keyed by channel (visits.ts). Sent
 // with navigator.sendBeacon from the same origin, so no CORS headers.
 http.route({

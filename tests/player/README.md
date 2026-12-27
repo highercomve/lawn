@@ -2,8 +2,12 @@ Run `bun run test:player` after `bunx playwright install chromium`.
 The suite starts a separate Vite harness and drives the production VideoPlayer and
 VideoEditorLayout through Chromium at localhost. It checks shortcuts, real reverse
 seeking, shared-player behavior, and media identity/state across layout changes.
-It requires no Clerk or Convex credentials and does not exercise the authenticated
-route or Mux/HLS recovery. The harness is not a production app route.
+It requires no Clerk or Convex credentials and does not exercise Mux/HLS playback.
+The harness is not a production app route.
+
+`pages.pw.ts` mounts the real video, watch and share pages and the upload manager with
+the made-up backend in `stubs/`. It checks what needs a whole page: which time a note
+gets, stream repair and Retry, failed actions, ended share grants and failed uploads.
 
 The generated fixture is a 20-second, 30 fps H.264 test pattern with no audio:
 

@@ -13,7 +13,9 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { FormError } from "@/components/ui/form-error";
 import { Input } from "@/components/ui/input";
+import { getErrorMessage } from "@/lib/errorMessage";
 import { teamHomePath } from "@/lib/routes";
 
 interface CreateTeamDialogProps {
@@ -24,6 +26,7 @@ interface CreateTeamDialogProps {
 export function CreateTeamDialog({ open, onOpenChange }: CreateTeamDialogProps) {
   const [name, setName] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const createTeam = useMutation(api.teams.create);
   const navigate = useNavigate({});
 
@@ -32,13 +35,14 @@ export function CreateTeamDialog({ open, onOpenChange }: CreateTeamDialogProps) 
     if (!name.trim()) return;
 
     setIsLoading(true);
+    setError(null);
     try {
       const createdTeam = await createTeam({ name: name.trim() });
       onOpenChange(false);
       setName("");
       navigate({ to: teamHomePath(createdTeam.slug) });
     } catch (error) {
-      console.error("Failed to create team:", error);
+      setError(getErrorMessage(error, "Couldn't create the team. Try again."));
     } finally {
       setIsLoading(false);
     }
@@ -61,6 +65,7 @@ export function CreateTeamDialog({ open, onOpenChange }: CreateTeamDialogProps) 
               onChange={(e) => setName(e.target.value)}
               autoFocus
             />
+            <FormError message={error} className="mt-2" />
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>

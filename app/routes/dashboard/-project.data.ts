@@ -85,6 +85,8 @@ export function useProjectData(params: {
   };
 }
 
+export type ProjectVideo = ReturnType<typeof useProjectData>["videos"][number];
+
 export async function prewarmProject(
   convex: ConvexReactClient,
   params: {

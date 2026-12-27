@@ -6,7 +6,7 @@
 import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api";
 import { action, internalMutation, mutation } from "./functions";
-import { query } from "./_generated/server";
+import { internalQuery, query, type QueryCtx } from "./_generated/server";
 import { identityAvatarUrl, identityEmail, identityName, requireWebsiteUser } from "./auth";
 import { randomToken, sha256Hex } from "./accessTokens";
 import { API_KEY_PREFIX, ENABLED_AGENT_SCOPES, isAgentScope, type AgentScope } from "./agentScopes";
@@ -124,6 +124,20 @@ export const revoke = mutation({
   },
 });
 
+async function findActiveKey(ctx: QueryCtx, keyHash: string) {
+  const key = await ctx.db
+    .query("apiKeys")
+    .withIndex("by_key_hash", (q) => q.eq("keyHash", keyHash))
+    .unique();
+  return key?.revokedAt === undefined ? key : null;
+}
+
+export const isActiveKey = internalQuery({
+  args: { keyHash: v.string() },
+  returns: v.boolean(),
+  handler: async (ctx, args) => (await findActiveKey(ctx, args.keyHash)) !== null,
+});
+
 /**
  * Trades a key (by hash) for the user it belongs to, for the token endpoint.
  * Returns null for unknown and revoked keys alike.
@@ -131,11 +145,8 @@ export const revoke = mutation({
 export const redeemKey = internalMutation({
   args: { keyHash: v.string() },
   handler: async (ctx, args) => {
-    const key = await ctx.db
-      .query("apiKeys")
-      .withIndex("by_key_hash", (q) => q.eq("keyHash", args.keyHash))
-      .unique();
-    if (!key || key.revokedAt !== undefined) return null;
+    const key = await findActiveKey(ctx, args.keyHash);
+    if (!key) return null;
     const now = Date.now();
     if (key.lastUsedAt === undefined || key.lastUsedAt < now - LAST_USED_RESOLUTION_MS) {
       await ctx.db.patch(key._id, { lastUsedAt: now });

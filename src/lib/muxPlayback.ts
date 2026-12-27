@@ -1,10 +1,16 @@
-export type MuxPlaybackRecovery = {
-  scopeKey: string;
-  playbackId: string;
-  url: string;
-  posterUrl: string;
-  revision: number;
-};
+const BUCKET_PLAYBACK_PREFIX = "bucket:";
+
+/** Identifies a video's review stream: files in our bucket win over a Mux asset. */
+export function getReviewPlaybackId(
+  video: { bucketPlayback?: { prefix: string }; muxPlaybackId?: string } | null | undefined,
+) {
+  if (video?.bucketPlayback) return BUCKET_PLAYBACK_PREFIX + video.bucketPlayback.prefix;
+  return video?.muxPlaybackId ?? null;
+}
+
+export function isBucketPlaybackId(playbackId: string) {
+  return playbackId.startsWith(BUCKET_PLAYBACK_PREFIX);
+}
 
 export function buildMuxPlaybackHlsUrl(playbackId: string) {
   const url = new URL(`https://stream.mux.com/${playbackId}.m3u8`);
@@ -14,34 +20,6 @@ export function buildMuxPlaybackHlsUrl(playbackId: string) {
 
 export function buildMuxPlaybackPosterUrl(playbackId: string) {
   return `https://image.mux.com/${playbackId}/thumbnail.jpg?time=0`;
-}
-
-export function selectMuxPlaybackSource({
-  scopeKey,
-  playbackId,
-  recovery,
-}: {
-  scopeKey: string;
-  playbackId: string | null | undefined;
-  recovery: MuxPlaybackRecovery | null;
-}) {
-  if (!playbackId) return null;
-
-  if (recovery?.scopeKey === scopeKey && recovery.playbackId === playbackId) {
-    return {
-      url: recovery.url,
-      posterUrl: recovery.posterUrl,
-      revision: recovery.revision,
-    };
-  }
-
-  if (playbackId.startsWith("bucket:")) return null;
-
-  return {
-    url: buildMuxPlaybackHlsUrl(playbackId),
-    posterUrl: buildMuxPlaybackPosterUrl(playbackId),
-    revision: 0,
-  };
 }
 
 const prefetchedPlaybackIds = new Set<string>();

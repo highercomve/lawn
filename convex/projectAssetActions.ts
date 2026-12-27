@@ -85,7 +85,7 @@ export const finish = action({
     const published = await s3.send(new HeadObjectCommand({ Bucket: BUCKET_NAME, Key: key }));
     if (published.ContentLength !== asset.size) {
       await s3.send(new DeleteObjectCommand({ Bucket: BUCKET_NAME, Key: key }));
-      throw new Error("Uploaded asset size does not match.");
+      throw new ConvexError("Uploaded asset size does not match.");
     }
     if (
       !(await ctx.runMutation(internal.projectAssets.complete, { assetId, size: asset.size, key }))

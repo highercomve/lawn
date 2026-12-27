@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { useMutation, useQuery } from "convex/react";
-import { ConvexError } from "convex/values";
 import { api } from "../../../convex/_generated/api";
 import { Id } from "../../../convex/_generated/dataModel";
 import {
@@ -13,6 +12,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { FormError } from "@/components/ui/form-error";
 import { Input } from "@/components/ui/input";
 import {
   DropdownMenu,
@@ -23,6 +23,7 @@ import {
 import { ChevronDown, Copy, Check, UserPlus, Trash2 } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
+import { getErrorMessage } from "@/lib/errorMessage";
 import { getInitials } from "@/lib/utils";
 
 interface MemberInviteProps {
@@ -44,6 +45,7 @@ export function MemberInvite({ teamId, open, onOpenChange }: MemberInviteProps) 
   const [role, setRole] = useState<Role>("member");
   const [isLoading, setIsLoading] = useState(false);
   const [inviteError, setInviteError] = useState<string | null>(null);
+  const [memberError, setMemberError] = useState<string | null>(null);
   const [inviteLink, setInviteLink] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
@@ -69,12 +71,7 @@ export function MemberInvite({ teamId, open, onOpenChange }: MemberInviteProps) 
       setInviteLink(`${baseUrl}/invite/${token}`);
       setEmail("");
     } catch (error) {
-      if (error instanceof ConvexError && typeof error.data === "string") {
-        setInviteError(error.data);
-      } else {
-        console.error("Failed to invite member:", error);
-        setInviteError("Failed to invite member. Please try again.");
-      }
+      setInviteError(getErrorMessage(error, "Couldn't invite this person. Try again."));
     } finally {
       setIsLoading(false);
     }
@@ -89,18 +86,20 @@ export function MemberInvite({ teamId, open, onOpenChange }: MemberInviteProps) 
   };
 
   const handleRemoveMember = async (memberId: Id<"teamMembers">) => {
+    setMemberError(null);
     try {
       await removeMember({ teamId, membershipId: memberId });
     } catch (error) {
-      console.error("Failed to remove member:", error);
+      setMemberError(getErrorMessage(error, "Couldn't remove this member. Try again."));
     }
   };
 
   const handleUpdateRole = async (memberId: Id<"teamMembers">, newRole: Role) => {
+    setMemberError(null);
     try {
       await updateRole({ teamId, membershipId: memberId, role: newRole });
     } catch (error) {
-      console.error("Failed to update role:", error);
+      setMemberError(getErrorMessage(error, "Couldn't change this role. Try again."));
     }
   };
 
@@ -142,11 +141,7 @@ export function MemberInvite({ teamId, open, onOpenChange }: MemberInviteProps) 
             <UserPlus className="mr-2 h-4 w-4" />
             {isLoading ? "Sending..." : "Send invite"}
           </Button>
-          {inviteError && (
-            <p role="alert" className="text-sm text-[#dc2626]">
-              {inviteError}
-            </p>
-          )}
+          <FormError message={inviteError} />
         </form>
 
         {inviteLink && (
@@ -163,6 +158,7 @@ export function MemberInvite({ teamId, open, onOpenChange }: MemberInviteProps) 
 
         <div className="space-y-2">
           <h4 className="text-sm font-bold text-[#1a1a1a]">Current members</h4>
+          <FormError message={memberError} />
           <div className="space-y-2">
             {members?.map((member) => (
               <div

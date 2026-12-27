@@ -2,6 +2,7 @@ import { useCallback, useMemo } from "react";
 import { useMutation } from "convex/react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
+import { getErrorMessage } from "@/lib/errorMessage";
 import { runBulkVideoAction } from "@/lib/videoSelection";
 import type { DragPayload } from "./payload";
 
@@ -73,7 +74,7 @@ export function useMoveActions() {
       } catch (err) {
         return {
           ok: false,
-          error: err instanceof Error ? err.message : "Failed to move video",
+          error: getErrorMessage(err, "Failed to move video"),
         };
       }
     },
@@ -98,7 +99,7 @@ export function useMoveActions() {
       } catch (err) {
         return {
           ok: false,
-          error: err instanceof Error ? err.message : "Failed to move folder",
+          error: getErrorMessage(err, "Failed to move folder"),
         };
       }
     },

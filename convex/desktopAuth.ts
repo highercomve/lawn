@@ -2,6 +2,8 @@
 // a user signed in on the website approves it; the app then claims a session
 // and trades its refresh token for short-lived access tokens (desktopHttp.ts).
 // Every code and token is stored only as a SHA-256 hash.
+import { MINUTE, RateLimiter } from "@convex-dev/rate-limiter";
+import { components, internal } from "./_generated/api";
 import { ConvexError, v } from "convex/values";
 import { internalMutation, mutation } from "./functions";
 import { query, type MutationCtx, type QueryCtx } from "./_generated/server";
@@ -30,14 +32,28 @@ async function findRequestByUserCode(ctx: QueryCtx | MutationCtx, userCode: stri
   return requests.sort((a, b) => b._creationTime - a._creationTime)[0] ?? null;
 }
 
+const desktopRateLimiter = new RateLimiter(components.rateLimiter, {
+  // Per client address, so one client can't stop everyone else from signing in.
+  desktopLinkStart: { kind: "fixed window", rate: 20, period: MINUTE },
+});
+
 export const createLinkRequest = internalMutation({
-  args: { deviceCodeHash: v.string(), userCode: v.string(), deviceName: v.string() },
+  args: {
+    deviceCodeHash: v.string(),
+    userCode: v.string(),
+    deviceName: v.string(),
+    clientAddress: v.string(),
+  },
   handler: async (ctx, args) => {
     const now = Date.now();
     const existing = await findRequestByUserCode(ctx, args.userCode);
     if (existing && existing.status === "pending" && existing.expiresAt > now) {
       return { created: false as const };
     }
+    const { ok } = await desktopRateLimiter.limit(ctx, "desktopLinkStart", {
+      key: args.clientAddress,
+    });
+    if (!ok) return { created: false as const, rateLimited: true as const };
     const deviceName = args.deviceName.trim().slice(0, MAX_DEVICE_NAME) || "Desktop app";
     await ctx.db.insert("desktopLinkRequests", {
       deviceCodeHash: args.deviceCodeHash,
@@ -219,6 +235,9 @@ export const deleteExpiredLinkRequests = internalMutation({
       .withIndex("by_expires_at", (q) => q.lt("expiresAt", Date.now() - 24 * 60 * 60 * 1000))
       .take(500);
     for (const request of old) await ctx.db.delete(request._id);
+    if (old.length === 500) {
+      await ctx.scheduler.runAfter(0, internal.desktopAuth.deleteExpiredLinkRequests, {});
+    }
     return old.length;
   },
 });

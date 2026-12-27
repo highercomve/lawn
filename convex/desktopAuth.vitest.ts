@@ -1,8 +1,9 @@
 /// <reference types="vite/client" />
 
+import rateLimiterTest from "@convex-dev/rate-limiter/test";
 import { convexTest } from "convex-test";
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
-import { api } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import schema from "./schema";
 
 const modules = import.meta.glob("./**/*.ts");
@@ -68,6 +69,7 @@ async function startLink(t: ReturnType<typeof convexTest>) {
 
 test("a desktop app signs in with a code approved on the website", async () => {
   const t = convexTest(schema, modules);
+  rateLimiterTest.register(t);
   const link = await startLink(t);
   expect(link.userCode).toMatch(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/);
   expect(link.verificationUrl).toBe(`${ORIGIN}/desktop/link?code=${link.userCode}`);
@@ -135,6 +137,7 @@ test("a desktop app signs in with a code approved on the website", async () => {
 
 test("a desktop token can't approve another device", async () => {
   const t = convexTest(schema, modules);
+  rateLimiterTest.register(t);
   const link = await startLink(t);
   const desktop = t.withIdentity({
     ...CLERK,
@@ -148,6 +151,7 @@ test("a desktop token can't approve another device", async () => {
 
 test("a denied or expired code gives no session", async () => {
   const t = convexTest(schema, modules);
+  rateLimiterTest.register(t);
   const web = t.withIdentity(CLERK);
 
   const denied = await startLink(t);
@@ -167,6 +171,7 @@ test("a denied or expired code gives no session", async () => {
 
 test("logging out from the app ends the session", async () => {
   const t = convexTest(schema, modules);
+  rateLimiterTest.register(t);
   const link = await startLink(t);
   await t.withIdentity(CLERK).mutation(api.desktopAuth.approveLink, { userCode: link.userCode });
   const claim = (await (
@@ -181,6 +186,7 @@ test("logging out from the app ends the session", async () => {
 
 test("the inbox lists other people's open notes, newest first", async () => {
   const t = convexTest(schema, modules);
+  rateLimiterTest.register(t);
   const { videoId } = await t.run(async (ctx) => {
     const teamId = await ctx.db.insert("teams", {
       name: "Garden",
@@ -209,6 +215,7 @@ test("the inbox lists other people's open notes, newest first", async () => {
     const note = (text: string, extra: Record<string, unknown> = {}) =>
       ctx.db.insert("comments", {
         videoId,
+        teamId,
         userClerkId: "guest:x",
         userName: "Client",
         text,
@@ -240,4 +247,39 @@ test("the inbox lists other people's open notes, newest first", async () => {
     .withIdentity(CLERK)
     .query(api.comments.inbox, { since: inbox[1].createdAt });
   expect(newer.map((item) => item.text)).toEqual(["Music too loud"]);
+});
+
+test("desktop link starts are bounded per client address", async () => {
+  vi.useFakeTimers();
+  const t = convexTest(schema, modules);
+  rateLimiterTest.register(t);
+  const start = (address: string) =>
+    t.fetch("/desktop/link/start", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Forwarded-For": `1.1.1.1, ${address}` },
+      body: JSON.stringify({ deviceName: "Desktop" }),
+    });
+  for (let i = 0; i < 20; i++) expect((await start("2.2.2.2")).status).toBe(200);
+  expect((await start("2.2.2.2")).status).toBe(429);
+  // Other people can still sign in.
+  expect((await start("3.3.3.3")).status).toBe(200);
+});
+
+test("expired desktop link cleanup drains multiple batches", async () => {
+  vi.useFakeTimers();
+  const t = convexTest(schema, modules);
+  await t.run(async (ctx) => {
+    for (let i = 0; i < 520; i++) {
+      await ctx.db.insert("desktopLinkRequests", {
+        deviceCodeHash: String(i),
+        userCode: String(i),
+        deviceName: "Desktop",
+        expiresAt: 0,
+        status: "pending",
+      });
+    }
+  });
+  expect(await t.mutation(internal.desktopAuth.deleteExpiredLinkRequests, {})).toBe(500);
+  await t.finishAllScheduledFunctions(() => vi.runAllTimers());
+  expect(await t.run((ctx) => ctx.db.query("desktopLinkRequests").first())).toBeNull();
 });

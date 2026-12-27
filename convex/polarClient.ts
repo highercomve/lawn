@@ -37,12 +37,14 @@ function toUnixSeconds(value: string | null | undefined): number | undefined {
 // The fields a team document keeps about its Polar subscription.
 export function subscriptionSyncData(subscription: PolarSubscription) {
   const metadataTeamId = subscription.metadata?.teamId;
+  const modifiedAt = subscription.modified_at ? Date.parse(subscription.modified_at) : undefined;
   return {
     teamId:
       subscription.customer?.external_id ??
       (typeof metadataTeamId === "string" ? metadataTeamId : undefined),
     polarCustomerId: subscription.customer_id,
     polarSubscriptionId: subscription.id,
+    polarSubscriptionModifiedAt: Number.isFinite(modifiedAt) ? modifiedAt : undefined,
     polarProductId: subscription.product_id,
     status: subscription.status,
     currentPeriodEnd: toUnixSeconds(subscription.trial_end ?? subscription.current_period_end),

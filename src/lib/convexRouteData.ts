@@ -28,35 +28,42 @@ export function makeRouteQuerySpec<Query extends FunctionReference<"query">>(
   };
 }
 
-type PrewarmSpecsOptions = {
-  dedupeMs?: number;
-  extendSubscriptionFor?: number;
-};
+/** Lets each key through once per window, and forgets keys whose window is over. */
+export function createDedupeWindow(windowMs: number) {
+  // Oldest first: a key is only added again after it was dropped.
+  const seenAt = new Map<string, number>();
 
-const lastPrewarmedAt = new Map<string, number>();
+  return {
+    shouldRun(key: string, now: number) {
+      for (const [seenKey, time] of seenAt) {
+        if (now - time < windowMs) break;
+        seenAt.delete(seenKey);
+      }
+      if (seenAt.has(key)) return false;
+      seenAt.set(key, now);
+      return true;
+    },
+    clear: () => seenAt.clear(),
+    size: () => seenAt.size,
+  };
+}
+
+const prewarmWindow = createDedupeWindow(PREWARM_DEDUPE_MS);
 
 export function prewarmSpecs(
   convex: ConvexReactClient,
   specs: RouteQuerySpec<FunctionReference<"query">>[],
-  options: PrewarmSpecsOptions = {},
 ) {
-  const dedupeMs = options.dedupeMs ?? PREWARM_DEDUPE_MS;
-  const extendSubscriptionFor = options.extendSubscriptionFor ?? PREWARM_EXTEND_MS;
   const now = Date.now();
 
   for (const spec of specs) {
-    const previous = lastPrewarmedAt.get(spec.key);
-    if (previous !== undefined && now - previous < dedupeMs) {
-      continue;
-    }
-
-    lastPrewarmedAt.set(spec.key, now);
+    if (!prewarmWindow.shouldRun(spec.key, now)) continue;
 
     try {
       convex.prewarmQuery({
         query: spec.query,
         args: spec.args,
-        extendSubscriptionFor,
+        extendSubscriptionFor: PREWARM_EXTEND_MS,
       });
     } catch (error) {
       // Prewarm failures should never block navigation.
@@ -69,5 +76,5 @@ export function prewarmSpecs(
 }
 
 export function resetPrewarmDedupeForTests() {
-  lastPrewarmedAt.clear();
+  prewarmWindow.clear();
 }

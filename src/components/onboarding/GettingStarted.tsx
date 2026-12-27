@@ -90,7 +90,7 @@ export function GettingStarted({
     {
       title: "Send it to a client",
       detail:
-        "Open the video and click Share. Your client comments on the frame, without an account.",
+        "Open the video, click Share and create a link. Your client comments on the frame, without an account.",
       done: status.hasShare,
       action: firstProject ? { label: "Open project", to: firstProject } : undefined,
     },

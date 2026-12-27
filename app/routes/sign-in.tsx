@@ -12,7 +12,7 @@ export const Route = createFileRoute("/sign-in")({
       path: "/sign-in",
       noIndex: true,
     }),
-  validateSearch: (search: Record<string, unknown>) => ({
+  validateSearch: (search: Record<string, unknown>): { redirect_url?: string } => ({
     redirect_url: typeof search.redirect_url === "string" ? search.redirect_url : undefined,
   }),
   component: SignInRoute,

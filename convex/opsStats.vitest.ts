@@ -120,7 +120,5 @@ test("usage counts rows, bytes and recent activity per team", async () => {
   expect(usage.emails.sent).toEqual({ total: 1, last7: 1, last30: 1 });
   expect(usage.emails.failed).toEqual({ total: 1, last7: 0, last30: 1 });
   expect(usage.emails.byKind).toEqual({ first_upload: 1 });
-  expect(usage.topTeamsByStorage).toEqual([
-    { name: "Garden", bytes: 1_500, videos: 1, assets: 1 },
-  ]);
+  expect(usage.topTeamsByStorage).toEqual([{ name: "Garden", bytes: 1_500, videos: 1, assets: 1 }]);
 });

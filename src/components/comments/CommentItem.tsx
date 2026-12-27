@@ -6,6 +6,8 @@ import { Id } from "../../../convex/_generated/dataModel";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { FormError } from "@/components/ui/form-error";
+import { getErrorMessage } from "@/lib/errorMessage";
 import { formatTimestamp, formatRelativeTime, getInitials, cn } from "@/lib/utils";
 import { Check, MoreVertical, Trash2, Reply } from "lucide-react";
 import {
@@ -46,23 +48,26 @@ export function CommentItem({
   canResolve = false,
 }: CommentItemProps) {
   const [isReplying, setIsReplying] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const toggleResolved = useMutation(api.comments.toggleResolved);
   const deleteComment = useMutation(api.comments.remove);
 
   const handleToggleResolved = async () => {
+    setError(null);
     try {
       await toggleResolved({ commentId: comment._id });
     } catch (error) {
-      console.error("Failed to toggle resolved:", error);
+      setError(getErrorMessage(error, "Couldn't update this comment. Try again."));
     }
   };
 
   const handleDelete = async () => {
     if (!confirm("Are you sure you want to delete this comment?")) return;
+    setError(null);
     try {
       await deleteComment({ commentId: comment._id });
     } catch (error) {
-      console.error("Failed to delete comment:", error);
+      setError(getErrorMessage(error, "Couldn't delete this comment. Try again."));
     }
   };
 
@@ -131,6 +136,7 @@ export function CommentItem({
           <p className="mt-1 text-[11px] text-[#888]">
             {formatRelativeTime(comment._creationTime)}
           </p>
+          <FormError message={error} className="mt-1 text-xs" />
         </div>
       </div>
 

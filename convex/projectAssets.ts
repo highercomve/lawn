@@ -13,6 +13,7 @@ import { LEGACY_SINGLE_PUT_MAX_BYTES } from "./uploadLimits";
 
 const MAX_FOLDERS_PER_PARENT = 1000;
 const MAX_FOLDER_DEPTH = 32;
+const MOVE_SUBTREE_SCAN_LIMIT = 2000;
 // Bounds for a whole-folder download manifest (the desktop app's sync).
 const MANIFEST_MAX_FOLDERS = 2000;
 const MANIFEST_MAX_FILES = 10000;
@@ -239,6 +240,32 @@ export const renameFolder = mutation({
   },
 });
 
+async function assertAssetSubtreeFitsDepth(
+  ctx: MutationCtx,
+  folder: Doc<"projectAssetFolders">,
+  depth: number,
+) {
+  const pending = [{ id: folder._id, depth }];
+  let remaining = MOVE_SUBTREE_SCAN_LIMIT - 1;
+  while (pending.length) {
+    const current = pending.pop()!;
+    const children = await ctx.db
+      .query("projectAssetFolders")
+      .withIndex("by_parent", (q) => q.eq("projectId", folder.projectId).eq("parentId", current.id))
+      .take(current.depth === MAX_FOLDER_DEPTH ? 1 : remaining + 1);
+    if (current.depth === MAX_FOLDER_DEPTH && children.length) {
+      throw new ConvexError(`Folders can be nested at most ${MAX_FOLDER_DEPTH} levels deep.`);
+    }
+    if (children.length > remaining) {
+      throw new ConvexError("This folder tree is too large to move in one step.");
+    }
+    remaining -= children.length;
+    for (const child of children) {
+      pending.push({ id: child._id, depth: current.depth + 1 });
+    }
+  }
+}
+
 export const moveFolder = mutation({
   args: { folderId: v.id("projectAssetFolders"), parentId: folderId },
   handler: async (ctx, args) => {
@@ -254,6 +281,7 @@ export const moveFolder = mutation({
     if (parentPath.length >= MAX_FOLDER_DEPTH) {
       throw new ConvexError(`Folders can be nested at most ${MAX_FOLDER_DEPTH} levels deep.`);
     }
+    await assertAssetSubtreeFitsDepth(ctx, folder, parentPath.length + 1);
     await assertUniqueFolderName(ctx, folder.projectId, args.parentId, folder.name);
     await ctx.db.patch(folder._id, { parentId: args.parentId });
   },

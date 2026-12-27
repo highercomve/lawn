@@ -4,15 +4,6 @@ export type ProcessingStatus =
   | { status: "ready"; playbackReference: string; duration?: number; posterUrl: string };
 
 export interface VideoProcessor {
-  submit(input: { videoId: string; sourceUrl: string }): Promise<{ id: string }>;
+  submit(input: { videoId: string; attempt: string; sourceUrl: string }): Promise<{ id: string }>;
   check(jobId: string): Promise<ProcessingStatus>;
-}
-
-export type PlaybackSession = { url: string; posterUrl: string };
-
-export interface VideoDelivery {
-  resolve(input: { assetId?: string | null; playbackId: string }): Promise<{
-    reference: string;
-    session: PlaybackSession;
-  }>;
 }

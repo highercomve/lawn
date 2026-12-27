@@ -87,6 +87,11 @@ and serves playlists. The browser receives short-lived S3 URLs for media files.
   prefix and public access disabled. Restrict the storage key to
   `review-output/`. Cutroom polls the Assets API and keeps previews private.
 
+- **Mux** plays videos from a public address without an expiry date. The address
+  is only given to people who may watch, but one who has it can keep using it
+  after a share link is revoked. Deleting the video deletes it at Mux too.
+  Coconut and Chunkify don't have this limit, so prefer them for private work.
+
 A processor must be able to reach the presigned source URL and the bucket must
 accept its output. Test both providers on short review clips before changing the
 production default. If a submission response is lost, Cutroom keeps the attempt

@@ -53,6 +53,10 @@ export const linkStart = httpAction(async (ctx, request) => {
   const body = await readJson(request);
   const deviceName = typeof body?.deviceName === "string" ? body.deviceName : "Desktop app";
 
+  // The reverse proxy writes the address it saw last.
+  const clientAddress =
+    request.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim() || "unknown";
+
   for (let attempt = 0; attempt < 5; attempt++) {
     const deviceCode = randomToken();
     const userCode = randomUserCode();
@@ -60,7 +64,11 @@ export const linkStart = httpAction(async (ctx, request) => {
       deviceCodeHash: await sha256Hex(deviceCode),
       userCode,
       deviceName,
+      clientAddress,
     });
+    if ("rateLimited" in result) {
+      return json({ error: "Wait a minute before starting sign-in again." }, 429);
+    }
     if (result.created) {
       return json({
         deviceCode,

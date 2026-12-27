@@ -12,9 +12,8 @@
 #   scripts/deploy-prod.sh dashboard  open the Convex dashboard via SSH tunnel
 #   scripts/deploy-prod.sh teams      list teams and their billing state
 #   scripts/deploy-prod.sh funnel     every signup, how far they got, who is stuck
-#   scripts/deploy-prod.sh comp <slug> <plan|none> [note] [until]   free plan, optionally ending on a date
-#   scripts/deploy-prod.sh comp <team-slug> <basic|pro|studio|none> [note]
-#                                     give a team a plan without payment
+#   scripts/deploy-prod.sh comp <team-slug> <basic|pro|studio|none> [note] [until]
+#                                     give a team a plan without payment, optionally until a date
 #   scripts/deploy-prod.sh run <module:function> [json-args]   run an (internal) Convex function
 #   scripts/deploy-prod.sh cli <convex args...>   any Convex CLI command against prod (e.g. env list)
 #   scripts/deploy-prod.sh logs       follow the server logs
@@ -71,6 +70,16 @@ clerk_issuer() {
   printf '%s' "$issuer"
 }
 
+check_code() {
+  if [ "${SKIP_CHECKS:-}" = 1 ]; then
+    log "skipping the checks (SKIP_CHECKS=1)."
+    return
+  fi
+  log "running the checks..."
+  [ -d node_modules ] || bun install --frozen-lockfile
+  bun run check || die "the checks failed, nothing was deployed. Fix them, or set SKIP_CHECKS=1 in an emergency."
+}
+
 wait_for_server() {
   log "waiting for the server to finish its first-boot setup..."
   for _ in $(seq 1 60); do
@@ -96,10 +105,17 @@ upload_stack() {
     | remote "umask 077 && cat > $REMOTE_DIR/.env"
 }
 
+# The commit, plus the time when the files in $1 differ from it (new files too).
+source_tag() {
+  local tag
+  tag="$(git rev-parse --short HEAD)"
+  [ -z "$(git status --porcelain -- "$1")" ] || tag="$tag-$(date +%Y%m%d%H%M%S)"
+  printf '%s' "$tag"
+}
+
 build_and_push_web() {
   local tag image
-  tag="$(git rev-parse --short HEAD)"
-  git diff --quiet HEAD -- 2>/dev/null || tag="$tag-$(date +%Y%m%d%H%M%S)"
+  tag="$(source_tag .)"
   image="cutroom-web:$tag"
   log "building $image..."
   docker build --platform linux/amd64 \
@@ -114,8 +130,7 @@ build_and_push_web() {
 
 build_and_push_mcp() {
   local tag image
-  tag="$(git rev-parse --short HEAD)"
-  git diff --quiet HEAD -- mcp 2>/dev/null || tag="$tag-$(date +%Y%m%d%H%M%S)"
+  tag="$(source_tag mcp)"
   image="cutroom-mcp:$tag"
   log "building $image..."
   docker build --platform linux/amd64 -t "$image" mcp >/dev/null
@@ -124,9 +139,14 @@ build_and_push_mcp() {
   MCP_IMAGE="$image"
 }
 
+start_backend() {
+  log "starting the Convex backend..."
+  remote_compose up -d --wait convex-backend >/dev/null
+}
+
 start_stack() {
+  start_backend
   log "starting the stack on the server..."
-  remote_compose up -d --remove-orphans --wait convex-backend >/dev/null
   remote_compose up -d --remove-orphans >/dev/null
   # A running Caddy doesn't notice an updated Caddyfile on its own.
   remote_compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile >/dev/null 2>&1 || true
@@ -149,14 +169,39 @@ TUNNEL_SOCKET=""
 open_tunnel() {
   TUNNEL_SOCKET="$(mktemp -u)"
   ssh "${SSH_OPTS[@]}" -f -N -M -S "$TUNNEL_SOCKET" -L "$TUNNEL_PORT:127.0.0.1:3210" "$@" "$DEPLOY_HOST"
-  trap close_tunnel EXIT
 }
 close_tunnel() {
   [ -n "$TUNNEL_SOCKET" ] && ssh -S "$TUNNEL_SOCKET" -O exit "$DEPLOY_HOST" >/dev/null 2>&1 || true
   TUNNEL_SOCKET=""
 }
 
+# Holds secrets for the length of deploy_convex; removed however the script ends.
+ENV_SEED=""
+cleanup() {
+  [ -z "$ENV_SEED" ] || rm -f "$ENV_SEED" "$ENV_SEED.bak"
+  close_tunnel
+}
+trap cleanup EXIT
+
 convex() { bunx convex "$@" --env-file "$STATE"; }
+
+# Waits up to a minute. The pages work without the new data, only slower, so a
+# migration that fails or takes longer doesn't stop the deploy.
+watch_migrations() {
+  local result
+  for _ in $(seq 1 12); do
+    sleep 5
+    result=0
+    convex run migrations:status | bun scripts/migrations-status.mjs || result=$?
+    case "$result" in
+      0) log "the data migrations are done."; return ;;
+      2) log "WARNING: a data migration failed, and those after it are waiting. Fix the cause above, then: scripts/deploy-prod.sh run migrations:runAll"; return ;;
+      3) ;;
+      *) log "WARNING: could not read how far the data migrations are. Try: scripts/deploy-prod.sh run migrations:status"; return ;;
+    esac
+  done
+  log "the data migrations are still running. See how far they are with: scripts/deploy-prod.sh run migrations:status"
+}
 
 deploy_convex() {
   [ -d node_modules ] || bun install --frozen-lockfile
@@ -165,21 +210,22 @@ deploy_convex() {
 
   local seed
   seed="$(mktemp)"
+  ENV_SEED="$seed"
   grep -E '^(POLAR_|CLERK_|MUX_|S3_|CHUNKIFY_|COCONUT_|VIDEO_PROCESSOR=|REVIEW_MEDIA_SIGNING_KEY=|AUTUMN_|DESKTOP_|RESEND_|EMAIL_|LIFECYCLE_|ADMIN_)' "$CONFIG" | grep -vE '^[A-Z_]+=$' > "$seed" || true
   sed -i.bak '/^CLERK_JWT_ISSUER_DOMAIN=/d' "$seed" && rm -f "$seed.bak"
   echo "CLERK_JWT_ISSUER_DOMAIN=$(clerk_issuer)" >> "$seed"
   echo "APP_ORIGIN=https://$APP_DOMAIN" >> "$seed"
   log "setting $(grep -c '=' "$seed" | tr -d ' ') Convex environment variable(s)..."
-  if ! convex env set --force --from-file "$seed" >/dev/null; then
-    rm -f "$seed"
-    die "could not set the Convex environment variables."
-  fi
+  convex env set --force --from-file "$seed" >/dev/null \
+    || die "could not set the Convex environment variables."
   rm -f "$seed"
 
   log "deploying Convex functions..."
   convex deploy --yes
   log "running data migrations..."
-  convex run migrations:runAll >/dev/null || log "migrations failed to start (check the logs)."
+  convex run migrations:runAll >/dev/null \
+    || die "the data migrations did not start. Run them with: scripts/deploy-prod.sh run migrations:runAll"
+  watch_migrations
   close_tunnel
 }
 
@@ -199,15 +245,20 @@ EOF
 
 case "${1:-deploy}" in
   deploy)
+    check_code
     wait_for_server
     build_and_push_web
     build_and_push_mcp
     upload_stack "$WEB_IMAGE" "$MCP_IMAGE"
-    start_stack
+    # Functions first: they keep working with the pages already open, while new
+    # pages would call functions that don't exist yet.
+    start_backend
     deploy_convex
+    start_stack
     summary
     ;;
   web)
+    check_code
     build_and_push_web
     # Keep the MCP server image the stack already runs (build it on the first deploy that needs it).
     MCP_IMAGE="$(remote_env MCP_IMAGE)"
@@ -216,6 +267,7 @@ case "${1:-deploy}" in
     start_stack
     ;;
   mcp)
+    check_code
     build_and_push_mcp
     WEB_IMAGE="$(remote_env WEB_IMAGE)"
     [ -n "$WEB_IMAGE" ] || die "the web app isn't deployed yet. Run: scripts/deploy-prod.sh"
@@ -223,6 +275,7 @@ case "${1:-deploy}" in
     start_stack
     ;;
   convex)
+    check_code
     deploy_convex
     ;;
   dashboard)
@@ -245,15 +298,22 @@ case "${1:-deploy}" in
     ;;
   comp)
     [ $# -ge 3 ] || die "usage: deploy-prod.sh comp <team-slug> <basic|pro|studio|none> [note] [until, e.g. 2026-12-14T12:00:00Z]"
-    case "$3" in basic|pro|studio) plan="\"$3\"" ;; none) plan=null ;; *) die "plan must be basic, pro, studio or none" ;; esac
-    until_arg=""
+    case "$3" in basic|pro|studio) plan="$3" ;; none) plan="" ;; *) die "plan must be basic, pro, studio or none" ;; esac
+    until_ms=""
     if [ -n "${5:-}" ]; then
-      until_ms="$(date -u -d "$5" +%s 2>/dev/null)" || die "could not read the date '$5'"
-      until_arg="$(printf ',"until":%s000' "$until_ms")"
+      until_ms="$(date -u -d "$5" +%s 2>/dev/null)000" || die "could not read the date '$5'"
     fi
+    comp_args="$(TEAM="$2" PLAN="$plan" NOTE="${4:-}" UNTIL="$until_ms" bun -e '
+      const { TEAM, PLAN, NOTE, UNTIL } = process.env;
+      console.log(JSON.stringify({
+        teamSlug: TEAM,
+        plan: PLAN || null,
+        note: NOTE,
+        ...(UNTIL ? { until: Number(UNTIL) } : {}),
+      }));')"
     ensure_admin_key
     open_tunnel
-    convex run billing:setTeamCompPlan "$(printf '{"teamSlug":"%s","plan":%s,"note":"%s"%s}' "$2" "$plan" "${4:-}" "$until_arg")"
+    convex run billing:setTeamCompPlan "$comp_args"
     close_tunnel
     ;;
   run)
@@ -274,5 +334,5 @@ case "${1:-deploy}" in
     ;;
   logs) remote_compose logs -f --tail 100 ;;
   ssh) ssh "${SSH_OPTS[@]}" "$DEPLOY_HOST" ;;
-  *) die "unknown command '$1' (use: deploy, web, mcp, convex, dashboard, teams, funnel, comp, run, logs, ssh)" ;;
+  *) die "unknown command '$1' (use: deploy, web, mcp, convex, dashboard, teams, funnel, comp, run, cli, logs, ssh)" ;;
 esac

@@ -16,26 +16,6 @@ export function shouldRequestDashboardOriginalPlayback({
   return videoStatus === "processing" || preferredSource === "original";
 }
 
-export function selectDashboardOriginalPlaybackUrl({
-  videoId,
-  attempt,
-  playback,
-}: {
-  videoId: string | null | undefined;
-  attempt: number;
-  playback: {
-    videoId: string;
-    attempt: number;
-    url: string;
-  } | null;
-}) {
-  if (!videoId || playback?.videoId !== videoId || playback.attempt !== attempt) {
-    return null;
-  }
-
-  return playback.url;
-}
-
 export function selectDashboardPlaybackUrl({
   preferredSource,
   muxPlaybackReady,

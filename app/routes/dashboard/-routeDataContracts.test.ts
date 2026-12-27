@@ -1,24 +1,18 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { getFunctionName } from "convex/server";
 import { Id } from "@convex/_generated/dataModel";
 import { getDashboardIndexEssentialSpecs } from "./-index.data";
 import { getProjectEssentialSpecs } from "./-project.data";
 import { getSettingsEssentialSpecs } from "./-settings.data";
 import { getTeamEssentialSpecs } from "./-team.data";
-import { getVideoEssentialSpecs, threadComments } from "./-video.data";
-import { getProjectThumbnailUrl, selectProjectPresenceVideoIds } from "./-project";
+import { getVideoEssentialSpecs } from "./-video.data";
+import { selectProjectPresenceVideoIds } from "./-projectPresence";
+import { getProjectThumbnailUrl } from "./-projectVideoItem";
 
 function names(specs: Array<{ query: unknown }>) {
   return specs.map((spec) => getFunctionName(spec.query as never)).sort();
 }
-
-test("project video items expose an individual delete action", () => {
-  const projectRoute = readFileSync(new URL("./-project.tsx", import.meta.url), "utf8");
-
-  assert.equal(projectRoute.match(/>\s*Delete video\s*</g)?.length, 2);
-});
 
 test("dashboard route data contracts expose expected essential queries", () => {
   const teamSlug = "garden";
@@ -40,29 +34,11 @@ test("dashboard route data contracts expose expected essential queries", () => {
   ]);
 
   assert.deepEqual(names(getVideoEssentialSpecs({ teamSlug, projectId, videoId })), [
-    "comments:list",
+    "comments:getThreaded",
     "videos:get",
     "videos:listVersions",
     "workspace:resolveContext",
   ]);
-});
-
-test("video comments are threaded with stable timeline and reply ordering", () => {
-  const comments = [
-    { _id: "reply-later", parentId: "parent-later", timestampSeconds: 3, _creationTime: 8 },
-    { _id: "parent-later", timestampSeconds: 9, _creationTime: 2 },
-    { _id: "reply-earlier", parentId: "parent-later", timestampSeconds: 2, _creationTime: 4 },
-    { _id: "parent-earlier", timestampSeconds: 1, _creationTime: 6 },
-  ];
-
-  assert.deepEqual(threadComments(comments), [
-    { ...comments[3], replies: [] },
-    { ...comments[1], replies: [comments[2], comments[0]] },
-  ]);
-  assert.deepEqual(
-    comments.map((comment) => comment._id),
-    ["reply-later", "parent-later", "reply-earlier", "parent-earlier"],
-  );
 });
 
 test("project thumbnails preserve signed Mux URLs and resize public Mux images", () => {

@@ -50,17 +50,11 @@ export function createRoutePrewarmIntent(
   return { handlers, cancel };
 }
 
-export function useRoutePrewarmIntent(
-  prewarmFn: PrewarmFn,
-  options: UseRoutePrewarmIntentOptions = {},
-): RoutePrewarmIntentHandlers {
+export function useRoutePrewarmIntent(prewarmFn: PrewarmFn): RoutePrewarmIntentHandlers {
   const prewarmRef = useRef(prewarmFn);
   prewarmRef.current = prewarmFn;
 
-  const controller = useMemo(
-    () => createRoutePrewarmIntent(() => prewarmRef.current(), options),
-    [options.debounceMs],
-  );
+  const controller = useMemo(() => createRoutePrewarmIntent(() => prewarmRef.current()), []);
 
   useEffect(() => {
     return () => {

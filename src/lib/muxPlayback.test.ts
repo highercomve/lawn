@@ -4,18 +4,9 @@ import test from "node:test";
 import {
   buildMuxPlaybackHlsUrl,
   buildMuxPlaybackPosterUrl,
+  getReviewPlaybackId,
   loadHlsRuntime,
-  selectMuxPlaybackSource,
-  type MuxPlaybackRecovery,
 } from "./muxPlayback";
-
-const recovery: MuxPlaybackRecovery = {
-  scopeKey: "video-a",
-  playbackId: "playback-a",
-  url: "https://stream.mux.com/repaired.m3u8?token=example",
-  posterUrl: "https://image.mux.com/repaired/thumbnail.jpg?time=0",
-  revision: 2,
-};
 
 test("builds the exact adaptive Mux manifest URL used by the server", () => {
   assert.equal(
@@ -34,67 +25,15 @@ test("builds the public Mux poster URL", () => {
   );
 });
 
-test("selects a deterministic source without waiting for a recovery action", () => {
-  assert.deepEqual(
-    selectMuxPlaybackSource({
-      scopeKey: "video-a",
-      playbackId: "playback-a",
-      recovery: null,
-    }),
-    {
-      url: "https://stream.mux.com/playback-a.m3u8?max_resolution=720p",
-      posterUrl: "https://image.mux.com/playback-a/thumbnail.jpg?time=0",
-      revision: 0,
-    },
-  );
-});
-
-test("uses a matching server recovery source", () => {
-  assert.deepEqual(
-    selectMuxPlaybackSource({
-      scopeKey: "video-a",
-      playbackId: "playback-a",
-      recovery,
-    }),
-    {
-      url: recovery.url,
-      posterUrl: recovery.posterUrl,
-      revision: 2,
-    },
-  );
-});
-
-test("ignores a recovery response from a stale route scope", () => {
+test("a video's bucket files win over its Mux asset", () => {
+  const bucketPlayback = { prefix: "review-output/video-a/1" };
   assert.equal(
-    selectMuxPlaybackSource({
-      scopeKey: "video-b",
-      playbackId: "playback-a",
-      recovery,
-    })?.revision,
-    0,
+    getReviewPlaybackId({ bucketPlayback, muxPlaybackId: "playback-a" }),
+    "bucket:review-output/video-a/1",
   );
-});
-
-test("ignores a recovery response for a replaced playback ID", () => {
-  const source = selectMuxPlaybackSource({
-    scopeKey: "video-a",
-    playbackId: "playback-b",
-    recovery,
-  });
-
-  assert.equal(source?.revision, 0);
-  assert.equal(source?.url, "https://stream.mux.com/playback-b.m3u8?max_resolution=720p");
-});
-
-test("does not expose a source before an authorized query returns a playback ID", () => {
-  assert.equal(
-    selectMuxPlaybackSource({
-      scopeKey: "video-a",
-      playbackId: null,
-      recovery,
-    }),
-    null,
-  );
+  assert.equal(getReviewPlaybackId({ muxPlaybackId: "playback-a" }), "playback-a");
+  assert.equal(getReviewPlaybackId({}), null);
+  assert.equal(getReviewPlaybackId(undefined), null);
 });
 
 test("does not import the HLS browser runtime during SSR", () => {
