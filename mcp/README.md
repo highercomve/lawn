@@ -44,17 +44,18 @@ for you to approve.
 
 ## Settings
 
-| Variable                | Default            | Meaning                                                         |
-| ----------------------- | ------------------ | --------------------------------------------------------------- |
-| `CONVEX_URL`            | required           | Convex API origin, e.g. `http://convex-backend:3210`.           |
-| `CONVEX_SITE_URL`       | `$CONVEX_URL/http` | Where Convex serves HTTP actions (the `/agent/token` endpoint). |
-| `PUBLIC_URL`            | from the request   | Public origin, used in help text and links.                     |
-| `PORT`                  | `3000`             |                                                                 |
-| `FFMPEG_PATH`           | `ffmpeg`           |                                                                 |
-| `FFMPEG_CONCURRENCY`    | `3`                | ffmpeg processes at once.                                       |
-| `FFMPEG_TIMEOUT_MS`     | `30000`            | Per frame.                                                      |
-| `MAX_FRAME_BYTES`       | `3145728`          | A larger frame is refused.                                      |
-| `RATE_LIMIT_PER_MINUTE` | `120`              | Requests per key.                                               |
+| Variable                      | Default            | Meaning                                                         |
+| ----------------------------- | ------------------ | --------------------------------------------------------------- |
+| `CONVEX_URL`                  | required           | Convex API origin, e.g. `http://convex-backend:3210`.           |
+| `CONVEX_SITE_URL`             | `$CONVEX_URL/http` | Where Convex serves HTTP actions (the `/agent/token` endpoint). |
+| `PUBLIC_URL`                  | from the request   | Public origin, used in help text and links.                     |
+| `PORT`                        | `3000`             |                                                                 |
+| `FFMPEG_PATH`                 | `ffmpeg`           |                                                                 |
+| `FFMPEG_CONCURRENCY`          | `3`                | ffmpeg processes at once.                                       |
+| `FFMPEG_TIMEOUT_MS`           | `30000`            | Per frame, and at most as long again waiting for a free ffmpeg. |
+| `MAX_FRAME_BYTES`             | `3145728`          | A larger frame is refused.                                      |
+| `RATE_LIMIT_PER_MINUTE`       | `120`              | Requests per key.                                               |
+| `SIGN_IN_FAILURES_PER_MINUTE` | `20`               | Rejected keys per client address, then 429.                     |
 
 The Convex deployment needs `DESKTOP_APP_ORIGIN` and `DESKTOP_JWT_PRIVATE_JWK`
 set (the same pair the desktop app's sign-in uses; see

@@ -12,11 +12,14 @@ const REVOKED = "cr_live_" + "r".repeat(43);
 /** A fake cutroom: the token endpoint and a Convex API with one query. */
 function setup(options: { rateLimit?: number; publicUrl?: string } = {}) {
   const apiAuth: Array<string | null> = [];
+  const cutroom = { down: false, now: 0, revoked: new Set<string>() };
   const fetchMock = mock(async (url: string | URL | Request, init?: RequestInit) => {
     const target = String(url);
     if (target === "https://convex.test/http/agent/token") {
+      if (cutroom.down) return new Response("{}", { status: 503 });
       const { apiKey } = JSON.parse(init?.body as string);
-      if (apiKey === REVOKED) return new Response("{}", { status: 401 });
+      if (cutroom.revoked.has(apiKey) || /^cr_live_r/.test(apiKey))
+        return new Response("{}", { status: 401 });
       return new Response(JSON.stringify({ accessToken: "access-token", expiresIn: 600 }));
     }
     if (target === "https://convex.test/api/query") {
@@ -41,7 +44,11 @@ function setup(options: { rateLimit?: number; publicUrl?: string } = {}) {
     RATE_LIMIT_PER_MINUTE: String(options.rateLimit ?? 100),
     ...(options.publicUrl ? { PUBLIC_URL: options.publicUrl } : {}),
   });
-  const tokens = new TokenCache({ siteUrl: config.convexSiteUrl, fetch: fetchMock });
+  const tokens = new TokenCache({
+    siteUrl: config.convexSiteUrl,
+    fetch: fetchMock,
+    now: () => cutroom.now,
+  });
   const handler = createHandler({
     config,
     tokens,
@@ -53,9 +60,10 @@ function setup(options: { rateLimit?: number; publicUrl?: string } = {}) {
       maxBytes: 1000,
     }),
     limiter: new RateLimiter(config.rateLimitPerMinute),
+    signInFailures: new RateLimiter(config.signInFailuresPerMinute),
     log: () => {},
   });
-  return { handler, apiAuth, fetchMock };
+  return { handler, apiAuth, fetchMock, cutroom };
 }
 
 function rpc(body: unknown, key: string | null = KEY) {
@@ -104,6 +112,78 @@ describe("authentication", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  test("a client that keeps sending rejected keys is stopped before cutroom is asked", async () => {
+    const { handler, fetchMock } = setup();
+    const from = (address: string, key: string) => {
+      const request = rpc(initialize, key);
+      request.headers.set("X-Forwarded-For", `1.2.3.4, ${address}`);
+      return handler(request);
+    };
+    for (let i = 0; i < 20; i++) expect((await from("9.9.9.9", REVOKED)).status).toBe(401);
+    const calls = (fetchMock as unknown as { mock: { calls: unknown[] } }).mock.calls.length;
+    const blocked = await from("9.9.9.9", REVOKED);
+    expect(blocked.status).toBe(429);
+    expect(Number(blocked.headers.get("retry-after"))).toBeGreaterThan(0);
+    expect((fetchMock as unknown as { mock: { calls: unknown[] } }).mock.calls.length).toBe(calls);
+    // A valid key from another address signs in, and from then on works from
+    // the blocked one too.
+    expect((await from("9.9.9.9", KEY)).status).toBe(429);
+    expect((await from("8.8.8.8", KEY)).status).toBe(200);
+    expect((await from("9.9.9.9", KEY)).status).toBe(200);
+  });
+
+  test("a burst of guesses can't get past the limit", async () => {
+    const { handler, fetchMock } = setup();
+    const statuses = await Promise.all(
+      Array.from({ length: 50 }, async (_, i) => {
+        const key = "cr_live_" + String(i).padStart(43, "r");
+        const request = rpc(initialize, key);
+        request.headers.set("X-Forwarded-For", "9.9.9.9");
+        return (await handler(request)).status;
+      }),
+    );
+    expect(statuses.filter((status) => status === 429)).toHaveLength(30);
+    expect((fetchMock as unknown as { mock: { calls: unknown[] } }).mock.calls).toHaveLength(20);
+  });
+
+  test("signing in doesn't use up the limit", async () => {
+    const { handler } = setup();
+    for (let i = 0; i < 30; i++) {
+      const key = "cr_live_" + String(i).padStart(43, "v");
+      expect((await handler(rpc(initialize, key))).status).toBe(200);
+    }
+  });
+
+  test("a key revoked after it signed in is limited like any other bad key", async () => {
+    const { handler, cutroom } = setup();
+    const call = () => handler(rpc({ jsonrpc: "2.0", id: 1, method: "tools/list" }));
+    expect((await call()).status).toBe(200);
+    cutroom.revoked.add(KEY);
+    cutroom.now += 3_600_000;
+    const statuses: number[] = [];
+    for (let i = 0; i < 25; i++) statuses.push((await call()).status);
+    expect(statuses[0]).toBe(401);
+    expect(statuses.at(-1)).toBe(429);
+  });
+
+  test("cutroom being down doesn't use up the limit", async () => {
+    const { handler, cutroom } = setup();
+    const call = () => handler(rpc({ jsonrpc: "2.0", id: 1, method: "tools/list" }));
+    cutroom.down = true;
+    for (let i = 0; i < 25; i++) expect((await call()).status).toBe(502);
+    cutroom.down = false;
+    expect((await call()).status).toBe(200);
+  });
+
+  test("a forwarded host can't add parameters to the challenge", async () => {
+    const { handler } = setup();
+    const request = rpc(initialize, null);
+    request.headers.set("X-Forwarded-Host", 'evil.test", error="x');
+    const challenge = (await handler(request)).headers.get("www-authenticate")!;
+    expect(challenge).toContain('docs="https://cutroom.test/mcp"');
+    expect(challenge).not.toContain("evil.test");
+  });
+
   test("a revoked or unknown key: 401, not a tool error", async () => {
     const { handler } = setup();
     const response = await handler(rpc(initialize, REVOKED));
@@ -140,6 +220,7 @@ describe("authentication", () => {
         maxBytes: 1000,
       }),
       limiter: new RateLimiter(10),
+      signInFailures: new RateLimiter(10),
       log: () => {},
     });
     expect((await handler(rpc(initialize))).status).toBe(502);

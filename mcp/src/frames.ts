@@ -1,4 +1,4 @@
-import { ToolError } from "./errors";
+import { BusyError, ToolError } from "./errors";
 
 export const MAX_FRAME_WIDTH = 1280;
 
@@ -6,6 +6,7 @@ export type FrameOptions = {
   ffmpegPath: string;
   /** How many ffmpeg processes may run at once. */
   concurrency: number;
+  /** For one ffmpeg run, and for the wait before it. */
   timeoutMs: number;
   /** A frame larger than this is dropped rather than returned. */
   maxBytes: number;
@@ -75,9 +76,25 @@ export function ffmpegArgs(mediaUrl: string, seconds: number, timeoutMs: number)
   ];
 }
 
+const MAX_STDERR_BYTES = 16 * 1024;
+
 /** Strips anything that looks like a URL: ffmpeg echoes them, and they carry signatures. */
 function redact(text: string) {
   return text.replace(/\bhttps?:\/\/\S+/g, "<url>").slice(0, 300);
+}
+
+/** Reads a stream to its end and keeps the first part, so a chatty process can't fill memory. */
+async function readStart(stream: ReadableStream<Uint8Array>, maxBytes: number) {
+  const decoder = new TextDecoder();
+  let text = "";
+  let size = 0;
+  for await (const chunk of stream) {
+    if (size < maxBytes) {
+      text += decoder.decode(chunk.subarray(0, maxBytes - size), { stream: true });
+    }
+    size += chunk.byteLength;
+  }
+  return text;
 }
 
 const runWithBun: RunFfmpeg = async (args, limits) => {
@@ -102,7 +119,7 @@ const runWithBun: RunFfmpeg = async (args, limits) => {
       chunks.push(chunk);
     }
   })();
-  const stderrText = new Response(proc.stderr).text();
+  const stderrText = readStart(proc.stderr, MAX_STDERR_BYTES);
 
   await stdoutDone;
   const exitCode = await proc.exited;
@@ -116,27 +133,56 @@ const runWithBun: RunFfmpeg = async (args, limits) => {
   return { stdout, exitCode, stderr: await stderrText, timedOut, truncated };
 };
 
+// Several full get_frames calls can wait per ffmpeg process; more are refused.
+const WAITING_PER_SLOT = 10;
+
+/** Runs a few tasks at once. The queue behind them is bounded in length and in time. */
 class Semaphore {
   private active = 0;
-  private readonly waiting: Array<() => void> = [];
+  private readonly waiting = new Set<() => void>();
 
-  constructor(private readonly limit: number) {}
+  constructor(
+    private readonly limit: number,
+    private readonly maxWaitMs: number,
+  ) {}
+
+  private async waitForSlot() {
+    if (this.waiting.size >= this.limit * WAITING_PER_SLOT) throw busy();
+    await new Promise<void>((resolve, reject) => {
+      const start = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+      const timer = setTimeout(() => {
+        this.waiting.delete(start);
+        reject(busy());
+      }, this.maxWaitMs);
+      this.waiting.add(start);
+    });
+  }
 
   async use<T>(task: () => Promise<T>): Promise<T> {
-    if (this.active >= this.limit) {
-      await new Promise<void>((resolve) => this.waiting.push(resolve));
-    } else {
-      this.active++;
-    }
+    if (this.active >= this.limit) await this.waitForSlot();
+    else this.active++;
     try {
       return await task();
     } finally {
       // Hand the slot straight to the next waiter, or free it.
-      const next = this.waiting.shift();
-      if (next) next();
-      else this.active--;
+      const [next] = this.waiting;
+      if (next) {
+        this.waiting.delete(next);
+        next();
+      } else {
+        this.active--;
+      }
     }
   }
+}
+
+function busy() {
+  return new BusyError(
+    "The server is reading too many frames at the moment. Wait a few seconds and try again, with fewer frames if you asked for several.",
+  );
 }
 
 /** Pulls single JPEG frames out of cutroom media with ffmpeg, a few at a time. */
@@ -145,7 +191,7 @@ export class FrameExtractor {
   private readonly run: RunFfmpeg;
 
   constructor(private readonly options: FrameOptions) {
-    this.slots = new Semaphore(options.concurrency);
+    this.slots = new Semaphore(options.concurrency, options.timeoutMs);
     this.run = options.run ?? runWithBun;
   }
 

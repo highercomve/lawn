@@ -25,6 +25,7 @@ const handler = createHandler({
     maxBytes: config.maxFrameBytes,
   }),
   limiter: new RateLimiter(config.rateLimitPerMinute),
+  signInFailures: new RateLimiter(config.signInFailuresPerMinute),
 });
 
 const server = Bun.serve({

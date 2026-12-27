@@ -7,14 +7,18 @@ import type { RateLimiter } from "./ratelimit";
 import { createMcpServer } from "./server";
 import { hashKey, type TokenCache } from "./tokens";
 
-export const KEY_PREFIX = "cr_live_";
+// What apiKeys.create issues: the prefix and 32 random bytes in base64url.
+const KEY_PATTERN = /^cr_live_[A-Za-z0-9_-]{43}$/;
 
 export type HandlerDeps = {
   config: Config;
   convex: ConvexClient;
   tokens: TokenCache;
   frames: FrameExtractor;
+  /** Requests per API key that signed in. */
   limiter: RateLimiter;
+  /** Rejected keys per client address, so guessing keys doesn't reach cutroom. */
+  signInFailures: RateLimiter;
   log?: (entry: Record<string, unknown>) => void;
 };
 
@@ -31,7 +35,22 @@ function publicOrigin(request: Request, config: Config) {
   const url = new URL(request.url);
   const host = request.headers.get("x-forwarded-host") ?? url.host;
   const proto = request.headers.get("x-forwarded-proto") ?? url.protocol.replace(":", "");
-  return `${proto}://${host}`;
+  // Forwarded headers end up in a quoted header value and in the help text.
+  const forwarded = `${proto}://${host}`;
+  return URL.canParse(forwarded) && /^https?:$/.test(new URL(forwarded).protocol)
+    ? new URL(forwarded).origin
+    : url.origin;
+}
+
+/** The address the reverse proxy saw: Caddy appends it last, after anything the client sent. */
+function clientAddress(request: Request) {
+  return request.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim() || "unknown";
+}
+
+function rateLimited(wait: number) {
+  return json({ error: "rate_limited", message: `Too many requests. Retry in ${wait}s.` }, 429, {
+    "Retry-After": String(wait),
+  });
 }
 
 function helpText(origin: string) {
@@ -68,7 +87,7 @@ function bearerKey(request: Request) {
 }
 
 export function createHandler(deps: HandlerDeps) {
-  const { config, convex, tokens, frames, limiter } = deps;
+  const { config, convex, tokens, frames, limiter, signInFailures } = deps;
   const log = deps.log ?? ((entry) => console.log(JSON.stringify(entry)));
 
   async function mcp(request: Request): Promise<Response> {
@@ -94,31 +113,33 @@ export function createHandler(deps: HandlerDeps) {
         false,
       );
     }
-    if (!apiKey.startsWith(KEY_PREFIX)) {
+    if (!KEY_PATTERN.test(apiKey)) {
       return unauthorized(
         request,
         config,
-        "That isn't a cutroom API key (they start with cr_live_).",
+        "That isn't a cutroom API key (cr_live_ and 43 more characters).",
         true,
       );
     }
 
-    const wait = limiter.take(await hashKey(apiKey));
-    if (wait > 0) {
-      return json(
-        { error: "rate_limited", message: `Too many requests. Retry in ${wait}s.` },
-        429,
-        {
-          "Retry-After": String(wait),
-        },
-      );
+    const address = clientAddress(request);
+    // A new key counts as a failure until it has signed in, so a burst of
+    // guesses can't get past the limit. Keys that signed in before go through:
+    // an office shares one address, and one bad key must not stop the others.
+    const isNewKey = !(await tokens.hasSignedIn(apiKey));
+    if (isNewKey) {
+      const blocked = signInFailures.take(address);
+      if (blocked > 0) return rateLimited(blocked);
     }
 
     // Sign in now, so a bad or revoked key is a 401 instead of a failing tool.
     try {
       await tokens.get(apiKey);
+      if (isNewKey) signInFailures.undo(address);
     } catch (error) {
       if (error instanceof AuthError) {
+        // A key that has been revoked since it last signed in counts as new again.
+        await tokens.evict(apiKey);
         return unauthorized(
           request,
           config,
@@ -126,10 +147,15 @@ export function createHandler(deps: HandlerDeps) {
           true,
         );
       }
+      // cutroom didn't answer, which says nothing about the key.
+      if (isNewKey) signInFailures.undo(address);
       const message =
         error instanceof UpstreamError ? error.message : "Couldn't sign in to cutroom.";
       return json({ error: "bad_gateway", message }, 502);
     }
+
+    const wait = limiter.take(await hashKey(apiKey));
+    if (wait > 0) return rateLimited(wait);
 
     const server = createMcpServer({
       convex: convex.forKey(apiKey),

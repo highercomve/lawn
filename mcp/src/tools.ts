@@ -2,7 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import type { Convex } from "./convex";
-import { ConvexFunctionError, ToolError, toToolError } from "./errors";
+import { BusyError, ToolError, toToolError } from "./errors";
 import type { FrameExtractor } from "./frames";
 import {
   shapeFolder,
@@ -96,23 +96,9 @@ function frameSources(convex: Convex, videoId: string) {
     let pending: Promise<T> | undefined;
     return () => (pending ??= load());
   };
-  const playback = once(async () => {
-    try {
-      return (await convex.action<{ url: string }>("videoActions:getPlaybackUrl", { videoId })).url;
-    } catch (error) {
-      if (!(error instanceof ConvexFunctionError)) throw error;
-      // No review rendition (yet): use the original.
-      return (
-        await convex.action<{ url: string }>("videoActions:getOriginalPlaybackUrl", { videoId })
-      ).url;
-    }
-  });
-  const original = once(
-    async () =>
-      (await convex.action<{ url: string }>("videoActions:getOriginalPlaybackUrl", { videoId }))
-        .url,
-  );
-  return [playback, original];
+  const url = (action: string) =>
+    once(async () => (await convex.action<{ url: string }>(action, { videoId })).url);
+  return [url("videoActions:getPlaybackUrl"), url("videoActions:getOriginalPlaybackUrl")];
 }
 
 async function grabFrame(
@@ -120,15 +106,16 @@ async function grabFrame(
   sources: Array<() => Promise<string>>,
   seconds: number,
 ): Promise<Uint8Array> {
-  let firstError: unknown;
+  let lastError: unknown;
   for (const source of sources) {
     try {
       return await deps.frames.extract(await source(), seconds);
     } catch (error) {
-      firstError ??= error;
+      if (error instanceof BusyError) throw error;
+      lastError = error;
     }
   }
-  throw firstError;
+  throw lastError;
 }
 
 function imageBlock(bytes: Uint8Array) {
