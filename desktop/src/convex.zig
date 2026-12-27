@@ -51,7 +51,7 @@ pub const Reply = struct {
 
     pub const Failure = struct {
         message: []const u8,
-        /// A `ConvexError`'s payload: a string for the errors cutroom throws on purpose.
+        /// A `ConvexError`'s payload: a string, or `{code, message}` when the app has to tell errors apart.
         data: ?std.json.Value,
     };
 
@@ -72,6 +72,15 @@ pub const Reply = struct {
 
     pub fn isUnauthorized(r: Reply) bool {
         return r.outcome == .unauthorized;
+    }
+
+    /// The `code` of a thrown `{code, message}`.
+    pub fn errorCode(r: Reply) ?[]const u8 {
+        const data = switch (r.outcome) {
+            .failed => |f| f.data orelse return null,
+            else => return null,
+        };
+        return if (data == .object) stringField(data.object, "code") else null;
     }
 
     /// The returned value, or null for an error.
@@ -155,7 +164,12 @@ pub fn userMessage(gpa: std.mem.Allocator, reply: Reply) std.mem.Allocator.Error
         },
         .failed => |f| {
             if (f.data) |d| {
-                if (d == .string and d.string.len > 0) return gpa.dupe(u8, d.string);
+                const text = switch (d) {
+                    .string => |text| text,
+                    .object => |o| stringField(o, "message") orelse "",
+                    else => "",
+                };
+                if (text.len > 0) return gpa.dupe(u8, text);
             }
             if (uncaughtLine(f.message)) |line| return std.fmt.allocPrint(gpa, "cutroom couldn't do that: {s}", .{line});
             return gpa.dupe(u8, "cutroom couldn't complete that. Try again, and contact support if it keeps happening.");
@@ -228,6 +242,22 @@ test "parseReply reads a thrown ConvexError" {
     const msg = try userMessage(gpa, reply);
     defer gpa.free(msg);
     try std.testing.expectEqualStrings("A folder named \"Raw\" already exists here.", msg);
+}
+
+test "a thrown {code, message} gives the app the code and the person the message" {
+    const gpa = std.testing.allocator;
+    var reply = try parseReply(gpa, 200,
+        \\{"status":"error","errorMessage":"Uncaught ConvexError: {\"code\":\"UPLOAD_REJECTED\"}","errorData":{"code":"UPLOAD_REJECTED","message":"The file is empty."}}
+    );
+    defer reply.deinit();
+    try std.testing.expectEqualStrings("UPLOAD_REJECTED", reply.errorCode().?);
+    const msg = try userMessage(gpa, reply);
+    defer gpa.free(msg);
+    try std.testing.expectEqualStrings("The file is empty.", msg);
+
+    var plain = try parseReply(gpa, 200, "{\"status\":\"error\",\"errorMessage\":\"x\",\"errorData\":\"UPLOAD_REJECTED\"}");
+    defer plain.deinit();
+    try std.testing.expect(plain.errorCode() == null);
 }
 
 test "parseReply pulls the thrown text out of a plain Error" {

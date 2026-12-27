@@ -181,7 +181,9 @@ export function projectBar({ projectId, tab, redraw, refresh, onRenamed }) {
     // The button that opened a form or the delete confirmation hides while it's open.
     if (project && canWrite) {
       if (ui.mode !== "rename")
-        actions.push(h("button.btn.link", { onclick: () => open("rename", project.name) }, "Rename"));
+        actions.push(
+          h("button.btn.link", { onclick: () => open("rename", project.name) }, "Rename"),
+        );
       if (ui.mode !== "inside")
         actions.push(h("button.btn.link", { onclick: () => open("inside") }, "New sub-project"));
     }
@@ -189,7 +191,8 @@ export function projectBar({ projectId, tab, redraw, refresh, onRenamed }) {
       actions.push(h("button.btn.link.danger", { onclick: () => open("delete") }, "Delete"));
     }
     let form = null;
-    if (project && ui.mode === "rename") form = nameForm(project, "Project name", rename, "Save name");
+    if (project && ui.mode === "rename")
+      form = nameForm(project, "Project name", rename, "Save name");
     if (project && ui.mode === "inside") form = nameForm(project, "Name", createInside, "Create");
     if (project && ui.mode === "delete") form = deleteForm(project);
     return [
@@ -199,7 +202,9 @@ export function projectBar({ projectId, tab, redraw, refresh, onRenamed }) {
           "div",
           h(
             "p.eyebrow",
-            [team ? team.name : "Project", path.length ? "  /  " + path.join("  /  ") : ""].join(""),
+            [team ? team.name : "Project", path.length ? "  /  " + path.join("  /  ") : ""].join(
+              "",
+            ),
           ),
           h("h1.display", name),
         ),

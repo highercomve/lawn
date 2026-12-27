@@ -418,6 +418,11 @@ def dispatch(kind, path, args):
         since = args.get("since") or 0
         items = sorted((n for n in NOTES if n["createdAt"] > since), key=lambda n: -n["createdAt"])
         return items[: min(max(int(args.get("limit", 50)), 1), 100)]
+    if path == "comments:inboxSince":
+        maybe_new_note()
+        newer = sorted((n for n in NOTES if n["createdAt"] > args["since"]), key=lambda n: n["createdAt"])
+        page = newer[: min(max(int(args.get("limit", 50)), 1), 100)]
+        return {"items": page, "next": page[-1]["createdAt"] if page else args["since"], "hasMore": len(newer) > len(page)}
     if path == "comments:toggleResolved":
         before = len(NOTES)
         NOTES[:] = [n for n in NOTES if n["commentId"] != args["commentId"]]

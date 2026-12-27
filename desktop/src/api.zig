@@ -13,6 +13,11 @@ const transport_mod = @import("transport.zig");
 const Allocator = std.mem.Allocator;
 const Session = session_mod.Session;
 
+/// Actions talk to storage and the video processor before they answer; queries
+/// and mutations are over in seconds.
+const action_reply_limit_ms: i64 = 2 * 60 * 1000;
+const reply_limit_ms: i64 = 30 * 1000;
+
 pub const CallError = session_mod.Error || convex.ParseError || error{
     /// The server rejected a freshly renewed token.
     Unauthorized,
@@ -75,6 +80,9 @@ pub const Api = struct {
     gpa: Allocator,
     session: *Session,
     transport: transport_mod.Transport,
+    /// Set for work that belongs to one account (`Session.accountNumber`): its
+    /// calls fail once someone else is signed in, instead of using their token.
+    account: ?u32 = null,
 
     /// POST `/api/<kind>`. The returned reply's memory comes from `a`.
     pub fn call(self: *Api, a: Allocator, kind: convex.Kind, path: []const u8, args: anytype) CallError!convex.Reply {
@@ -83,17 +91,17 @@ pub const Api = struct {
         const url = try std.fmt.allocPrint(self.gpa, "{s}{s}", .{ self.session.base_url, kind.endpoint() });
         defer self.gpa.free(url);
 
-        const token = try self.session.accessToken();
+        const token = try self.session.accessToken(self.account);
         var current = token;
         defer self.session.freeToken(current);
 
-        var reply = try self.send(a, url, body, current);
+        var reply = try self.send(a, kind, url, body, current);
         if (reply.isUnauthorized()) {
             reply.deinit();
-            const renewed = try self.session.renewAfterRejection(current);
+            const renewed = try self.session.renewAfterRejection(current, self.account);
             self.session.freeToken(current);
             current = renewed;
-            reply = try self.send(a, url, body, current);
+            reply = try self.send(a, kind, url, body, current);
             if (reply.isUnauthorized()) {
                 reply.deinit();
                 return error.Unauthorized;
@@ -102,7 +110,7 @@ pub const Api = struct {
         return reply;
     }
 
-    fn send(self: *Api, a: Allocator, url: []const u8, body: []const u8, token: []const u8) CallError!convex.Reply {
+    fn send(self: *Api, a: Allocator, kind: convex.Kind, url: []const u8, body: []const u8, token: []const u8) CallError!convex.Reply {
         const bearer = try std.fmt.allocPrint(self.gpa, "Bearer {s}", .{token});
         defer {
             std.crypto.secureZero(u8, bearer);
@@ -114,9 +122,18 @@ pub const Api = struct {
             .content_type = "application/json",
             .body = body,
             .authorization = bearer,
+            .reply_limit_ms = if (kind == .action) action_reply_limit_ms else reply_limit_ms,
         });
         defer resp.deinit(self.gpa);
         return convex.parseReply(a, resp.status, resp.body);
+    }
+
+    /// Whether a link the server sent may be followed or handed to another
+    /// app: https, or plain http when the server itself is on this computer.
+    pub fn linkAllowed(self: *const Api, url: []const u8) bool {
+        if (!session_mod.isPlainUrl(url)) return false;
+        return std.ascii.startsWithIgnoreCase(url, "https://") or
+            (std.ascii.startsWithIgnoreCase(self.session.base_url, "http://") and std.ascii.startsWithIgnoreCase(url, "http://"));
     }
 
     /// `call`, with a function that threw turned into a message.

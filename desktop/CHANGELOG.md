@@ -5,6 +5,32 @@ with that version (.github/workflows/desktop-release.yml).
 
 ## Unreleased
 
+- A connection that dies without a word (after sleep, or a change of Wi-Fi)
+  no longer blocks the app: requests stop when nothing moves for a while and
+  can be retried, and Cancel works at once on a transfer that stands still.
+- Opening a preview, or a file in another app, no longer freezes the window
+  while cutroom answers.
+- Fixed crashes when transfers were added, retried and cleared at the same
+  time, and transfers that could stay queued after the app was very busy.
+- Signing in as someone else while the app was renewing its sign-in can't
+  mix the two accounts.
+- Downloading a folder with thousands of files of the same name uses far
+  less memory.
+- Clearing or cancelling a cut that cutroom already has in full no longer
+  deletes it, and a retry repeats only the step that failed.
+- Signing out no longer spoils a transfer that had failed: sign in again and
+  Retry goes on with the parts already sent.
+- When someone else signs in, the transfers of the previous account leave the
+  list, and none of them can go on under the new account.
+- Cancelling a cut, or clearing a failed one, no longer ends a newer upload of
+  the same video started elsewhere.
+- When cutroom turns an upload down, the app says why and a retry sends the
+  cut again. An upload that a newer one replaced says so and ends there.
+- New notes are no longer missed when more than a hundred arrive between two
+  checks, for example while the computer sleeps.
+- One file waiting for its download or upload address no longer holds up
+  the others.
+
 ## 0.2.0 (2026-12-07)
 
 - Review videos in the app: a Videos tab in each project, and a review

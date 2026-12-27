@@ -279,7 +279,9 @@ export function mountDrive(root, { projectId, folderId }) {
         return;
       }
       if (r.status === "failed") {
-        p.player.say(`${why} cutroom couldn't make a playable copy either. Open it in another app.`);
+        p.player.say(
+          `${why} cutroom couldn't make a playable copy either. Open it in another app.`,
+        );
         return;
       }
       p.player.say(`${why} Preparing a copy that plays here; this takes a minute or two...`);
@@ -317,7 +319,8 @@ export function mountDrive(root, { projectId, folderId }) {
     let body;
     if (p.loading) body = h("p.empty", "Loading the preview...");
     else if (p.error) body = h("p.error-text", p.error);
-    else if (d.kind === "image") body = h("img.preview-img", { src: d.dataUri, alt: p.file.filename });
+    else if (d.kind === "image")
+      body = h("img.preview-img", { src: d.dataUri, alt: p.file.filename });
     else if (d.kind === "text")
       body = [
         h("pre.preview-text", d.text),
@@ -340,7 +343,10 @@ export function mountDrive(root, { projectId, folderId }) {
           : "Opens in your computer's player after a copy is downloaded: use Open in another app.",
       );
     else body = h("p.preview-msg", "This file type can't be previewed here.");
-    const inline = !p.loading && !p.error && (d.kind === "image" || d.kind === "text" || (d.kind === "video" && d.url));
+    const inline =
+      !p.loading &&
+      !p.error &&
+      (d.kind === "image" || d.kind === "text" || (d.kind === "video" && d.url));
     return h(
       "section.preview",
       h(

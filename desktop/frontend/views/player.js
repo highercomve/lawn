@@ -61,7 +61,8 @@ export function createPlayer({ onAllFailed, requireVideo = false, keys = true } 
   function drawTime() {
     time.textContent = `${timecode(video.currentTime)} / ${timecode(duration())}`;
     const d = duration();
-    if (!dragging) scrub.value = String(clampPosition(d ? ((video.currentTime || 0) / d) * SCALE : 0));
+    if (!dragging)
+      scrub.value = String(clampPosition(d ? ((video.currentTime || 0) / d) * SCALE : 0));
   }
 
   function drawPlay() {
@@ -77,15 +78,19 @@ export function createPlayer({ onAllFailed, requireVideo = false, keys = true } 
     for (const m of markers) {
       const left = Math.max(0, Math.min(100, (m.t / d) * 100));
       markerStrip.append(
-        h("button.player-marker" + (m.resolved ? ".resolved" : ""), {
-          style: `left: ${left}%`,
-          title: `${timecode(m.t)} ${m.label || ""}`.trim(),
-          "aria-label": `Note at ${timecode(m.t)}`,
-          onclick: () => {
-            seek(m.t);
-            if (onSeekMarker) onSeekMarker(m);
+        h(
+          "button.player-marker" + (m.resolved ? ".resolved" : ""),
+          {
+            style: `left: ${left}%`,
+            title: `${timecode(m.t)} ${m.label || ""}`.trim(),
+            "aria-label": `Note at ${timecode(m.t)}`,
+            onclick: () => {
+              seek(m.t);
+              if (onSeekMarker) onSeekMarker(m);
+            },
           },
-        }, h("span.player-marker-tick")),
+          h("span.player-marker-tick"),
+        ),
       );
     }
   }
@@ -150,7 +155,10 @@ export function createPlayer({ onAllFailed, requireVideo = false, keys = true } 
     el.classList.toggle("full", on);
     fullBtn.textContent = on ? "Exit full screen" : "Full screen";
     try {
-      window.oriel.window.current().fullscreen(on).catch(() => {});
+      window.oriel.window
+        .current()
+        .fullscreen(on)
+        .catch(() => {});
     } catch (_) {
       // No window API: the player still fills the window.
     }

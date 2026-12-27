@@ -42,7 +42,7 @@ jobs:
     outputs:
       version: ${{ steps.v.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ env.TAG }}
       - id: v
@@ -65,21 +65,21 @@ jobs:
     runs-on: ubuntu-latest
     # The update tool is built by desktop/build.zig, which configures the
     # GTK app too: the same system packages as the Linux build.
-    container: ghcr.io/archlinux/archlinux:latest
+    container: ghcr.io/archlinux/archlinux@sha256:29e904a2b9491102cd46bc28b3b3093d2f41eb1a92b07722e11e0cc5ac8b6c73
     permissions:
       contents: write
     env:
       V: ${{ needs.version.outputs.version }}
     steps:
       - name: System packages
-        run: pacman -Syu --noconfirm --needed git pkgconf gtk4 wayland wayland-protocols libxkbcommon libx11 jq
-      - uses: actions/checkout@v4
+        run: pacman -Sy --noconfirm --needed archlinux-keyring && pacman -Su --noconfirm --needed git pkgconf gtk4 wayland wayland-protocols libxkbcommon libx11 jq
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ env.TAG }}
-      - uses: mlugg/setup-zig@v2
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
         with:
           version: ${{ env.ZIG_VERSION }}
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           path: artifacts
           pattern: desktop-*
@@ -131,7 +131,7 @@ jobs:
           awk -v v="$V" '$0 ~ "^## "v" " {f=1; next} /^## / {f=0} f' desktop/CHANGELOG.md > notes.md
           [ -s notes.md ] || { echo "::error::no notes for $V in desktop/CHANGELOG.md"; exit 1; }
       - name: Publish
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           tag_name: ${{ env.TAG }}
           name: cutroom desktop ${{ env.V }}

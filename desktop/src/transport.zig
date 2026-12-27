@@ -4,6 +4,7 @@
 //! certificate store.
 
 const std = @import("std");
+const watchdog = @import("watchdog.zig");
 
 pub const user_agent = "cutroom-desktop/" ++ version;
 pub const version = "0.2.0";
@@ -25,6 +26,8 @@ pub const Request = struct {
     /// Sent as `Range` ("bytes=0-65535"): only part of a file is wanted.
     range: ?[]const u8 = null,
     max_response: usize = default_max_response,
+    /// How long the server may think before its answer starts.
+    reply_limit_ms: i64 = 30_000,
 };
 
 pub const Response = struct {
@@ -41,7 +44,7 @@ pub const Response = struct {
 /// and is never reported as a network problem.
 pub const Error = error{
     OutOfMemory,
-    /// DNS, connect, reset or a broken stream.
+    /// DNS, connect, reset, a broken stream, or nothing moving for too long.
     NetworkFailure,
     /// The certificate was not accepted or the handshake failed.
     TlsFailure,
@@ -61,6 +64,7 @@ pub const Transport = struct {
 /// The real network. One shared client: its connection pool is thread safe.
 pub const StdTransport = struct {
     client: std.http.Client,
+    limits: watchdog.Limits = .{},
 
     pub fn init(gpa: std.mem.Allocator, io: std.Io) StdTransport {
         return .{ .client = .{ .allocator = gpa, .io = io } };
@@ -77,6 +81,15 @@ pub const StdTransport = struct {
     fn send(ctx: *anyopaque, gpa: std.mem.Allocator, req: Request) Error!Response {
         const self: *StdTransport = @ptrCast(@alignCast(ctx));
         const uri = std.Uri.parse(req.url) catch return error.InvalidUrl;
+        var dog: watchdog.Watchdog = .{ .io = self.client.io };
+        return dog.run(self.limits.connect_ms, Error!Response, exchange, .{ self, &dog, gpa, uri, req }) catch |err| switch (err) {
+            error.OutOfMemory => error.OutOfMemory,
+            // Nothing cancels a JSON call; it can only stall.
+            error.Stalled, error.Cancelled => error.NetworkFailure,
+        };
+    }
+
+    fn exchange(self: *StdTransport, dog: *watchdog.Watchdog, gpa: std.mem.Allocator, uri: std.Uri, req: Request) Error!Response {
         const range_header = [_]std.http.Header{.{ .name = "Range", .value = req.range orelse "" }};
         var http_req = self.client.request(req.method, uri, .{
             // A redirect that drops the body would silently turn a POST into
@@ -92,6 +105,7 @@ pub const StdTransport = struct {
         }) catch |err| return mapError(err);
         defer http_req.deinit();
 
+        dog.step(self.limits.idle_ms);
         if (req.body) |body| {
             http_req.transfer_encoding = .{ .content_length = body.len };
             var bw = http_req.sendBodyUnflushed(&.{}) catch |err| return mapError(err);
@@ -102,17 +116,27 @@ pub const StdTransport = struct {
             http_req.sendBodiless() catch |err| return mapError(err);
         }
 
+        dog.step(req.reply_limit_ms);
         var redirect_buf: [2048]u8 = undefined;
         var response = http_req.receiveHead(&redirect_buf) catch |err| return mapError(err);
         const status: u16 = @intFromEnum(response.head.status);
+
+        dog.step(self.limits.idle_ms);
         var transfer_buf: [4096]u8 = undefined;
         const reader = response.reader(&transfer_buf);
-        const body = reader.allocRemaining(gpa, .limited(req.max_response)) catch |err| switch (err) {
-            error.OutOfMemory => return error.OutOfMemory,
-            error.StreamTooLong => return error.ResponseTooLarge,
-            error.ReadFailed => return mapError(response.bodyErr() orelse error.ReadFailed),
-        };
-        return .{ .status = status, .body = body };
+        var body: std.ArrayList(u8) = .empty;
+        errdefer body.deinit(gpa);
+        while (true) {
+            const piece = reader.peekGreedy(1) catch |err| switch (err) {
+                error.EndOfStream => break,
+                error.ReadFailed => return mapError(response.bodyErr() orelse error.ReadFailed),
+            };
+            if (piece.len > req.max_response - body.items.len) return error.ResponseTooLarge;
+            try body.appendSlice(gpa, piece);
+            reader.toss(piece.len);
+            dog.moved();
+        }
+        return .{ .status = status, .body = try body.toOwnedSlice(gpa) };
     }
 };
 

@@ -39,8 +39,10 @@ function updateErrorText(error) {
     RenameFailed: "the app file couldn't be replaced (check that its folder is writable)",
     RestartFailed: "the app couldn't restart itself",
   };
-  for (const [key, text] of Object.entries(known)) if (name.includes(key) || raw.includes(key)) return text;
-  if (/Connection|Network|HostName|Tls|Certificate/i.test(name)) return "the release server couldn't be reached. Check your connection";
+  for (const [key, text] of Object.entries(known))
+    if (name.includes(key) || raw.includes(key)) return text;
+  if (/Connection|Network|HostName|Tls|Certificate/i.test(name))
+    return "the release server couldn't be reached. Check your connection";
   return raw;
 }
 
@@ -109,7 +111,9 @@ export async function runUpdate() {
   }
   if (!upd.version || upd.busy) return;
   if (!upd.info || upd.info.mode !== "install") {
-    openInBrowser(upd.info ? upd.info.releases : "https://github.com/highercomve/lawn/releases/latest");
+    openInBrowser(
+      upd.info ? upd.info.releases : "https://github.com/highercomve/lawn/releases/latest",
+    );
     changed("Install it with your package manager, or download it from the release page.");
     return;
   }

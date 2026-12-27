@@ -129,11 +129,17 @@ pub const Session = struct {
     state: std.Io.Mutex = .init,
     /// Serializes token refreshes so concurrent callers share one round trip.
     refresh_gate: std.Io.Mutex = .init,
+    /// Held while the saved token and the one in memory change together.
+    account_gate: std.Io.Mutex = .init,
     phase: Phase = .signed_out,
     refresh_token: ?[]u8 = null,
     access_token: ?[]u8 = null,
     expires_at_ms: i64 = 0,
     user: ?OwnedUser = null,
+    /// Who was signed in before the last sign-out, to recognise them when they return.
+    last_user: ?OwnedUser = null,
+    /// Goes up when someone else signs in, so work can be tied to the account it was started with.
+    account: u32 = 0,
     note: ?[]u8 = null,
     link: ?Link = null,
 
@@ -146,6 +152,7 @@ pub const Session = struct {
         freeSecret(s.gpa, &s.refresh_token);
         freeSecret(s.gpa, &s.access_token);
         if (s.user) |u| u.deinit(s.gpa);
+        if (s.last_user) |u| u.deinit(s.gpa);
         if (s.note) |n| s.gpa.free(n);
         if (s.link) |l| {
             std.crypto.secureZero(u8, l.device_code);
@@ -224,6 +231,20 @@ pub const Session = struct {
         s.state.lockUncancelable(s.io);
         defer s.state.unlock(s.io);
         return s.phase == .signed_in;
+    }
+
+    /// The account in use, or the last one while signed out. The same person
+    /// signing in again keeps the number; anyone else gets a new one.
+    pub fn accountNumber(s: *Session) u32 {
+        s.state.lockUncancelable(s.io);
+        defer s.state.unlock(s.io);
+        return s.account;
+    }
+
+    /// Needs `state`. An account whose email isn't known is taken for another one.
+    fn isSameUserLocked(s: *const Session, user: OwnedUser) bool {
+        const known = s.user orelse s.last_user orelse return false;
+        return known.email.len > 0 and std.mem.eql(u8, known.email, user.email);
     }
 
     fn now(s: *const Session) i64 {
@@ -362,17 +383,19 @@ pub const Session = struct {
             .picture_url = if (w.user.pictureUrl) |p| try a.dupe(u8, p) else null,
         };
 
-        token_store.save(s.io, s.dir, token) catch |err| {
-            std.log.warn("session: couldn't save the sign-in ({s})", .{@errorName(err)});
-            return error.StorageUnavailable;
-        };
-
         {
+            s.account_gate.lockUncancelable(s.io);
+            defer s.account_gate.unlock(s.io);
+            token_store.save(s.io, s.dir, token) catch |err| {
+                std.log.warn("session: couldn't save the sign-in ({s})", .{@errorName(err)});
+                return error.StorageUnavailable;
+            };
             s.state.lockUncancelable(s.io);
             defer s.state.unlock(s.io);
             replaceSecret(s.gpa, &s.refresh_token, token);
             freeSecret(s.gpa, &s.access_token);
             s.expires_at_ms = 0;
+            if (!s.isSameUserLocked(user)) s.account += 1;
             if (s.user) |old| old.deinit(s.gpa);
             s.user = user;
             s.phase = .signed_in;
@@ -405,23 +428,30 @@ pub const Session = struct {
     // ----------------------------------------------------------- tokens
 
     /// A valid access token, renewed first if it is missing or about to
-    /// expire. Free with `freeToken`.
-    pub fn accessToken(s: *Session) Error![]u8 {
+    /// expire. Free with `freeToken`. With `account`, only while that account
+    /// is the one signed in.
+    pub fn accessToken(s: *Session, account: ?u32) Error![]u8 {
         {
             s.state.lockUncancelable(s.io);
             defer s.state.unlock(s.io);
             if (s.phase != .signed_in) return if (s.phase == .storage_error) error.StorageUnavailable else error.NotSignedIn;
+            if (!s.isAccountLocked(account)) return error.NotSignedIn;
             if (s.access_token) |t| {
                 if (s.now() < s.expires_at_ms - refresh_margin_ms) return try s.gpa.dupe(u8, t);
             }
         }
-        return s.refresh(null);
+        return s.refresh(null, account);
+    }
+
+    /// Needs `state`.
+    fn isAccountLocked(s: *const Session, account: ?u32) bool {
+        return if (account) |wanted| wanted == s.account else true;
     }
 
     /// Renew after the server rejected `stale` with 401. If another caller
     /// already renewed, their token is returned without a request.
-    pub fn renewAfterRejection(s: *Session, stale: []const u8) Error![]u8 {
-        return s.refresh(stale);
+    pub fn renewAfterRejection(s: *Session, stale: []const u8, account: ?u32) Error![]u8 {
+        return s.refresh(stale, account);
     }
 
     pub fn freeToken(s: *Session, token: []u8) void {
@@ -429,7 +459,7 @@ pub const Session = struct {
         s.gpa.free(token);
     }
 
-    fn refresh(s: *Session, stale: ?[]const u8) Error![]u8 {
+    fn refresh(s: *Session, stale: ?[]const u8, account: ?u32) Error![]u8 {
         s.refresh_gate.lockUncancelable(s.io);
         defer s.refresh_gate.unlock(s.io);
 
@@ -437,6 +467,7 @@ pub const Session = struct {
             s.state.lockUncancelable(s.io);
             defer s.state.unlock(s.io);
             if (s.phase != .signed_in) return if (s.phase == .storage_error) error.StorageUnavailable else error.NotSignedIn;
+            if (!s.isAccountLocked(account)) return error.NotSignedIn;
             if (s.access_token) |t| {
                 const fresh = s.now() < s.expires_at_ms - refresh_margin_ms;
                 const changed = if (stale) |old| !std.mem.eql(u8, old, t) else true;
@@ -464,7 +495,7 @@ pub const Session = struct {
         }
 
         if (resp.status == 401) {
-            try s.forgetLocally(.signed_out_by_server);
+            try s.forgetLocally(.signed_out_by_server, refresh_token);
             return error.SignedOutByServer;
         }
         if (resp.status != 200) return error.ServerUnavailable;
@@ -497,6 +528,9 @@ pub const Session = struct {
 
         s.state.lockUncancelable(s.io);
         defer s.state.unlock(s.io);
+        // Signed out, or in as someone else, while the server was answering:
+        // this token belongs to an account the app no longer uses.
+        if (!s.usesTokenLocked(refresh_token)) return error.NotSignedIn;
         replaceSecret(s.gpa, &s.access_token, access);
         s.expires_at_ms = s.now() + @as(i64, w.expiresIn) * std.time.ms_per_s;
         if (user) |u| {
@@ -510,7 +544,29 @@ pub const Session = struct {
 
     /// Drop the session on this computer: delete the stored token first (so a
     /// failure leaves the app signed in and says so), then forget it in memory.
-    fn forgetLocally(s: *Session, change: Change) Error!void {
+    /// With `only`, does nothing when the session uses another refresh token.
+    fn forgetLocally(s: *Session, change: Change, only: ?[]const u8) Error!void {
+        {
+            s.account_gate.lockUncancelable(s.io);
+            defer s.account_gate.unlock(s.io);
+            if (only) |token| {
+                s.state.lockUncancelable(s.io);
+                defer s.state.unlock(s.io);
+                if (!s.usesTokenLocked(token)) return error.NotSignedIn;
+            }
+            try s.dropAccount(change);
+        }
+        s.notify(change);
+    }
+
+    /// Needs `state`.
+    fn usesTokenLocked(s: *const Session, refresh_token: []const u8) bool {
+        const current = s.refresh_token orelse return false;
+        return std.mem.eql(u8, current, refresh_token);
+    }
+
+    /// Needs `account_gate`.
+    fn dropAccount(s: *Session, change: Change) Error!void {
         token_store.clear(s.io, s.dir) catch |err| {
             std.log.warn("session: couldn't delete the saved sign-in ({s})", .{@errorName(err)});
             if (change == .signed_out_by_server) {
@@ -524,13 +580,15 @@ pub const Session = struct {
             freeSecret(s.gpa, &s.refresh_token);
             freeSecret(s.gpa, &s.access_token);
             s.expires_at_ms = 0;
-            if (s.user) |u| u.deinit(s.gpa);
+            if (s.user) |u| {
+                if (s.last_user) |old| old.deinit(s.gpa);
+                s.last_user = u;
+            }
             s.user = null;
             s.phase = .signed_out;
             const msg: ?[]const u8 = if (change == .signed_out_by_server) describe(error.SignedOutByServer) else null;
             s.setNoteLocked(msg) catch {};
         }
-        s.notify(change);
     }
 
     pub const SignOutResult = struct {
@@ -557,7 +615,7 @@ pub const Session = struct {
                 else => false,
             };
         }
-        try s.forgetLocally(.signed_out);
+        try s.forgetLocally(.signed_out, null);
         return .{ .revoked_on_server = revoked };
     }
 
@@ -637,7 +695,12 @@ pub fn validBaseUrl(url: []const u8) bool {
 
 /// Whether `url` is on `origin` and plain enough to hand to the system browser.
 pub fn isOpenableUrl(url: []const u8, origin: []const u8) bool {
-    if (!urlHasOrigin(url, origin)) return false;
+    return urlHasOrigin(url, origin) and isPlainUrl(url);
+}
+
+/// Whether `url` has no character that means something to a shell or a desktop
+/// launcher: no control characters, spaces, quotes, backslashes or angle brackets.
+pub fn isPlainUrl(url: []const u8) bool {
     for (url) |c| {
         if (c <= 0x20 or c == 0x7f or c == '\\' or c == '"' or c == '\'' or c == '<' or c == '>') return false;
     }
@@ -790,7 +853,7 @@ test "tokens: refreshed on first use, reused while fresh, renewed near expiry" {
     try s.load();
     try testing.expect(s.isSignedIn());
 
-    const t1 = try s.accessToken();
+    const t1 = try s.accessToken(null);
     defer s.freeToken(t1);
     try testing.expectEqualStrings("access.jwt.one", t1);
     try testing.expectEqual(@as(usize, 1), mock.calls());
@@ -798,14 +861,14 @@ test "tokens: refreshed on first use, reused while fresh, renewed near expiry" {
 
     // Still fresh 10 minutes later: no request.
     clock += 10 * 60 * 1000;
-    const t2 = try s.accessToken();
+    const t2 = try s.accessToken(null);
     defer s.freeToken(t2);
     try testing.expectEqualStrings("access.jwt.one", t2);
     try testing.expectEqual(@as(usize, 1), mock.calls());
 
     // Inside the two-minute margin before expiry: renewed.
     clock += 49 * 60 * 1000;
-    const t3 = try s.accessToken();
+    const t3 = try s.accessToken(null);
     defer s.freeToken(t3);
     try testing.expectEqualStrings("access.jwt.two", t3);
     try testing.expectEqual(@as(usize, 2), mock.calls());
@@ -825,18 +888,107 @@ test "tokens: renewing after a 401 skips the request when someone else renewed" 
     defer s.deinit();
     try s.load();
 
-    const first = try s.accessToken();
+    const first = try s.accessToken(null);
     defer s.freeToken(first);
     // The server rejected `first`: one renewal.
-    const second = try s.renewAfterRejection(first);
+    const second = try s.renewAfterRejection(first, null);
     defer s.freeToken(second);
     try testing.expectEqualStrings("access.jwt.two", second);
     try testing.expectEqual(@as(usize, 2), mock.calls());
     // A second caller whose copy of `first` was also rejected reuses the new token.
-    const third = try s.renewAfterRejection(first);
+    const third = try s.renewAfterRejection(first, null);
     defer s.freeToken(third);
     try testing.expectEqualStrings("access.jwt.two", third);
     try testing.expectEqual(@as(usize, 2), mock.calls());
+}
+
+/// Answers `/token` only after the person has signed in as someone else.
+const SwitchingTransport = struct {
+    session: *Session = undefined,
+    token_status: u16,
+    new_refresh: []const u8,
+
+    fn transport(t: *SwitchingTransport) Transport {
+        return .{ .ctx = t, .sendFn = send };
+    }
+
+    fn send(ctx: *anyopaque, gpa: Allocator, req: transport_mod.Request) transport_mod.Error!transport_mod.Response {
+        const t: *SwitchingTransport = @ptrCast(@alignCast(ctx));
+        if (std.mem.endsWith(u8, req.url, "/link/poll")) {
+            return .{ .status = 200, .body = try std.fmt.allocPrint(gpa, "{{\"status\":\"approved\",\"refreshToken\":\"{s}\",\"user\":{{\"name\":\"Other\"}}}}", .{t.new_refresh}) };
+        }
+        if (std.mem.endsWith(u8, req.url, "/link/start")) return .{ .status = 200, .body = try gpa.dupe(u8, start_reply) };
+        var arena: std.heap.ArenaAllocator = .init(gpa);
+        defer arena.deinit();
+        _ = t.session.startLink(arena.allocator(), "d") catch return error.NetworkFailure;
+        _ = t.session.pollLink(arena.allocator()) catch return error.NetworkFailure;
+        return .{ .status = t.token_status, .body = try gpa.dupe(u8, token_reply) };
+    }
+};
+
+test "tokens: a renewal answered after a change of account leaves the new account alone" {
+    const other_refresh = "b3RoZXItcmVmcmVzaC10b2tlbi1mb3ItdGVzdHMtMDEyMzQ1Ng";
+    for ([_]u16{ 200, 401 }) |status| {
+        var tmp = testing.tmpDir(.{});
+        defer tmp.cleanup();
+        try token_store.save(testing.io, tmp.dir, fake_refresh);
+        var net: SwitchingTransport = .{ .token_status = status, .new_refresh = other_refresh };
+        var s = try Session.init(testing.allocator, testing.io, net.transport(), base, tmp.dir);
+        defer s.deinit();
+        net.session = &s;
+        try s.load();
+
+        try testing.expectError(error.NotSignedIn, s.accessToken(null));
+        // The old account's token wasn't kept, and the new sign-in is intact.
+        try testing.expect(s.access_token == null);
+        try testing.expect(s.isSignedIn());
+        try testing.expectEqualStrings("Other", s.user.?.name);
+        const saved = (try token_store.load(testing.allocator, testing.io, tmp.dir)).?;
+        defer testing.allocator.free(saved);
+        try testing.expectEqualStrings(other_refresh, saved);
+    }
+}
+
+test "the account number stays for the same person and changes for anyone else" {
+    const cases = [_]struct { before: []const u8, after: []const u8, same: bool }{
+        .{ .before = "s@example.com", .after = "s@example.com", .same = true },
+        .{ .before = "s@example.com", .after = "other@example.com", .same = false },
+        // Unknown isn't the same as equal.
+        .{ .before = "", .after = "", .same = false },
+    };
+    for (cases) |c| {
+        var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+        defer arena.deinit();
+        const a = arena.allocator();
+        var tmp = testing.tmpDir(.{});
+        defer tmp.cleanup();
+        try token_store.save(testing.io, tmp.dir, fake_refresh);
+        var mock: Mock = .init(testing.allocator, &.{
+            .{ .body = try std.fmt.allocPrint(a, "{{\"accessToken\":\"one\",\"user\":{{\"email\":\"{s}\"}}}}", .{c.before}) },
+            .{ .status = 204 },
+            .{ .body = start_reply },
+            .{ .body = try std.fmt.allocPrint(a, "{{\"status\":\"approved\",\"refreshToken\":\"{s}\",\"user\":{{\"email\":\"{s}\"}}}}", .{ fake_refresh, c.after }) },
+            .{ .body = token_reply },
+        });
+        defer mock.deinit();
+        const clock: i64 = 0;
+        var s = try testSession(&mock, tmp.dir, &clock);
+        defer s.deinit();
+        try s.load();
+        const before = s.accountNumber();
+        s.freeToken(try s.accessToken(before));
+        _ = try s.signOut();
+        try testing.expectEqual(before, s.accountNumber());
+        _ = try s.startLink(a, "test");
+        try testing.expect(try s.pollLink(a) == .approved);
+        try testing.expectEqual(c.same, s.accountNumber() == before);
+        if (c.same) {
+            s.freeToken(try s.accessToken(before));
+        } else {
+            try testing.expectError(error.NotSignedIn, s.accessToken(before));
+            try testing.expectError(error.NotSignedIn, s.renewAfterRejection("one", before));
+        }
+    }
 }
 
 const ChangeLog = struct {
@@ -860,11 +1012,11 @@ test "tokens: 401 from /token signs out, deletes the file and tells the listener
     s.listener = .{ .ctx = &log, .onChange = ChangeLog.on };
     try s.load();
 
-    try testing.expectError(error.SignedOutByServer, s.accessToken());
+    try testing.expectError(error.SignedOutByServer, s.accessToken(null));
     try testing.expect(!s.isSignedIn());
     try testing.expectEqual(Change.signed_out_by_server, log.last.?);
     try testing.expect((try token_store.load(testing.allocator, testing.io, tmp.dir)) == null);
-    try testing.expectError(error.NotSignedIn, s.accessToken());
+    try testing.expectError(error.NotSignedIn, s.accessToken(null));
     try testing.expectEqual(@as(usize, 1), mock.calls());
 }
 
@@ -878,8 +1030,8 @@ test "tokens: a network failure keeps the session" {
     var s = try testSession(&mock, tmp.dir, &clock);
     defer s.deinit();
     try s.load();
-    try testing.expectError(error.NetworkFailure, s.accessToken());
-    try testing.expectError(error.ServerUnavailable, s.accessToken());
+    try testing.expectError(error.NetworkFailure, s.accessToken(null));
+    try testing.expectError(error.ServerUnavailable, s.accessToken(null));
     try testing.expect(s.isSignedIn());
     const still = (try token_store.load(testing.allocator, testing.io, tmp.dir)).?;
     testing.allocator.free(still);
