@@ -64,10 +64,29 @@ pub fn link(api: *api_mod.Api, a: Allocator, asset_id: []const u8) api_mod.CallE
         .fail => |msg| return .{ .fail = msg },
     };
     const found = parseLink(value) orelse return .{ .fail = unexpected_text };
+    if (!api.linkAllowed(found.url)) return .{ .fail = bad_link_text };
     return .{ .ok = found };
 }
 
+pub const Original = struct { url: []const u8, contentType: []const u8 };
+
+/// A review video's original, for another app to play from its link.
+pub fn originalLink(api: *api_mod.Api, a: Allocator, video_id: []const u8) api_mod.CallError!Result(Original) {
+    const value = switch (try api.run(a, .action, "videoActions:getOriginalPlaybackUrl", .{ .videoId = video_id })) {
+        .ok => |v| v,
+        .fail => |msg| return .{ .fail = msg },
+    };
+    if (value != .object) return .{ .fail = unexpected_text };
+    const url = value.object.get("url") orelse return .{ .fail = unexpected_text };
+    if (url != .string) return .{ .fail = unexpected_text };
+    if (!api.linkAllowed(url.string)) return .{ .fail = bad_link_text };
+    const content_type: ?std.json.Value = value.object.get("contentType");
+    const known = content_type != null and content_type.? == .string;
+    return .{ .ok = .{ .url = url.string, .contentType = if (known) content_type.?.string else "video/mp4" } };
+}
+
 const unexpected_text = "cutroom sent a reply this version of the app doesn't understand. Update the app and try again.";
+const bad_link_text = "The server sent an address this app can't use. Update the app and try again.";
 const too_large_text = "This picture is too large to show here. Open it in another app.";
 const not_shown_text = "The app can't show this kind of file. Open it in another app.";
 const not_text_text = "This file isn't plain text. Open it in another app.";
@@ -273,6 +292,35 @@ test "storage refusing the link is a failure for the page to show" {
     }, struct {
         fn run(api: *api_mod.Api, _: *Mock, a: Allocator) !void {
             try testing.expectEqualStrings(storage_text, (try fetch(api, a, "asset1")).fail);
+        }
+    }.run);
+}
+
+test "a link that isn't https is neither fetched nor handed to another app" {
+    for ([_][]const u8{ "http://storage.test/a", "file:///etc/passwd", "https://storage.test/a b", "javascript:alert(1)" }) |url| {
+        var buf: [300]u8 = undefined;
+        const asset = try std.fmt.bufPrint(&buf, "{{\"status\":\"success\",\"value\":{{\"url\":\"{s}\",\"filename\":\"a.txt\",\"kind\":\"text\",\"contentType\":\"text/plain\"}}}}", .{url});
+        try withApi(&.{ token_reply, .{ .body = asset }, .{ .body = asset } }, struct {
+            fn run(api: *api_mod.Api, mock: *Mock, a: Allocator) !void {
+                try testing.expectEqualStrings(bad_link_text, (try fetch(api, a, "asset1")).fail);
+                try testing.expectEqualStrings(bad_link_text, (try originalLink(api, a, "video1")).fail);
+                try testing.expectEqual(@as(usize, 3), mock.calls()); // the token and the two calls: nothing from storage
+            }
+        }.run);
+    }
+}
+
+test "the original's link comes with its type, or mp4" {
+    try withApi(&.{
+        token_reply,
+        .{ .body = "{\"status\":\"success\",\"value\":{\"url\":\"https://storage.test/v\",\"contentType\":\"video/quicktime\"}}" },
+        .{ .body = "{\"status\":\"success\",\"value\":{\"url\":\"https://storage.test/v\"}}" },
+        .{ .body = "{\"status\":\"success\",\"value\":{}}" },
+    }, struct {
+        fn run(api: *api_mod.Api, _: *Mock, a: Allocator) !void {
+            try testing.expectEqualStrings("video/quicktime", (try originalLink(api, a, "v")).ok.contentType);
+            try testing.expectEqualStrings("video/mp4", (try originalLink(api, a, "v")).ok.contentType);
+            try testing.expectEqualStrings(unexpected_text, (try originalLink(api, a, "v")).fail);
         }
     }.run);
 }

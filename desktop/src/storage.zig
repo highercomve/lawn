@@ -2,14 +2,23 @@
 //! (`projectAssetActions:begin`/`download`, `videoActions:signUploadParts`).
 //!
 //! Bytes move in 64 KiB steps so progress is smooth and a cancel is noticed
-//! within one step. URLs are credentials: they are never logged, and never
+//! within one step (or, when the connection stands still, by the watchdog's
+//! next look: see `watchdog.zig`). URLs are credentials: they are never logged, and never
 //! appear in an error that reaches the page.
 
 const std = @import("std");
 const transport = @import("transport.zig");
-const Allocator = std.mem.Allocator;
+const watchdog = @import("watchdog.zig");
 
 pub const chunk_bytes = 64 * 1024;
+
+pub const Limits = struct {
+    network: watchdog.Limits = .{},
+    /// How long storage may take to answer. After an upload that includes
+    /// sending what the system still holds in its own buffers, which a slow
+    /// line needs.
+    reply_ms: i64 = 2 * 60 * 1000,
+};
 
 /// How a transfer is watched and told about progress.
 pub const Control = struct {
@@ -66,6 +75,7 @@ pub const PutResult = struct {
 pub fn putRange(
     client: *std.http.Client,
     io: std.Io,
+    limits: Limits,
     url: []const u8,
     file: std.Io.File,
     offset: u64,
@@ -75,6 +85,33 @@ pub fn putRange(
 ) Error!PutResult {
     const uri = std.Uri.parse(url) catch return error.InvalidUrl;
     if (ctl.cancelled()) return error.Cancelled;
+    var dog = watch(io, ctl);
+    return dog.run(limits.network.connect_ms, Error!PutResult, putBytes, .{ client, &dog, limits, uri, file, offset, length, content_type, ctl }) catch |err| stopError(err);
+}
+
+fn watch(io: std.Io, ctl: Control) watchdog.Watchdog {
+    return .{ .io = io, .cancel_ctx = ctl.ctx, .cancelledFn = ctl.cancelledFn };
+}
+
+fn stopError(err: watchdog.Watchdog.Error) Error {
+    return switch (err) {
+        error.OutOfMemory => error.OutOfMemory,
+        error.Cancelled => error.Cancelled,
+        error.Stalled => error.NetworkFailure,
+    };
+}
+
+fn putBytes(
+    client: *std.http.Client,
+    dog: *watchdog.Watchdog,
+    limits: Limits,
+    uri: std.Uri,
+    file: std.Io.File,
+    offset: u64,
+    length: u64,
+    content_type: ?[]const u8,
+    ctl: Control,
+) Error!PutResult {
     var req = client.request(.PUT, uri, .{
         .redirect_behavior = .unhandled,
         .headers = .{
@@ -85,6 +122,7 @@ pub fn putRange(
     }) catch |err| return mapHttp(err);
     defer req.deinit();
     req.transfer_encoding = .{ .content_length = length };
+    dog.step(limits.network.idle_ms);
 
     var write_buf: [chunk_bytes]u8 = undefined;
     var body = req.sendBodyUnflushed(&write_buf) catch |err| return mapHttp(err);
@@ -98,7 +136,7 @@ pub fn putRange(
             return error.Cancelled;
         }
         const want: usize = @intCast(@min(length - sent, chunk.len));
-        const got = file.readPositional(io, &.{chunk[0..want]}, offset + sent) catch {
+        const got = file.readPositional(dog.io, &.{chunk[0..want]}, offset + sent) catch {
             ctl.progress(-@as(i64, @intCast(sent)));
             return error.FileUnreadable;
         };
@@ -111,6 +149,7 @@ pub fn putRange(
             break;
         };
         sent += got;
+        dog.moved();
         ctl.progress(@intCast(got));
     }
 
@@ -124,7 +163,13 @@ pub fn putRange(
     }
 
     // A server that rejects the request early (an expired signature) may close
-    // the connection while we are still sending: its answer is still worth reading.
+    // the connection while we are still sending: its answer is still worth
+    // reading, unless sending failed because we were told to stop.
+    if (dog.stopped()) {
+        ctl.progress(-@as(i64, @intCast(sent)));
+        return error.NetworkFailure;
+    }
+    dog.step(limits.reply_ms);
     var redirect_buf: [256]u8 = undefined;
     var response = req.receiveHead(&redirect_buf) catch |err| {
         ctl.progress(-@as(i64, @intCast(sent)));
@@ -159,6 +204,7 @@ pub fn putRange(
 pub fn getInto(
     client: *std.http.Client,
     io: std.Io,
+    limits: Limits,
     url: []const u8,
     file: std.Io.File,
     expected_size: u64,
@@ -166,6 +212,19 @@ pub fn getInto(
 ) Error!u16 {
     const uri = std.Uri.parse(url) catch return error.InvalidUrl;
     if (ctl.cancelled()) return error.Cancelled;
+    var dog = watch(io, ctl);
+    return dog.run(limits.network.connect_ms, Error!u16, getBytes, .{ client, &dog, limits, uri, file, expected_size, ctl }) catch |err| stopError(err);
+}
+
+fn getBytes(
+    client: *std.http.Client,
+    dog: *watchdog.Watchdog,
+    limits: Limits,
+    uri: std.Uri,
+    file: std.Io.File,
+    expected_size: u64,
+    ctl: Control,
+) Error!u16 {
     var req = client.request(.GET, uri, .{
         .redirect_behavior = .unhandled,
         .headers = .{
@@ -174,6 +233,7 @@ pub fn getInto(
         },
     }) catch |err| return mapHttp(err);
     defer req.deinit();
+    dog.step(limits.reply_ms);
     req.sendBodiless() catch |err| return mapHttp(err);
 
     var redirect_buf: [256]u8 = undefined;
@@ -183,33 +243,39 @@ pub fn getInto(
     if (response.head.content_length) |len| {
         if (len != expected_size) return error.SizeMismatch;
     }
+    dog.step(limits.network.idle_ms);
 
     var file_buf: [chunk_bytes]u8 = undefined;
     // Positional, so a retry that truncates the file starts again at byte 0.
-    var writer = file.writer(io, &file_buf);
+    var writer = file.writer(dog.io, &file_buf);
     var transfer_buf: [chunk_bytes]u8 = undefined;
     const reader = response.reader(&transfer_buf);
-    var chunk: [chunk_bytes]u8 = undefined;
     var received: u64 = 0;
     while (true) {
         if (ctl.cancelled()) {
             ctl.progress(-@as(i64, @intCast(received)));
             return error.Cancelled;
         }
-        const n = reader.readSliceShort(&chunk) catch {
-            ctl.progress(-@as(i64, @intCast(received)));
-            return mapHttp(response.bodyErr() orelse error.ReadFailed);
+        // Whatever has arrived, so a slow line counts as moving.
+        const piece = reader.peekGreedy(1) catch |err| switch (err) {
+            error.EndOfStream => break,
+            error.ReadFailed => {
+                ctl.progress(-@as(i64, @intCast(received)));
+                return mapHttp(response.bodyErr() orelse error.ReadFailed);
+            },
         };
-        if (n == 0) break;
+        const n = piece.len;
         if (received + n > expected_size) {
             ctl.progress(-@as(i64, @intCast(received)));
             return error.SizeMismatch;
         }
-        writer.interface.writeAll(chunk[0..n]) catch {
+        writer.interface.writeAll(piece) catch {
             ctl.progress(-@as(i64, @intCast(received)));
             return error.FileUnwritable;
         };
+        reader.toss(n);
         received += n;
+        dog.moved();
         ctl.progress(@intCast(n));
     }
     writer.interface.flush() catch {
@@ -264,6 +330,7 @@ pub const Backend = struct {
 /// The real thing: `std.http.Client`, TLS verified against the system roots.
 pub const StdBackend = struct {
     client: *std.http.Client,
+    limits: Limits = .{},
 
     pub fn backend(self: *StdBackend) Backend {
         return .{ .ctx = self, .putFn = put, .getFn = get };
@@ -271,25 +338,13 @@ pub const StdBackend = struct {
 
     fn put(ctx: *anyopaque, io: std.Io, url: []const u8, file: std.Io.File, offset: u64, length: u64, content_type: ?[]const u8, ctl: Control) Error!PutResult {
         const self: *StdBackend = @ptrCast(@alignCast(ctx));
-        return putRange(self.client, io, url, file, offset, length, content_type, ctl);
+        return putRange(self.client, io, self.limits, url, file, offset, length, content_type, ctl);
     }
     fn get(ctx: *anyopaque, io: std.Io, url: []const u8, file: std.Io.File, expected_size: u64, ctl: Control) Error!u16 {
         const self: *StdBackend = @ptrCast(@alignCast(ctx));
-        return getInto(self.client, io, url, file, expected_size, ctl);
+        return getInto(self.client, io, self.limits, url, file, expected_size, ctl);
     }
 };
-
-/// Only presigned URLs on https are followed.
-pub fn isHttps(url: []const u8) bool {
-    return std.ascii.startsWithIgnoreCase(url, "https://");
-}
-
-test "isHttps" {
-    try std.testing.expect(isHttps("https://bucket.s3.example/x?sig=1"));
-    try std.testing.expect(isHttps("HTTPS://x"));
-    try std.testing.expect(!isHttps("http://x"));
-    try std.testing.expect(!isHttps("file:///etc/passwd"));
-}
 
 test "every storage error has a message that says what to do" {
     inline for (@typeInfo(Error).error_set.?) |e| {

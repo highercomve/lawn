@@ -106,7 +106,10 @@ export function mountVideos(root, { projectId }) {
       "div.toolbar",
       h("button.btn.primary", { onclick: uploadCut }, "Upload a cut"),
       h("span.spacer"),
-      h("span.mono.muted", plural(model.videos.length, "video", "videos") + (model.done ? "" : "+")),
+      h(
+        "span.mono.muted",
+        plural(model.videos.length, "video", "videos") + (model.done ? "" : "+"),
+      ),
     );
   }
 
@@ -115,7 +118,12 @@ export function mountVideos(root, { projectId }) {
     if (!n) return null;
     return h(
       "div.notice." + n.kind,
-      h("p", n.text, n.link ? " " : null, n.link ? h("a", { href: n.link }, "See transfers") : null),
+      h(
+        "p",
+        n.text,
+        n.link ? " " : null,
+        n.link ? h("a", { href: n.link }, "See transfers") : null,
+      ),
       h(
         "button.btn.small",
         {

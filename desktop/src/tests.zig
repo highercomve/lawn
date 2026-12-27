@@ -17,6 +17,7 @@ test {
     _ = @import("localfiles.zig");
     _ = @import("storage.zig");
     _ = @import("api.zig");
-    _ = @import("transfers.zig");
+    _ = @import("transfers/tests.zig");
+    _ = @import("network_tests.zig");
     _ = @import("preview.zig");
 }

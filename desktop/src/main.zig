@@ -53,7 +53,7 @@ pub const Events = struct {
     auth: AuthView,
     /// A transfer's progress or state.
     transfer: transfers.View,
-    /// New notes arrived (the poller's `since` result), and how many are unread.
+    /// The poller found new notes (newest first), and how many are unread.
     inbox_new: struct { items: []const inbox.Item, unread: u32 },
     /// Whether the last inbox poll worked; `message` says what to do when it didn't.
     inbox_status: struct { ok: bool, message: []const u8 },
@@ -76,19 +76,12 @@ const State = struct {
     device_name: []u8,
     data_path: []const u8,
 
-    /// Downloads to open in another app when they finish: transfer id ->
-    /// the folder made for it and the file's type.
-    opening_mutex: std.Io.Mutex = .init,
-    opening: std.AutoHashMapUnmanaged(u32, Opening) = .empty,
-
-    notes_mutex: std.Io.Mutex = .init,
-    tracker: inbox.Tracker = .{},
+    inbox: inbox.Follower,
+    /// The poller's thread only.
     last_poll_ok: bool = true,
     poll_now: std.atomic.Value(bool) = .init(true),
     stop: std.atomic.Value(bool) = .init(false),
 };
-
-const Opening = struct { dir: []u8, mime: []u8 };
 
 var state: ?*State = null;
 var startup_problem: ?[]const u8 = null;
@@ -114,6 +107,8 @@ fn authView(a: std.mem.Allocator, s: *State) std.mem.Allocator.Error!AuthView {
 /// The session changed: tell the page, and start polling right away when signed in.
 fn onAuthChange(ctx: ?*anyopaque, change: session_mod.Change) void {
     const s: *State = @ptrCast(@alignCast(ctx.?));
+    // Before the page hears of it and asks for the list.
+    if (change == .signed_in) s.manager.dropOtherAccounts();
     var arena: std.heap.ArenaAllocator = .init(gpa);
     defer arena.deinit();
     if (authView(arena.allocator(), s)) |view| events.emit(.auth, view) else |_| {}
@@ -121,55 +116,60 @@ fn onAuthChange(ctx: ?*anyopaque, change: session_mod.Change) void {
         s.poll_now.store(true, .release);
     } else {
         s.manager.cancelAll();
-        s.notes_mutex.lockUncancelable(s.io);
-        s.tracker = .{};
-        s.notes_mutex.unlock(s.io);
+        s.inbox.reset();
         oriel.App.runOnMain(@as(u32, 0), applyTray);
     }
 }
 
 fn emitTransfer(_: ?*anyopaque, view: *const transfers.View) void {
     events.emit(.transfer, view.*);
-    const finished = std.mem.eql(u8, view.status, "done") or std.mem.eql(u8, view.status, "failed") or std.mem.eql(u8, view.status, "cancelled");
-    if (finished) if (state) |s| finishOpening(s, view.id, std.mem.eql(u8, view.status, "done"));
 }
 
 /// A download made to open a file finished: open what it saved.
-fn finishOpening(s: *State, id: u32, done: bool) void {
-    s.opening_mutex.lockUncancelable(s.io);
-    const entry = s.opening.fetchRemove(id);
-    s.opening_mutex.unlock(s.io);
-    const o = (entry orelse return).value;
-    defer gpa.free(o.mime);
-    defer gpa.free(o.dir);
-    if (!done) return;
-    const path = onlyFileIn(s.io, o.dir) catch |err| {
+fn openDownloaded(_: ?*anyopaque, dir: []const u8, mime: []const u8) void {
+    const path = onlyFileIn(main_io, dir) catch |err| {
         log.warn("the copy to open isn't there: {s}", .{@errorName(err)});
         return;
     };
-    const mime = gpa.dupeZ(u8, o.mime) catch {
-        gpa.free(path);
-        return;
-    };
-    oriel.App.runOnMain(OpenTask{ .path = path, .mime = mime }, openOnMain);
+    defer gpa.free(path);
+    launch(.path, path, mime) catch log.warn("couldn't open the copy: out of memory", .{});
 }
 
-const OpenTask = struct { path: [:0]u8, mime: [:0]u8 };
+/// Something to open in another app. Oriel does that on the main thread only,
+/// so the strings are the task's own.
+const LaunchTask = struct {
+    kind: Kind,
+    target: [:0]u8,
+    mime: [:0]u8,
 
-fn openOnMain(t: OpenTask) void {
-    defer gpa.free(t.path);
+    const Kind = enum { path, link };
+};
+
+/// Opens a local path or a link in the computer's app for `mime`. Any thread.
+fn launch(kind: LaunchTask.Kind, target: []const u8, mime: []const u8) std.mem.Allocator.Error!void {
+    const target_z = try gpa.dupeZ(u8, target);
+    errdefer gpa.free(target_z);
+    const mime_z = try gpa.dupeZ(u8, mime);
+    oriel.App.runOnMain(LaunchTask{ .kind = kind, .target = target_z, .mime = mime_z }, launchOnMain);
+}
+
+fn launchOnMain(t: LaunchTask) void {
+    defer gpa.free(t.target);
     defer gpa.free(t.mime);
-    oriel.App.openPath(t.path, t.mime);
+    switch (t.kind) {
+        .path => oriel.App.openPath(t.target, t.mime),
+        .link => oriel.App.openExternalAs(t.target, t.mime),
+    }
 }
 
 /// The file a single download wrote into its own new folder.
-fn onlyFileIn(io: std.Io, dir_path: []const u8) ![:0]u8 {
+fn onlyFileIn(io: std.Io, dir_path: []const u8) ![]u8 {
     var dir = try std.Io.Dir.cwd().openDir(io, dir_path, .{ .iterate = true });
     defer dir.close(io);
     var it = dir.iterate();
     while (try it.next(io)) |entry| {
         if (entry.kind != .file) continue;
-        return std.fs.path.joinZ(gpa, &.{ dir_path, entry.name });
+        return std.fs.path.join(gpa, &.{ dir_path, entry.name });
     }
     return error.FileNotFound;
 }
@@ -225,9 +225,9 @@ pub const Commands = struct {
     /// Everything that waits on the network, a dialog or the disk runs on the
     /// worker pool; the rest only reads memory.
     pub const async_commands = .{
-        "signin_start", "signin_poll", "signout",    "convex_call",  "inbox_refresh",
-        "pick_folder",  "pick_file",   "pick_video", "upload_video", "transfer_clear",
-        "update_info",
+        "signin_start",  "signin_poll", "signout",    "convex_call",  "inbox_refresh",
+        "pick_folder",   "pick_file",   "pick_video", "upload_video", "transfer_clear",
+        "asset_preview", "open_asset",  "open_video", "update_info",
     } ++ updates.Updater.async_commands;
 
     // ------------------------------------------------------------- updates
@@ -357,8 +357,8 @@ pub const Commands = struct {
 
     // --------------------------------------------------------------- inbox
 
-    /// The open notes from other people, newest first. Showing them also moves
-    /// the poller's baseline, so they aren't announced a second time.
+    /// The open notes from other people, newest first. The poller doesn't
+    /// announce the ones shown here a second time.
     pub fn inbox_refresh(a: std.mem.Allocator) ![]const inbox.Item {
         const s = try ready();
         const result = s.api.run(a, .query, "comments:inbox", .{ .limit = inbox.page_size }) catch |err| return fail("{s}", .{api_mod.describe(err)});
@@ -370,18 +370,14 @@ pub const Commands = struct {
             error.OutOfMemory => fail("cutroom ran out of memory. Close other programs and try again.", .{}),
             error.MalformedResponse => fail("cutroom sent an inbox this version of the app doesn't understand. Update the app and try again.", .{}),
         };
-        s.notes_mutex.lockUncancelable(s.io);
-        s.tracker.advance(items);
-        s.notes_mutex.unlock(s.io);
+        s.inbox.show(items);
         return items;
     }
 
     /// The person is looking at the inbox: nothing is unread.
     pub fn inbox_mark_read() void {
         const s = state orelse return;
-        s.notes_mutex.lockUncancelable(s.io);
-        s.tracker.markRead();
-        s.notes_mutex.unlock(s.io);
+        s.inbox.markRead();
         oriel.App.runOnMain(@as(u32, 0), applyTray);
     }
 
@@ -454,7 +450,7 @@ pub const Commands = struct {
     pub fn download_file(args: struct { projectId: []const u8, assetId: []const u8, filename: []const u8, size: u64, dest: []const u8 }) !u32 {
         const s = try ready();
         if (!std.fs.path.isAbsolute(args.dest)) return fail("Pick a folder to download into.", .{});
-        return s.manager.startDownloadFile(args.projectId, args.assetId, args.filename, args.size, args.dest) catch return fail("cutroom ran out of memory. Close other programs and try again.", .{});
+        return s.manager.startDownloadFile(args.projectId, args.assetId, args.filename, args.size, args.dest, null) catch return fail("cutroom ran out of memory. Close other programs and try again.", .{});
     }
 
     pub fn transfer_list(a: std.mem.Allocator) ![]transfers.View {
@@ -514,27 +510,15 @@ pub const Commands = struct {
             .fail => |msg| return fail("{s}", .{msg}),
         };
         if (builtin.os.tag == .linux and preview.streamable(found.kind)) {
-            oriel.App.openExternalAs(try a.dupeZ(u8, found.url), try a.dupeZ(u8, found.contentType));
+            try launch(.link, found.url, found.contentType);
             return .{ .mode = "stream", .id = null };
         }
 
         const stamp = std.Io.Clock.real.now(main_io).toMilliseconds();
         const leaf = try std.fmt.allocPrint(a, "{s}-{d}", .{ args.assetId, stamp });
-        const dir = try std.fs.path.join(gpa, &.{ s.data_path, open_dir_name, leaf });
-        errdefer gpa.free(dir);
+        const dir = try std.fs.path.join(a, &.{ s.data_path, open_dir_name, leaf });
         std.Io.Dir.cwd().createDirPath(main_io, dir) catch return fail("The app couldn't make a folder for the copy in {s}. Check that its data folder can be written.", .{s.data_path});
-        const mime = try gpa.dupe(u8, found.contentType);
-        errdefer gpa.free(mime);
-
-        // Registered once the job exists. The lock isn't held while it starts:
-        // a job that fails at once reports from this thread, and its report
-        // takes the same lock. A download can't finish before this runs (it
-        // first asks cutroom for a link), so nothing is missed.
-        const id = s.manager.startDownloadFile(args.projectId, args.assetId, args.filename, args.size, dir) catch
-            return fail("cutroom ran out of memory. Close other programs and try again.", .{});
-        s.opening_mutex.lockUncancelable(s.io);
-        defer s.opening_mutex.unlock(s.io);
-        s.opening.put(gpa, id, .{ .dir = dir, .mime = mime }) catch
+        const id = s.manager.startDownloadFile(args.projectId, args.assetId, args.filename, args.size, dir, found.contentType) catch
             return fail("cutroom ran out of memory. Close other programs and try again.", .{});
         return .{ .mode = "download", .id = id };
     }
@@ -545,16 +529,11 @@ pub const Commands = struct {
     pub fn open_video(a: std.mem.Allocator, args: struct { videoId: []const u8 }) !void {
         if (builtin.os.tag != .linux) return fail("Opening a review video in another app isn't available on this system yet.", .{});
         const s = try ready();
-        const result = s.api.run(a, .action, "videoActions:getOriginalPlaybackUrl", .{ .videoId = args.videoId }) catch |err| return fail("{s}", .{api_mod.describe(err)});
-        const value = switch (result) {
-            .ok => |v| v,
+        const found = switch (preview.originalLink(&s.api, a, args.videoId) catch |err| return fail("{s}", .{api_mod.describe(err)})) {
+            .ok => |l| l,
             .fail => |msg| return fail("{s}", .{msg}),
         };
-        const url = if (value == .object) value.object.get("url") else null;
-        const ct = if (value == .object) value.object.get("contentType") else null;
-        if (url == null or url.? != .string) return fail("{s}", .{api_mod.describe(error.MalformedResponse)});
-        const mime: []const u8 = if (ct != null and ct.? == .string) ct.?.string else "video/mp4";
-        oriel.App.openExternalAs(try a.dupeZ(u8, url.?.string), try a.dupeZ(u8, mime));
+        try launch(.link, found.url, found.contentType);
     }
 
     // ------------------------------------------------------------- browser
@@ -626,9 +605,7 @@ fn applyTray(_: u32) void {
     if (comptime !oriel.tray.available) return;
     const t = tray orelse return;
     const s = state orelse return;
-    s.notes_mutex.lockUncancelable(s.io);
-    const unread = s.tracker.unread;
-    s.notes_mutex.unlock(s.io);
+    const unread = s.inbox.unreadCount();
 
     var tip: [96]u8 = undefined;
     var label: [64]u8 = undefined;
@@ -695,55 +672,30 @@ fn pollerMain(s: *State) void {
 }
 
 fn setPollStatus(s: *State, ok: bool, message: []const u8) void {
-    s.notes_mutex.lockUncancelable(s.io);
     const changed = s.last_poll_ok != ok;
     s.last_poll_ok = ok;
-    s.notes_mutex.unlock(s.io);
     if (changed or !ok) events.emit(.inbox_status, .{ .ok = ok, .message = message });
 }
 
 fn pollOnce(s: *State) void {
     var arena: std.heap.ArenaAllocator = .init(gpa);
     defer arena.deinit();
-    const a = arena.allocator();
 
-    s.notes_mutex.lockUncancelable(s.io);
-    const since = s.tracker.since();
-    s.notes_mutex.unlock(s.io);
+    const poll = s.inbox.poll(arena.allocator());
+    if (poll.problem) |problem| {
+        var buf: [240]u8 = undefined;
+        const text = std.fmt.bufPrint(&buf, "{s} Retrying in {d} s.", .{ problem, inbox.poll_interval_seconds }) catch problem;
+        setPollStatus(s, false, text);
+    } else {
+        setPollStatus(s, true, "");
+    }
+    if (poll.new.len == 0) return;
 
-    const result = (if (since) |t|
-        s.api.run(a, .query, "comments:inbox", .{ .limit = inbox.page_size, .since = t })
-    else
-        s.api.run(a, .query, "comments:inbox", .{ .limit = inbox.page_size })) catch |err| {
-        var buf: [160]u8 = undefined;
-        const text = std.fmt.bufPrint(&buf, "{s} Retrying in {d} s.", .{ api_mod.describe(err), inbox.poll_interval_seconds }) catch api_mod.describe(err);
-        return setPollStatus(s, false, text);
-    };
-    const value = switch (result) {
-        .ok => |v| v,
-        .fail => |msg| {
-            var buf: [240]u8 = undefined;
-            const text = std.fmt.bufPrint(&buf, "{s} Retrying in {d} s.", .{ msg, inbox.poll_interval_seconds }) catch msg;
-            return setPollStatus(s, false, text);
-        },
-    };
-    const items = inbox.parseItems(a, value) catch {
-        return setPollStatus(s, false, "cutroom sent an inbox this version of the app doesn't understand. Update the app.");
-    };
-    setPollStatus(s, true, "");
-
-    s.notes_mutex.lockUncancelable(s.io);
-    const seen = s.tracker.observe(items);
-    const unread = s.tracker.unread;
-    s.notes_mutex.unlock(s.io);
-    if (seen.baseline or seen.new_count == 0) return;
-
-    const fresh = items[0..seen.new_count];
-    events.emit(.inbox_new, .{ .items = fresh, .unread = unread });
-    oriel.App.runOnMain(@as(u32, unread), applyTray);
+    events.emit(.inbox_new, .{ .items = poll.new, .unread = poll.unread });
+    oriel.App.runOnMain(@as(u32, poll.unread), applyTray);
 
     // One grouped notification per poll, never one per note.
-    const notice = inbox.composeNotice(gpa, fresh) catch return;
+    const notice = inbox.composeNotice(gpa, poll.new) catch return;
     defer gpa.free(notice.title);
     defer gpa.free(notice.body);
     oriel.notification.notify(.{
@@ -778,6 +730,7 @@ fn startUp() !void {
         .transport = .init(gpa, io),
         .session = undefined,
         .api = undefined,
+        .inbox = undefined,
         .backend = undefined,
         .manager = undefined,
         .device_name = try gpa.dupe(u8, main_device_name),
@@ -785,11 +738,11 @@ fn startUp() !void {
     };
     s.session = try session_mod.Session.init(gpa, io, s.transport.transport(), build_options.base_url, dir);
     try s.session.load();
-    s.session.listener = .{ .ctx = s, .onChange = onAuthChange };
     s.api = .{ .gpa = gpa, .session = &s.session, .transport = s.transport.transport() };
+    s.inbox = .{ .io = io, .api = &s.api };
     s.backend = .{ .client = &s.transport.client };
-    s.manager = transfers.Manager.init(gpa, io, &s.api, s.backend.backend(), .{ .onUpdate = emitTransfer }, spawnRunner, transferWorkers());
-    s.manager.allow_http_storage = std.ascii.startsWithIgnoreCase(build_options.base_url, "http://");
+    s.manager = transfers.Manager.init(gpa, io, &s.api, s.backend.backend(), .{ .onUpdate = emitTransfer, .onOpen = openDownloaded }, spawnRunner, transferWorkers());
+    s.session.listener = .{ .ctx = s, .onChange = onAuthChange };
     state = s;
     pruneOpenCopies(io, data_path);
 

@@ -59,11 +59,11 @@ oriel run                        # the same through the CLI
 
 Build options:
 
-| Option                  | Default                               | Meaning                                                                                                                                                                 |
-| ----------------------- | ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `-Dcutroom_url=<url>`   | `https://cutroom.devcrowd.it`         | The server. `https://host[:port]` only; plain `http` is accepted for `localhost` alone (checked at compile time).                                                       |
-| `-Dkeep_in_tray=<bool>` | true                                  | Closing the window hides it when a tray host is available. Set to false to quit on close. |
-| `-Dnative_ui=<bool>`    | true                                  | `false` draws with the system web view instead (same page, same Zig).                                                                                                   |
+| Option                  | Default                       | Meaning                                                                                                           |
+| ----------------------- | ----------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `-Dcutroom_url=<url>`   | `https://cutroom.devcrowd.it` | The server. `https://host[:port]` only; plain `http` is accepted for `localhost` alone (checked at compile time). |
+| `-Dkeep_in_tray=<bool>` | true                          | Closing the window hides it when a tray host is available. Set to false to quit on close.                         |
+| `-Dnative_ui=<bool>`    | true                          | `false` draws with the system web view instead (same page, same Zig).                                             |
 
 Oriel is pinned in `build.zig.zon` to the `v0.21.0` tag by URL and hash.
 
@@ -158,9 +158,11 @@ reinstalled once.
 | `src/session.zig`, `src/token_store.zig`                   | Device-code sign-in, access-token renewal, the refresh token file.                                             |
 | `src/api.zig`, `src/convex.zig`                            | The Convex HTTP API client, the list of functions the page may call, reply parsing.                            |
 | `src/transfers.zig`                                        | Upload, download and cut-upload jobs, run by a few runners on Oriel's worker pool.                             |
+| `src/transfers/`                                           | One job's state (`job.zig`) and the steps of each kind: `upload.zig`, `download.zig`, `video.zig`.             |
+| `src/watchdog.zig`                                         | Stops a request when nothing moves for its limit, or when it is cancelled.                                     |
 | `src/storage.zig`                                          | Streaming to and from presigned URLs.                                                                          |
 | `src/safepath.zig`                                         | Turning server-provided names into safe local paths.                                                           |
-| `src/multipart.zig`, `src/inbox.zig`, `src/localfiles.zig` | Part arithmetic, inbox `since` and notification wording, folder scans.                                         |
+| `src/multipart.zig`, `src/inbox.zig`, `src/localfiles.zig` | Part arithmetic, polling the inbox and wording its notification, folder scans.                                 |
 | `frontend/`                                                | The page: `app.js` (boot, routing), `sidebar.js`, `views/*.js`.                                                |
 | `tools/mock-cutroom.py`                                    | A pretend cutroom for offline development.                                                                     |
 

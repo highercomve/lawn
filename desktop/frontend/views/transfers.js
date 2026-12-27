@@ -85,7 +85,11 @@ export function mountTransfers(root) {
       );
     if (v.kind === "download" && v.status === "done" && v.destination) {
       buttons.push(
-        h("button.btn.link", { onclick: () => run("transfer_reveal", { id: v.id }) }, "Show in folder"),
+        h(
+          "button.btn.link",
+          { onclick: () => run("transfer_reveal", { id: v.id }) },
+          "Show in folder",
+        ),
       );
     }
     const shown = v.errors.slice(0, 5);

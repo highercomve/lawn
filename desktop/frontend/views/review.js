@@ -70,14 +70,19 @@ export function mountReview(root, { videoId }) {
       // No original kept.
     }
     if (disposed || !player) return;
-    if (urls.length === 0) return player.say("This video has nothing to play yet. Refresh in a moment.");
+    if (urls.length === 0)
+      return player.say("This video has nothing to play yet. Refresh in a moment.");
     player.setSources(urls);
   }
 
   function drawMarkers() {
     if (!player || !model.threads) return;
     player.setMarkers(
-      model.threads.map((n) => ({ t: n.timestampSeconds, resolved: n.resolved, label: n.userName })),
+      model.threads.map((n) => ({
+        t: n.timestampSeconds,
+        resolved: n.resolved,
+        label: n.userName,
+      })),
     );
   }
 
@@ -133,7 +138,8 @@ export function mountReview(root, { videoId }) {
     const d = model.draft;
     const text = d.text.trim();
     // The exact player time when the field still shows what it put there.
-    const at = d.atExact !== undefined && d.at === timecode(d.atExact) ? d.atExact : parseTimecode(d.at);
+    const at =
+      d.atExact !== undefined && d.at === timecode(d.atExact) ? d.atExact : parseTimecode(d.at);
     if (!text) {
       d.error = "Write the note first.";
       return draw();
@@ -241,7 +247,9 @@ export function mountReview(root, { videoId }) {
   function webUrl() {
     const v = model.video;
     const team = model.project && teamById(model.project.teamId);
-    return v && team ? `${state.info.baseUrl}/dashboard/${team.slug}/${v.projectId}/${v._id}` : null;
+    return v && team
+      ? `${state.info.baseUrl}/dashboard/${team.slug}/${v.projectId}/${v._id}`
+      : null;
   }
 
   async function openWeb() {
@@ -522,15 +530,20 @@ export function mountReview(root, { videoId }) {
       ),
       h("p.note-text", note.text),
       model.failed.has(note._id) ? h("p.error-text", model.failed.get(note._id)) : null,
-      (note.replies || []).length ? h("div.replies", note.replies.map((r) => reply(r, model.replying.has(note._id)))) : null,
+      (note.replies || []).length
+        ? h(
+            "div.replies",
+            note.replies.map((r) => reply(r, model.replying.has(note._id))),
+          )
+        : null,
       replyBox(note),
       // While its reply box is open, the box's Send reply and Cancel are the
       // thread's only actions.
       model.replying.has(note._id)
         ? null
         : h(
-        "div.actions",
-          [
+            "div.actions",
+            [
               h(
                 "button.btn" + (note.resolved ? ".link" : ".primary"),
                 { onclick: () => toggleResolved(note), disabled: Boolean(busy) },
@@ -547,8 +560,8 @@ export function mountReview(root, { videoId }) {
                 "Reply",
               ),
             ],
-        deleteButtons(note),
-      ),
+            deleteButtons(note),
+          ),
     );
     card.setAttribute("data-note-id", note._id);
     return card;
@@ -565,10 +578,7 @@ export function mountReview(root, { videoId }) {
     if (model.threads === null) return h("p.empty", "Loading the notes...");
     const open = model.threads.filter((n) => !n.resolved).length;
     return [
-      h(
-        "p.eyebrow.notes-count",
-        `${plural(model.threads.length, "note", "notes")}, ${open} open`,
-      ),
+      h("p.eyebrow.notes-count", `${plural(model.threads.length, "note", "notes")}, ${open} open`),
       model.threads.length === 0
         ? h("div.review-empty", h("h2", "No notes yet"), h("p", "Add the first one above."))
         : h("div.list", model.threads.map(noteCard)),
@@ -631,4 +641,3 @@ export function mountReview(root, { videoId }) {
     view.remove();
   };
 }
-

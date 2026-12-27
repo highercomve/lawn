@@ -43,21 +43,23 @@ env:
 jobs:
   linux:
     runs-on: ubuntu-latest
-    container: ghcr.io/archlinux/archlinux:latest
+    container: ghcr.io/archlinux/archlinux@sha256:29e904a2b9491102cd46bc28b3b3093d2f41eb1a92b07722e11e0cc5ac8b6c73
     steps:
       - name: System packages
+        # The keyring first: the pinned image gets older than the packages' signatures.
         run: >-
-          pacman -Syu --noconfirm --needed git pkgconf gtk4 wayland wayland-protocols
+          pacman -Sy --noconfirm --needed archlinux-keyring &&
+          pacman -Su --noconfirm --needed git pkgconf gtk4 wayland wayland-protocols
           libxkbcommon libx11 dbus squashfs-tools desktop-file-utils go
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ env.REF }}
-      - uses: mlugg/setup-zig@v2
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
         with:
           version: ${{ env.ZIG_VERSION }}
       - name: nfpm (for .deb and .rpm)
         run: |
-          go install github.com/goreleaser/nfpm/v2/cmd/nfpm@latest
+          go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.49.2
           echo "$HOME/go/bin" >> "$GITHUB_PATH"
       - name: Unit tests
         working-directory: desktop
@@ -67,7 +69,7 @@ jobs:
         # Baseline x86_64: without it Zig targets the runner's CPU.
         run: zig build package -Doptimize=ReleaseSafe -Dcpu=baseline
       - run: ls -la desktop/zig-out/package
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: desktop-linux
           path: |
@@ -79,10 +81,10 @@ jobs:
   windows:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ env.REF }}
-      - uses: mlugg/setup-zig@v2
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
         with:
           version: ${{ env.ZIG_VERSION }}
       - name: NSIS (the installer)
@@ -109,18 +111,18 @@ jobs:
           zig build package-msix -Doptimize=ReleaseSafe -Dtarget=x86_64-windows-gnu -Dcpu=baseline -Dmsix_store=true -p ../out/store
           mkdir -p ../store
           cp "../out/store/package/cutroom-$v.msix" "../store/cutroom-$v-windows-x86_64-store.msix"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: desktop-windows
           path: dist/*
           if-no-files-found: error
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           # Not desktop-*: desktop-release.yml publishes those.
           name: msix-test
           path: msix/*
           if-no-files-found: error
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           # Uploaded to Partner Center (Microsoft Store), not to GitHub.
           name: msix-store
@@ -131,7 +133,7 @@ jobs:
     needs: windows
     runs-on: windows-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: desktop-windows
           path: dist
@@ -159,7 +161,7 @@ jobs:
           if ($app.HasExited) { "the app exited with $($app.ExitCode)"; exit 1 }
           "the app is running"
           Stop-Process -Id $app.Id -Force
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: msix-test
           path: msix
@@ -186,10 +188,10 @@ jobs:
   macos:
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ env.REF }}
-      - uses: mlugg/setup-zig@v2
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
         with:
           version: ${{ env.ZIG_VERSION }}
       - name: App (.app and .dmg, ad-hoc signed)
@@ -217,7 +219,7 @@ jobs:
           app=$(find desktop/zig-out/package -maxdepth 1 -name '*.app' | head -1)
           tar -C "$(dirname "$app")" -czf "dist/cutroom-$v-macos-arm64.app.tar.gz" "$(basename "$app")"
           ls -l dist
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: desktop-macos
           path: dist/*

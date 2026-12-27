@@ -156,8 +156,9 @@ const Builder = struct {
     platform: Platform,
     /// Original directory path ("A/B") -> its sanitized relative path, or null if refused.
     dir_map: std.StringHashMapUnmanaged(?[]const u8) = .empty,
-    /// Every relative path already used (lowercased when case-insensitive).
-    taken: std.StringHashMapUnmanaged(void) = .empty,
+    /// Every relative path already used (lowercased when case-insensitive),
+    /// and the number to try first for the next file of that name.
+    taken: std.StringHashMapUnmanaged(u32) = .empty,
     dirs: std.ArrayList([]const u8) = .empty,
     files: std.ArrayList(PlannedFile) = .empty,
     skipped: std.ArrayList(Skipped) = .empty,
@@ -171,17 +172,29 @@ const Builder = struct {
 
     /// `parent` + name, made unique among everything planned so far.
     fn claim(b: *Builder, parent: []const u8, name: []const u8) Allocator.Error![]const u8 {
-        var n: u32 = 0;
-        while (true) : (n += 1) {
-            const candidate_name = if (n == 0) name else try withSuffix(b.a, name, n);
-            const rel = if (parent.len == 0)
-                candidate_name
-            else
-                try std.fmt.allocPrint(b.a, "{s}{c}{s}", .{ parent, b.platform.sep, candidate_name });
-            const k = try b.key(rel);
-            const slot = try b.taken.getOrPut(b.a, k);
-            if (!slot.found_existing) return rel;
+        const plain = try b.join(parent, name);
+        const plain_key = try b.key(plain);
+        const first = try b.taken.getOrPut(b.a, plain_key);
+        if (!first.found_existing) {
+            first.value_ptr.* = 1;
+            return plain;
         }
+        // Go on from the last number given: starting over would try, and keep
+        // in the plan's arena, every name before it for each file.
+        var n = first.value_ptr.*;
+        while (true) : (n += 1) {
+            const rel = try b.join(parent, try withSuffix(b.a, name, n));
+            const slot = try b.taken.getOrPut(b.a, try b.key(rel));
+            if (slot.found_existing) continue;
+            slot.value_ptr.* = 1;
+            b.taken.getPtr(plain_key).?.* = n + 1;
+            return rel;
+        }
+    }
+
+    fn join(b: *Builder, parent: []const u8, name: []const u8) Allocator.Error![]const u8 {
+        if (parent.len == 0) return name;
+        return std.fmt.allocPrint(b.a, "{s}{c}{s}", .{ parent, b.platform.sep, name });
     }
 
     /// The sanitized path of the directory `orig` ("A/B"), creating it (and
@@ -462,6 +475,32 @@ test "plan numbers duplicates and case-only collisions, keeping every file" {
     }
     var it = seen.keyIterator();
     while (it.next()) |k| testing.allocator.free(k.*);
+}
+
+test "numbering skips names that are already taken by real files" {
+    const m: Manifest = .{ .name = "R", .files = &.{
+        .{ .assetId = "1", .path = "a (1).txt", .size = 1 },
+        .{ .assetId = "2", .path = "a.txt", .size = 1 },
+        .{ .assetId = "3", .path = "a.txt", .size = 1 },
+        .{ .assetId = "4", .path = "a (1).txt", .size = 1 },
+        .{ .assetId = "5", .path = "a.txt", .size = 1 },
+    } };
+    var p = try plan(testing.allocator, m, posix);
+    defer p.deinit();
+    for ([_][]const u8{ "a (1).txt", "a.txt", "a (2).txt", "a (1) (1).txt", "a (3).txt" }, p.files) |want, f| {
+        try testing.expectEqualStrings(want, f.rel);
+    }
+}
+
+test "planning thousands of files of one name stays small" {
+    const files = try testing.allocator.alloc(ManifestFile, 2000);
+    defer testing.allocator.free(files);
+    @memset(files, .{ .assetId = "a", .path = "Footage/clip.mov", .size = 1 });
+    var p = try plan(testing.allocator, .{ .name = "R", .files = files }, posix);
+    defer p.deinit();
+    try testing.expectEqualStrings("Footage/clip (1999).mov", p.files[1999].rel);
+    // About a megabyte; starting the numbers over for every file took over 70 MB.
+    try testing.expect(p.arena.queryCapacity() < 4 * 1024 * 1024);
 }
 
 test "plan puts files whose folder is missing from the folder list in place" {

@@ -144,6 +144,8 @@ async function refreshAuth() {
 }
 
 async function loadTransfers() {
+  // What is here may be of the account that was signed in before.
+  state.transfers.clear();
   try {
     const list = await cmd("transfer_list");
     for (const view of list) state.transfers.set(view.id, view);

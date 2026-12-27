@@ -1,8 +1,9 @@
-//! The comment inbox: reading `comments:inbox`, remembering what has been
-//! seen so each poll asks only for newer notes, and wording the one grouped
+//! The comment inbox: the list the page shows (`comments:inbox`), the poll for
+//! newer notes (`comments:inboxSince`), and wording the one grouped
 //! notification a poll may post.
 
 const std = @import("std");
+const api_mod = @import("api.zig");
 const Allocator = std.mem.Allocator;
 
 /// One open note from someone else, as `comments:inbox` returns it.
@@ -25,6 +26,8 @@ pub const Item = struct {
 
 pub const poll_interval_seconds = 60;
 pub const page_size = 100;
+/// Pages one poll reads at most; the next poll goes on from there.
+pub const max_pages_per_poll = 10;
 
 /// Reads the array `comments:inbox` returned. Items whose fields don't fit
 /// are a malformed reply, not a reason to drop the rest silently.
@@ -35,65 +38,158 @@ pub fn parseItems(a: Allocator, value: std.json.Value) (Allocator.Error || error
     };
 }
 
-/// What the poller remembers between polls.
-pub const Tracker = struct {
-    /// The newest `createdAt` seen, sent back as `since`. Null until the first
-    /// poll: notes that were already there at start are not "new".
-    newest: ?f64 = null,
-    /// New notes since the person last looked at the inbox.
-    unread: u32 = 0,
-
-    pub const Observation = struct {
-        /// How many of the items are new (they are the first `new_count`, as the list is newest first).
-        new_count: usize,
-        /// True for the very first poll, which only sets the baseline.
-        baseline: bool,
-    };
-
-    /// The `since` argument for the next poll.
-    pub fn since(t: Tracker) ?f64 {
-        return t.newest;
-    }
-
-    /// Account for a poll's items (newest first).
-    pub fn observe(t: *Tracker, items: []const Item) Observation {
-        const previous = t.newest;
-        // An empty first poll still leaves a baseline (0 asks for everything,
-        // like no `since`), so notes that arrive next count as new.
-        var newest: f64 = previous orelse 0;
-        var new_count: usize = 0;
-        for (items) |item| {
-            if (item.createdAt > newest) newest = item.createdAt;
-            if (previous) |p| {
-                if (item.createdAt > p) new_count += 1;
-            }
-        }
-        t.newest = newest;
-        const baseline = previous == null;
-        if (!baseline) t.unread +|= @intCast(new_count);
-        return .{ .new_count = if (baseline) 0 else new_count, .baseline = baseline };
-    }
-
-    /// A manual refresh showed these notes already: move the baseline forward
-    /// without counting them as unread or notifying.
-    pub fn advance(t: *Tracker, items: []const Item) void {
-        var newest: f64 = t.newest orelse 0;
-        for (items) |item| {
-            if (item.createdAt > newest) newest = item.createdAt;
-        }
-        t.newest = newest;
-    }
-
-    pub fn markRead(t: *Tracker) void {
-        t.unread = 0;
-    }
+/// What `comments:inboxSince` returns: open notes, oldest first.
+const Page = struct {
+    items: []const Item,
+    /// Everything up to here has been read: the next call's `since`.
+    next: f64,
+    hasMore: bool,
 };
 
-/// `since` as JSON text. Printing a double with the shortest digits that read
-/// back identically keeps the value the server compares against exact.
-pub fn writeSince(w: *std.Io.Writer, since: f64) std.Io.Writer.Error!void {
-    try w.print("{}", .{since});
-}
+pub const Poll = struct {
+    /// The notes nobody has been told about yet, newest first.
+    new: []const Item = &.{},
+    unread: u32 = 0,
+    /// Why the poll stopped early. `new` still has what was read before that.
+    problem: ?[]const u8 = null,
+};
+
+/// Follows the inbox of whoever is signed in. The poller's thread, the page's
+/// calls and the tray use it at once; `mutex` guards everything below it and
+/// is never held during a request.
+pub const Follower = struct {
+    io: std.Io,
+    api: *api_mod.Api,
+
+    mutex: std.Io.Mutex = .init,
+    /// How far the notes have been read, as the server's `next`. Null until the
+    /// first poll: notes that were already there at start are not "new".
+    since: ?f64 = null,
+    /// New notes since the person last looked at the inbox.
+    unread: u32 = 0,
+    /// The notes the page showed last (hashes of their ids): they need no announcement.
+    shown: [page_size]u64 = undefined,
+    shown_len: usize = 0,
+    /// Goes up when the account changes, so an answer for the old one is dropped.
+    account: u32 = 0,
+
+    pub fn reset(f: *Follower) void {
+        f.mutex.lockUncancelable(f.io);
+        defer f.mutex.unlock(f.io);
+        f.since = null;
+        f.unread = 0;
+        f.shown_len = 0;
+        f.account +%= 1;
+    }
+
+    /// The page shows these notes. How far the poll has read stays as it is:
+    /// the page's list is cut off, and what it left out must still be announced.
+    pub fn show(f: *Follower, items: []const Item) void {
+        f.mutex.lockUncancelable(f.io);
+        defer f.mutex.unlock(f.io);
+        f.shown_len = @min(items.len, f.shown.len);
+        for (f.shown[0..f.shown_len], items[0..f.shown_len]) |*id, item| id.* = idHash(item);
+    }
+
+    pub fn markRead(f: *Follower) void {
+        f.mutex.lockUncancelable(f.io);
+        defer f.mutex.unlock(f.io);
+        f.unread = 0;
+    }
+
+    pub fn unreadCount(f: *Follower) u32 {
+        f.mutex.lockUncancelable(f.io);
+        defer f.mutex.unlock(f.io);
+        return f.unread;
+    }
+
+    /// Reads what is new, page by page. The first poll only finds out where
+    /// "new" starts. Everything returned lives in `a`.
+    pub fn poll(f: *Follower, a: Allocator) Poll {
+        f.mutex.lockUncancelable(f.io);
+        const account = f.account;
+        const start = f.since;
+        f.mutex.unlock(f.io);
+
+        var new: std.ArrayList(Item) = .empty;
+        var problem: ?[]const u8 = null;
+        if (start) |from| {
+            f.readPages(a, account, from, &new, &problem) catch |err| {
+                problem = api_mod.describe(err);
+            };
+        } else {
+            f.findStart(a, account, &problem) catch |err| {
+                problem = api_mod.describe(err);
+            };
+        }
+        std.mem.reverse(Item, new.items);
+        return .{ .new = new.items, .unread = f.unreadCount(), .problem = problem };
+    }
+
+    /// The newest note there is by the server's clock, which this computer's may not match.
+    fn findStart(f: *Follower, a: Allocator, account: u32, problem: *?[]const u8) api_mod.CallError!void {
+        const value = switch (try f.api.run(a, .query, "comments:inbox", .{ .limit = 1 })) {
+            .ok => |v| v,
+            .fail => |msg| {
+                problem.* = msg;
+                return;
+            },
+        };
+        const items = try parseItems(a, value);
+        f.mutex.lockUncancelable(f.io);
+        defer f.mutex.unlock(f.io);
+        if (f.account != account) return;
+        f.since = if (items.len > 0) items[0].createdAt else 0;
+    }
+
+    fn readPages(f: *Follower, a: Allocator, account: u32, from: f64, new: *std.ArrayList(Item), problem: *?[]const u8) api_mod.CallError!void {
+        var since = from;
+        for (0..max_pages_per_poll) |_| {
+            const value = switch (try f.api.run(a, .query, "comments:inboxSince", .{ .since = since, .limit = page_size })) {
+                .ok => |v| v,
+                .fail => |msg| {
+                    problem.* = msg;
+                    return;
+                },
+            };
+            const page = std.json.parseFromValueLeaky(Page, a, value, .{ .ignore_unknown_fields = true }) catch |err| switch (err) {
+                error.OutOfMemory => return error.OutOfMemory,
+                else => return error.MalformedResponse,
+            };
+            // More to read but nothing passed would ask for the same page for ever.
+            if (page.next < since or (page.hasMore and page.next == since)) return error.MalformedResponse;
+            // Before anything is marked as read: running out of memory must not lose the page.
+            try new.ensureUnusedCapacity(a, page.items.len);
+            if (!f.take(account, since, page, new)) return;
+            since = page.next;
+            if (!page.hasMore) return;
+        }
+    }
+
+    /// Takes a page's new notes and moves on past it. False when the account changed meanwhile.
+    fn take(f: *Follower, account: u32, since: f64, page: Page, new: *std.ArrayList(Item)) bool {
+        f.mutex.lockUncancelable(f.io);
+        defer f.mutex.unlock(f.io);
+        if (f.account != account) {
+            // What was read before belongs to the old account too.
+            new.clearRetainingCapacity();
+            return false;
+        }
+        for (page.items) |item| {
+            // Notes past `next` come again with the next page.
+            if (item.createdAt <= since or item.createdAt > page.next) continue;
+            if (std.mem.indexOfScalar(u64, f.shown[0..f.shown_len], idHash(item)) != null) continue;
+            new.appendAssumeCapacity(item);
+            f.unread +|= 1;
+        }
+        f.since = page.next;
+        return true;
+    }
+
+    fn idHash(item: Item) u64 {
+        return std.hash.Wyhash.hash(0, item.commentId);
+    }
+};
 
 /// "m:ss", with minutes not wrapping at 60 (a 90 minute cut shows 90:00).
 pub fn formatTimecode(buf: []u8, seconds: f64) []const u8 {
@@ -165,6 +261,9 @@ pub fn oneLine(gpa: Allocator, text: []const u8, max: usize) Allocator.Error![]u
 // ---------------------------------------------------------------- tests
 
 const testing = std.testing;
+const session_mod = @import("session.zig");
+const token_store = @import("token_store.zig");
+const transport_mod = @import("transport.zig");
 
 fn note(created: f64, author: []const u8, text: []const u8) Item {
     return .{
@@ -183,71 +282,250 @@ fn note(created: f64, author: []const u8, text: []const u8) Item {
     };
 }
 
-test "the first poll sets a baseline and reports nothing new" {
-    var t: Tracker = .{};
-    try testing.expect(t.since() == null);
-    const items = [_]Item{ note(300, "Ana", "a"), note(200, "Bo", "b") };
-    const o = t.observe(&items);
-    try testing.expect(o.baseline);
-    try testing.expectEqual(@as(usize, 0), o.new_count);
-    try testing.expectEqual(@as(f64, 300), t.since().?);
-    try testing.expectEqual(@as(u32, 0), t.unread);
+/// cutroom's side of the inbox: notes with their times, answered page by page.
+const FakeServer = struct {
+    const Note = struct { at: f64, own: bool = false };
+
+    notes: []const Note,
+    /// Calls to the inbox so far, and the one that fails (counted from 1).
+    asked: usize = 0,
+    fail_at: usize = 0,
+    /// Told of every call before it is answered.
+    during: ?*Follower = null,
+
+    fn transport(s: *FakeServer) transport_mod.Transport {
+        return .{ .ctx = s, .sendFn = send };
+    }
+
+    fn send(ctx: *anyopaque, gpa: Allocator, req: transport_mod.Request) transport_mod.Error!transport_mod.Response {
+        const s: *FakeServer = @ptrCast(@alignCast(ctx));
+        if (std.mem.endsWith(u8, req.url, "/token")) return .{ .status = 200, .body = try gpa.dupe(u8, "{\"accessToken\":\"tok\",\"expiresIn\":3600}") };
+        s.asked += 1;
+        if (s.asked == s.fail_at) return error.NetworkFailure;
+        if (s.during) |f| f.reset();
+        const Call = struct { path: []const u8, args: struct { since: f64 = 0, limit: usize } };
+        const call = std.json.parseFromSlice(Call, gpa, req.body.?, .{ .ignore_unknown_fields = true }) catch return error.NetworkFailure;
+        defer call.deinit();
+        const args = call.value.args;
+
+        var arena: std.heap.ArenaAllocator = .init(gpa);
+        defer arena.deinit();
+        const a = arena.allocator();
+        var items: std.ArrayList(Item) = .empty;
+        if (std.mem.eql(u8, call.value.path, "comments:inbox")) {
+            var i = s.notes.len;
+            while (i > 0 and items.items.len < args.limit) {
+                i -= 1;
+                if (!s.notes[i].own) try items.append(a, try item(a, s.notes[i].at));
+            }
+            return answer(gpa, items.items);
+        }
+        // A page is `limit` notes read, own ones included.
+        var next = args.since;
+        var read: usize = 0;
+        var more = false;
+        for (s.notes) |n| {
+            if (n.at <= args.since) continue;
+            if (read == args.limit) {
+                more = true;
+                break;
+            }
+            read += 1;
+            next = n.at;
+            if (!n.own) try items.append(a, try item(a, n.at));
+        }
+        return answer(gpa, .{ .items = items.items, .next = next, .hasMore = more });
+    }
+
+    fn item(a: Allocator, at: f64) Allocator.Error!Item {
+        var n = note(at, "Ana", "hi");
+        n.commentId = try std.fmt.allocPrint(a, "c{d}", .{at});
+        return n;
+    }
+
+    fn answer(gpa: Allocator, value: anytype) Allocator.Error!transport_mod.Response {
+        return .{ .status = 200, .body = try std.json.Stringify.valueAlloc(gpa, .{ .status = "success", .value = value }, .{}) };
+    }
+};
+
+const Rig = struct {
+    tmp: testing.TmpDir,
+    server: FakeServer,
+    session: session_mod.Session,
+    api: api_mod.Api,
+    follower: Follower,
+    arena: std.heap.ArenaAllocator,
+
+    fn init(r: *Rig, notes: []const FakeServer.Note) !void {
+        r.tmp = testing.tmpDir(.{});
+        errdefer r.tmp.cleanup();
+        try token_store.save(testing.io, r.tmp.dir, "cmVmcmVzaC10b2tlbi1mb3ItdGVzdHMtMDEyMzQ1Njc4OQ");
+        r.server = .{ .notes = notes };
+        r.session = try session_mod.Session.init(testing.allocator, testing.io, r.server.transport(), "https://cutroom.test", r.tmp.dir);
+        errdefer r.session.deinit();
+        try r.session.load();
+        r.api = .{ .gpa = testing.allocator, .session = &r.session, .transport = r.server.transport() };
+        r.follower = .{ .io = testing.io, .api = &r.api };
+        r.arena = .init(testing.allocator);
+    }
+    fn deinit(r: *Rig) void {
+        r.arena.deinit();
+        r.session.deinit();
+        r.tmp.cleanup();
+    }
+    fn poll(r: *Rig) Poll {
+        return r.follower.poll(r.arena.allocator());
+    }
+};
+
+/// Notes at 1, 2, 3 and so on.
+fn notesUpTo(comptime n: usize) [n]FakeServer.Note {
+    var out: [n]FakeServer.Note = undefined;
+    for (&out, 1..) |*o, i| o.* = .{ .at = @floatFromInt(i) };
+    return out;
 }
 
-test "later polls count only notes newer than the newest seen" {
-    var t: Tracker = .{};
-    _ = t.observe(&.{note(300, "Ana", "a")});
-    const o = t.observe(&.{ note(500, "Bo", "b"), note(400, "Cy", "c"), note(300, "Ana", "a again") });
-    try testing.expect(!o.baseline);
-    try testing.expectEqual(@as(usize, 2), o.new_count);
-    try testing.expectEqual(@as(f64, 500), t.since().?);
-    try testing.expectEqual(@as(u32, 2), t.unread);
+test "the first poll only finds out where new notes start" {
+    const notes = notesUpTo(5);
+    var r: Rig = undefined;
+    try r.init(notes[0..3]);
+    defer r.deinit();
+    try testing.expectEqual(@as(usize, 0), r.poll().new.len);
+    try testing.expectEqual(@as(f64, 3), r.follower.since.?);
+    try testing.expectEqual(@as(usize, 0), r.poll().new.len);
 
-    const empty = t.observe(&.{});
-    try testing.expectEqual(@as(usize, 0), empty.new_count);
-    try testing.expectEqual(@as(f64, 500), t.since().?);
-
-    t.markRead();
-    try testing.expectEqual(@as(u32, 0), t.unread);
-    _ = t.observe(&.{note(600, "Di", "d")});
-    try testing.expectEqual(@as(u32, 1), t.unread);
+    r.server.notes = &notes;
+    const p = r.poll();
+    try testing.expect(p.problem == null);
+    try testing.expectEqual(@as(usize, 2), p.new.len);
+    try testing.expectEqual(@as(f64, 5), p.new[0].createdAt); // newest first
+    try testing.expectEqual(@as(u32, 2), p.unread);
+    try testing.expectEqual(@as(usize, 0), r.poll().new.len);
+    r.follower.markRead();
+    try testing.expectEqual(@as(u32, 0), r.follower.unreadCount());
 }
 
-test "a refresh moves the baseline without counting unread" {
-    var t: Tracker = .{};
-    t.advance(&.{ note(300, "Ana", "a"), note(200, "Bo", "b") });
-    try testing.expectEqual(@as(f64, 300), t.since().?);
-    try testing.expectEqual(@as(u32, 0), t.unread);
-    t.advance(&.{note(100, "Old", "c")});
-    try testing.expectEqual(@as(f64, 300), t.since().?);
-    const o = t.observe(&.{note(400, "Cy", "d")});
-    try testing.expect(!o.baseline);
-    try testing.expectEqual(@as(usize, 1), o.new_count);
+test "notes that come after an empty first poll are new" {
+    var r: Rig = undefined;
+    try r.init(&.{});
+    defer r.deinit();
+    _ = r.poll();
+    r.server.notes = &.{.{ .at = 1_733_512_345_678.123456 }};
+    try testing.expectEqual(@as(usize, 1), r.poll().new.len);
+    // The time goes to the server and back without losing its fraction.
+    try testing.expectEqual(@as(f64, 1_733_512_345_678.123456), r.follower.since.?);
+    try testing.expectEqual(@as(usize, 0), r.poll().new.len);
 }
 
-test "an empty first poll still makes the next notes count as new" {
-    var t: Tracker = .{};
-    const first = t.observe(&.{});
-    try testing.expect(first.baseline);
-    try testing.expect(t.since() != null);
-    const second = t.observe(&.{note(1_733_512_345_678.5, "Ana", "hi")});
-    try testing.expect(!second.baseline);
-    try testing.expectEqual(@as(usize, 1), second.new_count);
+test "a burst of more notes than a page holds is announced whole, in one poll" {
+    const notes = notesUpTo(251);
+    var r: Rig = undefined;
+    try r.init(notes[0..1]);
+    defer r.deinit();
+    _ = r.poll();
+    r.server.notes = &notes;
+    const p = r.poll();
+    try testing.expectEqual(@as(usize, 250), p.new.len);
+    try testing.expectEqual(@as(f64, 2), p.new[249].createdAt); // the oldest isn't skipped
+    try testing.expectEqual(@as(u32, 250), p.unread);
+    try testing.expectEqual(@as(usize, 1 + 3), r.server.asked);
 }
 
-test "since survives the trip through JSON text exactly" {
-    const created: f64 = 1_733_512_345_678.123456;
-    var buf: [64]u8 = undefined;
-    var w: std.Io.Writer = .fixed(&buf);
-    try writeSince(&w, created);
-    const back = try std.fmt.parseFloat(f64, w.buffered());
-    try testing.expectEqual(created, back);
-    // And through std.json, which is how the request body is written.
-    const body = try std.json.Stringify.valueAlloc(testing.allocator, .{ .since = created }, .{});
-    defer testing.allocator.free(body);
-    const parsed = try std.json.parseFromSlice(struct { since: f64 }, testing.allocator, body, .{});
-    defer parsed.deinit();
-    try testing.expectEqual(created, parsed.value.since);
+test "a poll reads a limited number of pages, and the next one goes on from there" {
+    const notes = comptime blk: {
+        @setEvalBranchQuota(10_000);
+        break :blk notesUpTo(max_pages_per_poll * page_size + 51);
+    };
+    var r: Rig = undefined;
+    try r.init(notes[0..1]);
+    defer r.deinit();
+    _ = r.poll();
+    r.server.notes = &notes;
+    try testing.expectEqual(@as(usize, max_pages_per_poll * page_size), r.poll().new.len);
+    const rest = r.poll();
+    try testing.expectEqual(@as(usize, 50), rest.new.len);
+    try testing.expectEqual(@as(u32, notes.len - 1), rest.unread);
+}
+
+test "a page of only the person's own notes doesn't hide the note behind it" {
+    var notes = notesUpTo(151);
+    for (notes[1..150]) |*n| n.own = true;
+    var r: Rig = undefined;
+    try r.init(notes[0..1]);
+    defer r.deinit();
+    _ = r.poll();
+    r.server.notes = &notes;
+    const p = r.poll();
+    try testing.expectEqual(@as(usize, 1), p.new.len);
+    try testing.expectEqual(@as(f64, 151), p.new[0].createdAt);
+}
+
+test "a poll that fails half way announces what it read, and the next one the rest" {
+    const notes = notesUpTo(151);
+    var r: Rig = undefined;
+    try r.init(notes[0..1]);
+    defer r.deinit();
+    _ = r.poll();
+    r.server.notes = &notes;
+    r.server.fail_at = 3; // the second page
+    const first = r.poll();
+    try testing.expect(first.problem != null);
+    try testing.expectEqual(@as(usize, 100), first.new.len);
+    const second = r.poll();
+    try testing.expect(second.problem == null);
+    try testing.expectEqual(@as(usize, 50), second.new.len);
+    try testing.expectEqual(@as(u32, 150), second.unread);
+}
+
+test "notes the page has shown aren't announced, but the ones its list left out are" {
+    const notes = notesUpTo(151);
+    var r: Rig = undefined;
+    try r.init(notes[0..1]);
+    defer r.deinit();
+    _ = r.poll();
+    r.server.notes = &notes;
+    // The page's list: the newest hundred.
+    const a = r.arena.allocator();
+    const listed = (try r.api.run(a, .query, "comments:inbox", .{ .limit = page_size })).ok;
+    r.follower.show(try parseItems(a, listed));
+    const p = r.poll();
+    try testing.expectEqual(@as(usize, 50), p.new.len);
+    try testing.expectEqual(@as(f64, 51), p.new[0].createdAt);
+}
+
+test "an answer that arrives after the account changed is dropped" {
+    const notes = notesUpTo(3);
+    var r: Rig = undefined;
+    try r.init(notes[0..1]);
+    defer r.deinit();
+    r.server.during = &r.follower;
+    _ = r.poll(); // the first poll
+    try testing.expect(r.follower.since == null);
+
+    r.server.during = null;
+    _ = r.poll();
+    r.server.notes = &notes;
+    r.server.during = &r.follower;
+    try testing.expectEqual(@as(usize, 0), r.poll().new.len);
+    try testing.expect(r.follower.since == null);
+    try testing.expectEqual(@as(u32, 0), r.follower.unreadCount());
+}
+
+test "a server that never moves on isn't asked for ever" {
+    const Stuck = struct {
+        fn send(_: *anyopaque, gpa: Allocator, req: transport_mod.Request) transport_mod.Error!transport_mod.Response {
+            const token = std.mem.endsWith(u8, req.url, "/token");
+            return .{ .status = 200, .body = try gpa.dupe(u8, if (token) "{\"accessToken\":\"tok\",\"expiresIn\":3600}" else "{\"status\":\"success\",\"value\":{\"items\":[],\"next\":7,\"hasMore\":true}}") };
+        }
+    };
+    var r: Rig = undefined;
+    try r.init(&.{});
+    defer r.deinit();
+    r.api.transport.sendFn = Stuck.send;
+    r.follower.since = 7;
+    const p = r.poll();
+    try testing.expect(p.problem != null);
+    try testing.expectEqual(@as(f64, 7), r.follower.since.?);
 }
 
 test "timecodes are m:ss" {

@@ -202,7 +202,8 @@ export function mountSidebar(el) {
     }
     for (const team of state.teams) {
       tree.append(h("p.team", team.name));
-      if (!team.projects || team.projects.length === 0) tree.append(h("p.side-note", "No projects yet."));
+      if (!team.projects || team.projects.length === 0)
+        tree.append(h("p.side-note", "No projects yet."));
       else for (const project of team.projects) tree.append(...projectRow(project, 0));
       const add = newProjectForm(team);
       if (add) tree.append(add);
