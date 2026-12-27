@@ -55,6 +55,11 @@ export class TokenCache {
     return fresh.token;
   }
 
+  /** Whether this key has signed in before, also when its token has expired since. */
+  async hasSignedIn(apiKey: string) {
+    return this.tokens.has(await hashKey(apiKey));
+  }
+
   /** Forget the token for a key, e.g. after Convex answered 401 to it. */
   async evict(apiKey: string) {
     this.tokens.delete(await hashKey(apiKey));

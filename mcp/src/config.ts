@@ -11,6 +11,7 @@ export type Config = {
   ffmpegTimeoutMs: number;
   maxFrameBytes: number;
   rateLimitPerMinute: number;
+  signInFailuresPerMinute: number;
 };
 
 function positiveInt(env: Record<string, string | undefined>, name: string, fallback: number) {
@@ -48,5 +49,6 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     ffmpegTimeoutMs: positiveInt(env, "FFMPEG_TIMEOUT_MS", 30_000),
     maxFrameBytes: positiveInt(env, "MAX_FRAME_BYTES", 3 * 1024 * 1024),
     rateLimitPerMinute: positiveInt(env, "RATE_LIMIT_PER_MINUTE", 120),
+    signInFailuresPerMinute: positiveInt(env, "SIGN_IN_FAILURES_PER_MINUTE", 20),
   };
 }

@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FrameExtractor, ffmpegArgs, assertMediaUrl, type RunFfmpeg } from "./frames";
-import { ToolError } from "./errors";
+import { BusyError, ToolError } from "./errors";
 
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
 const okRun: RunFfmpeg = async () => ({
@@ -146,6 +146,45 @@ describe("FrameExtractor", () => {
       Array.from({ length: 7 }, (_, i) => frames.extract("https://s3.example/a.mp4", i)),
     );
     expect(peak).toBe(2);
+  });
+
+  test("the queue is bounded: more work is refused at once, and the queued work still runs", async () => {
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const frames = extractor(
+      async (args, limits) => {
+        await gate;
+        return okRun(args, limits);
+      },
+      { concurrency: 1 },
+    );
+    const extract = () => frames.extract("https://s3.example/a.mp4", 1);
+    const accepted = Array.from({ length: 11 }, extract);
+    await expect(extract()).rejects.toThrow(BusyError);
+    release();
+    expect(await Promise.all(accepted)).toHaveLength(11);
+    expect(await extract()).toEqual(JPEG);
+  });
+
+  test("work that waits too long gives up and leaves the queue", async () => {
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let runs = 0;
+    const frames = extractor(
+      async (args, limits) => {
+        runs++;
+        await gate;
+        return okRun(args, limits);
+      },
+      { concurrency: 1, timeoutMs: 20 },
+    );
+    const extract = () => frames.extract("https://s3.example/a.mp4", 1);
+    const first = extract();
+    await expect(extract()).rejects.toThrow(BusyError);
+    release();
+    await first;
+    expect(runs).toBe(1);
+    expect(await extract()).toEqual(JPEG);
   });
 
   test("a failed run frees its slot", async () => {

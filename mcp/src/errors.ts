@@ -3,6 +3,11 @@ export class ToolError extends Error {
   override name = "ToolError";
 }
 
+/** Too much work is waiting already, so trying something else now can't help either. */
+export class BusyError extends ToolError {
+  override name = "BusyError";
+}
+
 /** The API key was rejected (unknown, revoked, or the token it got is no longer valid). */
 export class AuthError extends Error {
   override name = "AuthError";
