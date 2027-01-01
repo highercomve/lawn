@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode, type Ref } from "react";
 import { useAction } from "convex/react";
 import { Loader2 } from "lucide-react";
 import { api } from "@convex/_generated/api";
+import type { FrameDrawing } from "@/components/drawing/useFrameDrawing";
 import { Button } from "@/components/ui/button";
 import { VideoPlayer, type VideoPlayerHandle } from "@/components/video-player/VideoPlayer";
 import { getErrorMessage } from "@/lib/errorMessage";
@@ -238,6 +239,7 @@ export function VideoStage({
   onToggleTheater,
   onMarkerClick,
   onError,
+  drawing,
 }: {
   video: VideoDetails;
   comments: Array<{ _id: string; timestampSeconds: number; resolved: boolean }>;
@@ -249,6 +251,7 @@ export function VideoStage({
   onToggleTheater: () => void;
   onMarkerClick: (comment: { _id: string }) => void;
   onError: (message: string) => void;
+  drawing: FrameDrawing;
 }) {
   const getDownloadUrl = useAction(api.videoActions.getDownloadUrl);
   const playback = useStagePlayback(video);
@@ -267,6 +270,7 @@ export function VideoStage({
   const handleTimeUpdate = (time: number) => {
     clock.set(time);
     review.reportTime(time);
+    drawing.onTime(time);
   };
 
   return (
@@ -282,6 +286,7 @@ export function VideoStage({
           initialPlay={resume?.wasPlaying}
           poster={review.source?.posterUrl ?? video.thumbnailUrl}
           comments={comments}
+          overlay={drawing.overlay}
           onTimeUpdate={handleTimeUpdate}
           onMarkerClick={onMarkerClick}
           allowDownload={video.status === "ready"}

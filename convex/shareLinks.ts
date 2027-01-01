@@ -6,7 +6,12 @@ import { query, MutationCtx } from "./_generated/server";
 import { mutation } from "./functions";
 import { identityName, requireVideoAccess } from "./auth";
 import { generateUniqueToken, hashPassword, verifyPassword } from "./security";
-import { endShareAccessGrants, findShareLinkByToken, issueShareAccessGrant } from "./shareAccess";
+import {
+  endShareAccessGrants,
+  findReviewByLink,
+  findShareLinkByToken,
+  issueShareAccessGrant,
+} from "./shareAccess";
 import { setStackVisibility } from "./videoStacks";
 
 const shareLinkStatusValidator = v.union(
@@ -44,7 +49,7 @@ function normalizeProvidedPassword(password: string | null | undefined) {
   return password;
 }
 
-async function generateShareToken(ctx: MutationCtx) {
+export async function generateShareToken(ctx: MutationCtx) {
   return await generateUniqueToken(
     32,
     async (candidate) =>
@@ -105,7 +110,9 @@ export const list = query({
       .withIndex("by_video", (q) => q.eq("videoId", args.videoId))
       .collect();
 
-    const linksWithCreator = links.map((link) => ({
+    // Personal links stay out: whoever has one can approve in that person's name.
+    const shown = links.filter((link) => !link.reviewer);
+    const linksWithCreator = shown.map((link) => ({
       _id: link._id,
       _creationTime: link._creationTime,
       videoId: link.videoId,
@@ -128,7 +135,7 @@ export const remove = mutation({
   args: { linkId: v.id("shareLinks") },
   handler: async (ctx, args) => {
     const link = await ctx.db.get(args.linkId);
-    if (!link) throw new ConvexError("Share link not found");
+    if (!link || link.reviewer) throw new ConvexError("Share link not found");
 
     await requireVideoAccess(ctx, link.videoId, "member");
 
@@ -146,7 +153,7 @@ export const update = mutation({
   },
   handler: async (ctx, args) => {
     const link = await ctx.db.get(args.linkId);
-    if (!link) throw new ConvexError("Share link not found");
+    if (!link || link.reviewer) throw new ConvexError("Share link not found");
 
     const { video } = await requireVideoAccess(ctx, link.videoId, "member");
 
@@ -189,6 +196,8 @@ export const getByToken = query({
   args: { token: v.string() },
   returns: v.object({
     status: shareLinkStatusValidator,
+    // On a personal link that ran out: where a new one can be sent.
+    renewTo: v.optional(v.string()),
   }),
   handler: async (ctx, args) => {
     const link = await findShareLinkByToken(ctx, args.token);
@@ -198,7 +207,12 @@ export const getByToken = query({
     }
 
     if (link.expiresAt && link.expiresAt < Date.now()) {
-      return { status: "expired" as const };
+      // Only while that person is still asked: after their access ended, say nothing.
+      const review = link.reviewId ? await ctx.db.get(link.reviewId) : null;
+      return {
+        status: "expired" as const,
+        ...(review?.shareLinkId ? { renewTo: review.email } : {}),
+      };
     }
 
     const video = await ctx.db.get(link.videoId);
@@ -291,6 +305,11 @@ export const issueAccessGrant = mutation({
       await ctx.db.patch(link._id, { ...successUpdates, viewCount: link.viewCount + 1 });
     } else {
       await ctx.db.patch(link._id, { viewCount: link.viewCount + 1 });
+    }
+
+    if (link.reviewer) {
+      const review = await findReviewByLink(ctx, link);
+      if (review) await ctx.db.patch(review._id, { lastOpenedAt: now });
     }
 
     const grantToken = await issueShareAccessGrant(ctx, link._id);

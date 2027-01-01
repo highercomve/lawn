@@ -31,6 +31,7 @@ import { Route as GuidesFrameioAlternativeDavinciResolveRouteImport } from './ro
 import { Route as GuidesSendVideoToClientForReviewRouteImport } from './routes/guides.send-video-to-client-for-review'
 import { Route as GuidesVideoApprovalWorkflowRouteImport } from './routes/guides.video-approval-workflow'
 import { Route as InviteTokenRouteImport } from './routes/invite.$token'
+import { Route as ReviewTokenRouteImport } from './routes/review.$token'
 import { Route as ShareTokenRouteImport } from './routes/share.$token'
 import { Route as SignInSplatRouteImport } from './routes/sign-in.$'
 import { Route as SignUpSplatRouteImport } from './routes/sign-up.$'
@@ -46,6 +47,7 @@ import { Route as DashboardTeamSlugProjectIdVideoIdRouteImport } from './routes/
 import { Route as DashboardTeamSlugProjectIdAssetsRouteImport } from './routes/dashboard/$teamSlug.$projectId.assets'
 import { Route as DashboardTeamSlugProjectIdAssetsIndexRouteImport } from './routes/dashboard/$teamSlug.$projectId.assets.index'
 import { Route as DashboardTeamSlugProjectIdAssetsFolderIdRouteImport } from './routes/dashboard/$teamSlug.$projectId.assets.$folderId'
+import { Route as DashboardTeamSlugProjectIdScriptsScriptIdRouteImport } from './routes/dashboard/$teamSlug.$projectId.scripts.$scriptId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -160,6 +162,11 @@ const InviteTokenRoute = InviteTokenRouteImport.update({
   path: '/invite/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ReviewTokenRoute = ReviewTokenRouteImport.update({
+  id: '/review/$token',
+  path: '/review/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ShareTokenRoute = ShareTokenRouteImport.update({
   id: '/share/$token',
   path: '/share/$token',
@@ -245,6 +252,12 @@ const DashboardTeamSlugProjectIdAssetsFolderIdRoute =
     path: '/$folderId',
     getParentRoute: () => DashboardTeamSlugProjectIdAssetsRoute,
   } as any)
+const DashboardTeamSlugProjectIdScriptsScriptIdRoute =
+  DashboardTeamSlugProjectIdScriptsScriptIdRouteImport.update({
+    id: '/scripts/$scriptId',
+    path: '/scripts/$scriptId',
+    getParentRoute: () => DashboardTeamSlugProjectIdRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -267,6 +280,7 @@ export interface FileRoutesByFullPath {
   '/guides/send-video-to-client-for-review': typeof GuidesSendVideoToClientForReviewRoute
   '/guides/video-approval-workflow': typeof GuidesVideoApprovalWorkflowRoute
   '/invite/$token': typeof InviteTokenRoute
+  '/review/$token': typeof ReviewTokenRoute
   '/share/$token': typeof ShareTokenRoute
   '/sign-in/$': typeof SignInSplatRoute
   '/sign-up/$': typeof SignUpSplatRoute
@@ -283,6 +297,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/$teamSlug/$projectId/assets': typeof DashboardTeamSlugProjectIdAssetsRouteWithChildren
   '/dashboard/$teamSlug/$projectId/': typeof DashboardTeamSlugProjectIdIndexRoute
   '/dashboard/$teamSlug/$projectId/assets/$folderId': typeof DashboardTeamSlugProjectIdAssetsFolderIdRoute
+  '/dashboard/$teamSlug/$projectId/scripts/$scriptId': typeof DashboardTeamSlugProjectIdScriptsScriptIdRoute
   '/dashboard/$teamSlug/$projectId/assets/': typeof DashboardTeamSlugProjectIdAssetsIndexRoute
 }
 export interface FileRoutesByTo {
@@ -304,6 +319,7 @@ export interface FileRoutesByTo {
   '/guides/send-video-to-client-for-review': typeof GuidesSendVideoToClientForReviewRoute
   '/guides/video-approval-workflow': typeof GuidesVideoApprovalWorkflowRoute
   '/invite/$token': typeof InviteTokenRoute
+  '/review/$token': typeof ReviewTokenRoute
   '/share/$token': typeof ShareTokenRoute
   '/sign-in/$': typeof SignInSplatRoute
   '/sign-up/$': typeof SignUpSplatRoute
@@ -318,6 +334,7 @@ export interface FileRoutesByTo {
   '/dashboard/$teamSlug/$projectId/$videoId': typeof DashboardTeamSlugProjectIdVideoIdRoute
   '/dashboard/$teamSlug/$projectId': typeof DashboardTeamSlugProjectIdIndexRoute
   '/dashboard/$teamSlug/$projectId/assets/$folderId': typeof DashboardTeamSlugProjectIdAssetsFolderIdRoute
+  '/dashboard/$teamSlug/$projectId/scripts/$scriptId': typeof DashboardTeamSlugProjectIdScriptsScriptIdRoute
   '/dashboard/$teamSlug/$projectId/assets': typeof DashboardTeamSlugProjectIdAssetsIndexRoute
 }
 export interface FileRoutesById {
@@ -342,6 +359,7 @@ export interface FileRoutesById {
   '/guides/send-video-to-client-for-review': typeof GuidesSendVideoToClientForReviewRoute
   '/guides/video-approval-workflow': typeof GuidesVideoApprovalWorkflowRoute
   '/invite/$token': typeof InviteTokenRoute
+  '/review/$token': typeof ReviewTokenRoute
   '/share/$token': typeof ShareTokenRoute
   '/sign-in/$': typeof SignInSplatRoute
   '/sign-up/$': typeof SignUpSplatRoute
@@ -358,6 +376,7 @@ export interface FileRoutesById {
   '/dashboard/$teamSlug/$projectId/assets': typeof DashboardTeamSlugProjectIdAssetsRouteWithChildren
   '/dashboard/$teamSlug/$projectId/': typeof DashboardTeamSlugProjectIdIndexRoute
   '/dashboard/$teamSlug/$projectId/assets/$folderId': typeof DashboardTeamSlugProjectIdAssetsFolderIdRoute
+  '/dashboard/$teamSlug/$projectId/scripts/$scriptId': typeof DashboardTeamSlugProjectIdScriptsScriptIdRoute
   '/dashboard/$teamSlug/$projectId/assets/': typeof DashboardTeamSlugProjectIdAssetsIndexRoute
 }
 export interface FileRouteTypes {
@@ -383,6 +402,7 @@ export interface FileRouteTypes {
     | '/guides/send-video-to-client-for-review'
     | '/guides/video-approval-workflow'
     | '/invite/$token'
+    | '/review/$token'
     | '/share/$token'
     | '/sign-in/$'
     | '/sign-up/$'
@@ -399,6 +419,7 @@ export interface FileRouteTypes {
     | '/dashboard/$teamSlug/$projectId/assets'
     | '/dashboard/$teamSlug/$projectId/'
     | '/dashboard/$teamSlug/$projectId/assets/$folderId'
+    | '/dashboard/$teamSlug/$projectId/scripts/$scriptId'
     | '/dashboard/$teamSlug/$projectId/assets/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -420,6 +441,7 @@ export interface FileRouteTypes {
     | '/guides/send-video-to-client-for-review'
     | '/guides/video-approval-workflow'
     | '/invite/$token'
+    | '/review/$token'
     | '/share/$token'
     | '/sign-in/$'
     | '/sign-up/$'
@@ -434,6 +456,7 @@ export interface FileRouteTypes {
     | '/dashboard/$teamSlug/$projectId/$videoId'
     | '/dashboard/$teamSlug/$projectId'
     | '/dashboard/$teamSlug/$projectId/assets/$folderId'
+    | '/dashboard/$teamSlug/$projectId/scripts/$scriptId'
     | '/dashboard/$teamSlug/$projectId/assets'
   id:
     | '__root__'
@@ -457,6 +480,7 @@ export interface FileRouteTypes {
     | '/guides/send-video-to-client-for-review'
     | '/guides/video-approval-workflow'
     | '/invite/$token'
+    | '/review/$token'
     | '/share/$token'
     | '/sign-in/$'
     | '/sign-up/$'
@@ -473,6 +497,7 @@ export interface FileRouteTypes {
     | '/dashboard/$teamSlug/$projectId/assets'
     | '/dashboard/$teamSlug/$projectId/'
     | '/dashboard/$teamSlug/$projectId/assets/$folderId'
+    | '/dashboard/$teamSlug/$projectId/scripts/$scriptId'
     | '/dashboard/$teamSlug/$projectId/assets/'
   fileRoutesById: FileRoutesById
 }
@@ -496,6 +521,7 @@ export interface RootRouteChildren {
   GuidesSendVideoToClientForReviewRoute: typeof GuidesSendVideoToClientForReviewRoute
   GuidesVideoApprovalWorkflowRoute: typeof GuidesVideoApprovalWorkflowRoute
   InviteTokenRoute: typeof InviteTokenRoute
+  ReviewTokenRoute: typeof ReviewTokenRoute
   ShareTokenRoute: typeof ShareTokenRoute
   TemplatesVideoClientFeedbackEmailRoute: typeof TemplatesVideoClientFeedbackEmailRoute
   ToolsFrameioCostCalculatorRoute: typeof ToolsFrameioCostCalculatorRoute
@@ -660,6 +686,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof InviteTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/review/$token': {
+      id: '/review/$token'
+      path: '/review/$token'
+      fullPath: '/review/$token'
+      preLoaderRoute: typeof ReviewTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/share/$token': {
       id: '/share/$token'
       path: '/share/$token'
@@ -765,6 +798,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardTeamSlugProjectIdAssetsFolderIdRouteImport
       parentRoute: typeof DashboardTeamSlugProjectIdAssetsRoute
     }
+    '/dashboard/$teamSlug/$projectId/scripts/$scriptId': {
+      id: '/dashboard/$teamSlug/$projectId/scripts/$scriptId'
+      path: '/scripts/$scriptId'
+      fullPath: '/dashboard/$teamSlug/$projectId/scripts/$scriptId'
+      preLoaderRoute: typeof DashboardTeamSlugProjectIdScriptsScriptIdRouteImport
+      parentRoute: typeof DashboardTeamSlugProjectIdRoute
+    }
   }
 }
 
@@ -790,6 +830,7 @@ interface DashboardTeamSlugProjectIdRouteChildren {
   DashboardTeamSlugProjectIdVideoIdRoute: typeof DashboardTeamSlugProjectIdVideoIdRoute
   DashboardTeamSlugProjectIdAssetsRoute: typeof DashboardTeamSlugProjectIdAssetsRouteWithChildren
   DashboardTeamSlugProjectIdIndexRoute: typeof DashboardTeamSlugProjectIdIndexRoute
+  DashboardTeamSlugProjectIdScriptsScriptIdRoute: typeof DashboardTeamSlugProjectIdScriptsScriptIdRoute
 }
 
 const DashboardTeamSlugProjectIdRouteChildren: DashboardTeamSlugProjectIdRouteChildren =
@@ -799,6 +840,8 @@ const DashboardTeamSlugProjectIdRouteChildren: DashboardTeamSlugProjectIdRouteCh
     DashboardTeamSlugProjectIdAssetsRoute:
       DashboardTeamSlugProjectIdAssetsRouteWithChildren,
     DashboardTeamSlugProjectIdIndexRoute: DashboardTeamSlugProjectIdIndexRoute,
+    DashboardTeamSlugProjectIdScriptsScriptIdRoute:
+      DashboardTeamSlugProjectIdScriptsScriptIdRoute,
   }
 
 const DashboardTeamSlugProjectIdRouteWithChildren =
@@ -878,6 +921,7 @@ const rootRouteChildren: RootRouteChildren = {
   GuidesSendVideoToClientForReviewRoute: GuidesSendVideoToClientForReviewRoute,
   GuidesVideoApprovalWorkflowRoute: GuidesVideoApprovalWorkflowRoute,
   InviteTokenRoute: InviteTokenRoute,
+  ReviewTokenRoute: ReviewTokenRoute,
   ShareTokenRoute: ShareTokenRoute,
   TemplatesVideoClientFeedbackEmailRoute:
     TemplatesVideoClientFeedbackEmailRoute,

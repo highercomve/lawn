@@ -43,4 +43,11 @@ crons.interval("end expired comp plans", { hours: 1 }, internal.billing.expireCo
 
 crons.interval("send help emails", { hours: 1 }, internal.lifecycleEmails.sendDue);
 
+crons.interval(
+  "delete unused script pictures",
+  { hours: 24 },
+  internal.scriptDeletion.sweepUnusedPictures,
+  {},
+);
+
 export default crons;

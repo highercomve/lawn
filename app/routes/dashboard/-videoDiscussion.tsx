@@ -1,9 +1,11 @@
+import type { ReactNode } from "react";
 import type { FunctionReturnType } from "convex/server";
 import { Download, X } from "lucide-react";
 import type { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { CommentList } from "@/components/comments/CommentList";
 import { TimedCommentInput } from "@/components/comments/TimedCommentInput";
+import type { FrameDrawing } from "@/components/drawing/useFrameDrawing";
 import { Button } from "@/components/ui/button";
 import { buildCommentsCsv, buildCommentsCsvFilename } from "@/lib/commentCsv";
 import { triggerTextDownload } from "@/lib/download";
@@ -18,8 +20,10 @@ type DiscussionProps = {
   highlightedCommentId: Id<"comments"> | undefined;
   canEdit: boolean;
   clock: PlaybackClock;
-  onTimestampClick: (seconds: number) => void;
+  onTimestampClick: (comment: { timestampSeconds: number; drawingId?: string }) => void;
   onStartComment: () => void;
+  drawing: FrameDrawing["composer"];
+  approval: ReactNode;
 };
 
 function ExportCommentsButton({
@@ -57,6 +61,8 @@ export function DiscussionSidebar({
   clock,
   onTimestampClick,
   onStartComment,
+  drawing,
+  approval,
   collapsed,
 }: DiscussionProps & { collapsed: boolean }) {
   return (
@@ -86,6 +92,7 @@ export function DiscussionSidebar({
           />
         </div>
       </div>
+      {approval}
       <div className="flex-1 overflow-hidden">
         <CommentList
           videoId={videoId}
@@ -96,7 +103,12 @@ export function DiscussionSidebar({
         />
       </div>
       <div className="flex-shrink-0 border-t-2 border-[#1a1a1a] bg-[#f0f0e8]">
-        <TimedCommentInput videoId={videoId} clock={clock} onStart={onStartComment} />
+        <TimedCommentInput
+          videoId={videoId}
+          clock={clock}
+          onStart={onStartComment}
+          drawing={drawing}
+        />
       </div>
     </aside>
   );
@@ -113,6 +125,8 @@ export function DiscussionOverlay({
   clock,
   onTimestampClick,
   onStartComment,
+  drawing,
+  approval,
   onClose,
 }: DiscussionProps & { onClose: () => void }) {
   return (
@@ -137,12 +151,13 @@ export function DiscussionOverlay({
           </Button>
         </div>
       </div>
+      {approval}
       <div className="flex-1 overflow-hidden">
         <CommentList
           videoId={videoId}
           comments={commentsThreaded}
-          onTimestampClick={(time) => {
-            onTimestampClick(time);
+          onTimestampClick={(comment) => {
+            onTimestampClick(comment);
             onClose();
           }}
           highlightedCommentId={highlightedCommentId}
@@ -150,7 +165,20 @@ export function DiscussionOverlay({
         />
       </div>
       <div className="flex-shrink-0 border-t-2 border-[#1a1a1a] bg-[#f0f0e8]">
-        <TimedCommentInput videoId={videoId} clock={clock} onStart={onStartComment} />
+        <TimedCommentInput
+          videoId={videoId}
+          clock={clock}
+          onStart={onStartComment}
+          // The video is behind this: go to it, and write the comment there.
+          drawing={{
+            ...drawing,
+            elsewhere: true,
+            start: () => {
+              drawing.start();
+              onClose();
+            },
+          }}
+        />
       </div>
     </div>
   );

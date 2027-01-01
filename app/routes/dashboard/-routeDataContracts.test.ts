@@ -30,6 +30,7 @@ test("dashboard route data contracts expose expected essential queries", () => {
     "projects:breadcrumb",
     "projects:get",
     "projects:listChildren",
+    "scripts:list",
     "workspace:resolveContext",
   ]);
 

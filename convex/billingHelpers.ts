@@ -315,7 +315,16 @@ export async function countTeamStorageBytes(ctx: BillingCtx, teamId: Id<"teams">
         .collect(),
     ),
   );
+  const scriptsByProject = await Promise.all(
+    projects.map((project) =>
+      ctx.db
+        .query("scripts")
+        .withIndex("by_project", (q) => q.eq("projectId", project._id))
+        .collect(),
+    ),
+  );
   let total = assetsByProject.flat().reduce((sum, asset) => sum + asset.size, 0);
+  total += scriptsByProject.flat().reduce((sum, script) => sum + script.pictureBytes, 0);
   for (const videos of videosByProject) {
     for (const video of videos) {
       total += videoStorageBytes(video);

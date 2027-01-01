@@ -1,5 +1,6 @@
 import { ConvexError, v } from "convex/values";
 import { internalQuery, query, MutationCtx, QueryCtx } from "./_generated/server";
+import { deleteScriptBatch } from "./scriptDeletion";
 import { findFolderStats, internalMutation, latestFolderVideos, mutation } from "./functions";
 import { internal } from "./_generated/api";
 import { Doc, Id } from "./_generated/dataModel";
@@ -467,6 +468,16 @@ export async function runSubtreeDeleteBatch(
     .first();
   if (remainingChild) {
     throw new ConvexError("Folder tree is too deep to delete safely");
+  }
+
+  // Scripts first: they stop working for reviewers as soon as deletion starts.
+  const script = await ctx.db
+    .query("scripts")
+    .withIndex("by_project", (q) => q.eq("projectId", leaf._id))
+    .first();
+  if (script) {
+    await deleteScriptBatch(ctx, script._id);
+    return { done: false };
   }
 
   let budget = DELETE_BATCH_DOCS;

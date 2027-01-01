@@ -9,7 +9,7 @@ interface CsvCommentThread extends CsvComment {
   replies: CsvComment[];
 }
 
-function escapeCsvCell(value: string) {
+export function escapeCsvCell(value: string) {
   const spreadsheetSafeValue = /^\s*[=+\-@]/.test(value) ? `'${value}` : value;
   return `"${spreadsheetSafeValue.replaceAll('"', '""')}"`;
 }

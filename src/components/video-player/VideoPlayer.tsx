@@ -12,6 +12,8 @@ import {
 import { Download, Pause, Play, Timer } from "lucide-react";
 import { triggerDownload } from "@/lib/download";
 import { clamp, cn, formatTimestamp } from "@/lib/utils";
+import type { FrameOverlay } from "@/components/drawing/useFrameDrawing";
+import { PictureOverlay } from "./PictureOverlay";
 import { PlayerControls, type PlayerComment, type PlayerQualityOption } from "./PlayerControls";
 import { bindPlaybackShortcuts, type PlaybackAction } from "./shuttle";
 import { usePlaybackState } from "./usePlaybackState";
@@ -48,6 +50,8 @@ interface VideoPlayerProps {
   editorControls?: boolean;
   theaterMode?: boolean;
   onToggleTheater?: () => void;
+  /** Something over the picture itself, without the black bars. */
+  overlay?: FrameOverlay;
 }
 
 export interface VideoPlayerHandle {
@@ -78,9 +82,12 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
     editorControls = false,
     theaterMode = false,
     onToggleTheater,
+    overlay,
   },
   ref,
 ) {
+  // Playing, or a stray key, would take the frame away from under the pen.
+  const isDrawing = overlay?.active ?? false;
   const wrapperRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const playback = usePlaybackState({ onTimeUpdate });
@@ -187,9 +194,9 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
   });
   useEffect(() => {
     const root = wrapperRef.current;
-    if (!root) return;
+    if (!root || isDrawing) return;
     return bindPlaybackShortcuts(root, editorControls, runShortcut);
-  }, [editorControls]);
+  }, [editorControls, isDrawing]);
 
   const handleDownload = useCallback(async () => {
     if (!allowDownload || isDownloading) return;
@@ -288,6 +295,12 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
         className,
       )}
     >
+      {overlay?.tools && (
+        // Over the picture where there is room; above it on a phone, where it would cover half.
+        <div className="border-2 border-(--border)! bg-(--background) px-1 py-0.5 sm:absolute sm:top-2 sm:left-1/2 sm:z-20 sm:w-max sm:-translate-x-1/2">
+          {overlay.tools}
+        </div>
+      )}
       <div
         ref={containerRef}
         className={cn(
@@ -334,6 +347,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
           preload="auto"
           onClick={(e) => {
             e.stopPropagation();
+            if (isDrawing) return;
             containerRef.current?.focus({ preventScroll: true });
             togglePlay();
           }}
@@ -355,7 +369,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
         )}
 
         {/* Big play button */}
-        {!isPlaying && (
+        {!isPlaying && !overlay && (
           <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
             <button
               type="button"
@@ -378,8 +392,10 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
           </div>
         )}
 
+        {overlay && isMediaReady && <PictureOverlay videoRef={videoRef} render={overlay.render} />}
+
         {/* Overlay controls — inside video frame (default or fullscreen) */}
-        {!isExternalControls && (
+        {!isExternalControls && !isDrawing && (
           <div
             className={cn(
               "absolute inset-x-0 bottom-0 z-20 transition-opacity",
@@ -435,7 +451,9 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
       {/* External controls — pinned to bottom */}
       {isExternalControls && (
         <div
-          className="flex-shrink-0 bg-black px-4 pt-2 pb-3"
+          // The drawing belongs to this frame: no moving away from it meanwhile.
+          inert={isDrawing}
+          className={cn("flex-shrink-0 bg-black px-4 pt-2 pb-3", isDrawing && "opacity-40")}
           onMouseMove={showControls}
           onMouseEnter={showControls}
         >

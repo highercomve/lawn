@@ -11,7 +11,133 @@ const searchEntryFields = {
   sortAt: v.number(),
 };
 
+export const strokeValidator = v.object({
+  tool: v.union(v.literal("pen"), v.literal("arrow"), v.literal("box")),
+  color: v.union(v.literal("red"), v.literal("yellow"), v.literal("green"), v.literal("white")),
+  // x, y, x, y… from 0 to 1 across the picture. Arrows and boxes have two points.
+  points: v.array(v.number()),
+});
+
+export const sceneValidator = v.object({
+  // Made by the editor; stays the same across versions so notes and changes line up.
+  id: v.string(),
+  picture: v.string(),
+  sound: v.string(),
+  frameId: v.optional(v.id("scriptFrames")),
+  // How long the scene lasts, when someone set it. Otherwise it is estimated.
+  seconds: v.optional(v.number()),
+});
+
 export default defineSchema({
+  // Scripts (docs/plans/scripts.md). Scenes live in scriptBodies, so lists and
+  // history never read whole scripts.
+  scripts: defineTable({
+    projectId: v.id("projects"),
+    teamId: v.id("teams"),
+    title: v.string(),
+    draftBodyId: v.id("scriptBodies"),
+    // Goes up with every save; a save based on an older one is refused.
+    draftRevision: v.number(),
+    sceneCount: v.number(),
+    // Size of its storyboard pictures; counts towards the team's storage.
+    pictureBytes: v.number(),
+    updatedAt: v.number(),
+    updatedByName: v.string(),
+    // The last version sent for review; 0 before the first.
+    latestVersion: v.number(),
+    // draftRevision when that version was sent.
+    sentRevision: v.number(),
+    // Set when deletion starts. The script counts as gone from then on.
+    deletingAt: v.optional(v.number()),
+  }).index("by_project", ["projectId"]),
+  scriptBodies: defineTable({
+    scriptId: v.optional(v.id("scripts")),
+    scenes: v.array(sceneValidator),
+  }).index("by_script", ["scriptId"]),
+  // What was sent for review. Never changed afterwards.
+  scriptVersions: defineTable({
+    scriptId: v.id("scripts"),
+    number: v.number(),
+    title: v.string(),
+    bodyId: v.id("scriptBodies"),
+    message: v.optional(v.string()),
+    sentByClerkId: v.string(),
+    sentByName: v.string(),
+    sentByEmail: v.string(),
+    sentAt: v.number(),
+  }).index("by_script_and_number", ["scriptId", "number"]),
+  scriptReviewers: defineTable({
+    scriptId: v.id("scripts"),
+    email: v.string(),
+    name: v.optional(v.string()),
+    removedAt: v.optional(v.number()),
+    lastOpenedAt: v.optional(v.number()),
+  }).index("by_script_and_email", ["scriptId", "email"]),
+  // Who was asked about each version, whether the email left, and their answer.
+  scriptRequests: defineTable({
+    scriptId: v.id("scripts"),
+    versionNumber: v.number(),
+    reviewerId: v.id("scriptReviewers"),
+    deliveryState: v.union(v.literal("queued"), v.literal("sent"), v.literal("failed")),
+    deliveryAt: v.number(),
+    cancelledAt: v.optional(v.number()),
+    outcome: v.optional(v.union(v.literal("approved"), v.literal("changes_requested"))),
+    note: v.optional(v.string()),
+    decidedAt: v.optional(v.number()),
+  })
+    .index("by_script_and_version", ["scriptId", "versionNumber"])
+    .index("by_reviewer_and_version", ["reviewerId", "versionNumber"]),
+  // The links in review emails. Only a digest is kept.
+  scriptReviewLinks: defineTable({
+    reviewerId: v.id("scriptReviewers"),
+    tokenDigest: v.string(),
+    expiresAt: v.number(),
+  })
+    .index("by_token_digest", ["tokenDigest"])
+    .index("by_reviewer", ["reviewerId"]),
+  scriptNotes: defineTable({
+    scriptId: v.id("scripts"),
+    versionNumber: v.number(),
+    // Missing means a note on the whole script.
+    sceneId: v.optional(v.string()),
+    parentId: v.optional(v.id("scriptNotes")),
+    // Exactly one of these wrote it.
+    memberClerkId: v.optional(v.string()),
+    reviewerId: v.optional(v.id("scriptReviewers")),
+    authorName: v.string(),
+    text: v.string(),
+    resolvedAt: v.optional(v.number()),
+    drawingId: v.optional(v.id("drawings")),
+  })
+    .index("by_script", ["scriptId"])
+    .index("by_drawing", ["drawingId"]),
+  // What people draw on a picture, apart from their notes so that reading a
+  // thread stays light. Belongs to a video or a script.
+  drawings: defineTable({
+    videoId: v.optional(v.id("videos")),
+    scriptId: v.optional(v.id("scripts")),
+    // The storyboard picture it was drawn on.
+    frameId: v.optional(v.id("scriptFrames")),
+    strokes: v.array(strokeValidator),
+  })
+    .index("by_video", ["videoId"])
+    .index("by_script", ["scriptId"]),
+  // Which version of a script a cut follows. One per version stack of the cut.
+  scriptCuts: defineTable({
+    scriptId: v.id("scripts"),
+    stackId: v.id("videos"),
+    versionNumber: v.number(),
+  })
+    .index("by_script", ["scriptId"])
+    .index("by_stack", ["stackId"]),
+  // Storyboard pictures, in Convex file storage.
+  scriptFrames: defineTable({
+    scriptId: v.id("scripts"),
+    storageId: v.id("_storage"),
+    size: v.number(),
+  })
+    .index("by_script", ["scriptId"])
+    .index("by_storage_id", ["storageId"]),
   projectAssets: defineTable({
     projectId: v.id("projects"),
     // Missing means the root of the project's Assets.
@@ -344,6 +470,9 @@ export default defineSchema({
     // The team that owns the video, for the inbox. Missing on comments written
     // before migrations.setCommentTeams.
     teamId: v.optional(v.id("teams")),
+    // Set when someone asked by email commented through their personal link.
+    reviewId: v.optional(v.id("videoReviews")),
+    drawingId: v.optional(v.id("drawings")),
   })
     .index("by_team_id_and_parent_id_and_resolved", ["teamId", "parentId", "resolved"])
     .index("by_video", ["videoId"])
@@ -421,9 +550,36 @@ export default defineSchema({
     failedAccessAttempts: v.optional(v.number()),
     lockedUntil: v.optional(v.number()),
     viewCount: v.number(),
+    // A personal link, emailed to one person who can approve with it. Members
+    // never see its token (shareLinks.list).
+    reviewer: v.optional(v.object({ email: v.string(), name: v.optional(v.string()) })),
+    // The request it belongs to. Only that request's current link answers it.
+    reviewId: v.optional(v.id("videoReviews")),
   })
     .index("by_token", ["token"])
     .index("by_video", ["videoId"]),
+
+  // Who was asked to approve a cut, and what they said (videoReviews.ts).
+  videoReviews: defineTable({
+    videoId: v.id("videos"),
+    // Missing once their access ended.
+    shareLinkId: v.optional(v.id("shareLinks")),
+    email: v.string(),
+    name: v.optional(v.string()),
+    message: v.optional(v.string()),
+    sentByClerkId: v.string(),
+    sentByName: v.string(),
+    sentByEmail: v.string(),
+    sentAt: v.number(),
+    deliveryState: v.union(v.literal("queued"), v.literal("sent"), v.literal("failed")),
+    deliveryAt: v.number(),
+    lastOpenedAt: v.optional(v.number()),
+    // Ended before they answered: no longer counts.
+    cancelledAt: v.optional(v.number()),
+    outcome: v.optional(v.union(v.literal("approved"), v.literal("changes_requested"))),
+    note: v.optional(v.string()),
+    decidedAt: v.optional(v.number()),
+  }).index("by_video", ["videoId"]),
 
   shareAccessGrants: defineTable({
     shareLinkId: v.id("shareLinks"),

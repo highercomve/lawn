@@ -10,6 +10,7 @@ import { SegmentedControl } from "@/components/SegmentedControl";
 import { ShareDialog } from "@/components/ShareDialog";
 import { MoveProjectDialog } from "@/components/projects/MoveProjectDialog";
 import { ProjectCard } from "@/components/projects/ProjectCard";
+import { ProjectScripts } from "@/components/scripts/ProjectScripts";
 import { Button } from "@/components/ui/button";
 import { useErrorToast } from "@/components/useErrorToast";
 import { DropZone } from "@/components/upload/DropZone";
@@ -403,6 +404,14 @@ export default function ProjectPage({
               Sorting videos…
             </span>
           </div>
+        )}
+        {resolvedProjectId && project && (
+          <ProjectScripts
+            teamSlug={resolvedTeamSlug}
+            projectId={resolvedProjectId}
+            canWrite={canUpload}
+            onError={showError}
+          />
         )}
         {hasChildFolders && (
           <div

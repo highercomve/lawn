@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button";
 import { FormError } from "@/components/ui/form-error";
 import { getErrorMessage } from "@/lib/errorMessage";
 import { formatTimestamp } from "@/lib/utils";
+import { ComposerDrawing } from "@/components/drawing/ComposerDrawing";
+import type { FrameDrawing } from "@/components/drawing/useFrameDrawing";
 import { Send, X } from "lucide-react";
 
 interface CommentInputProps {
@@ -23,6 +25,8 @@ interface CommentInputProps {
   placeholder?: string;
   showTimestamp?: boolean;
   variant?: "default" | "seamless";
+  /** Lets the note carry a drawing on the frame. */
+  drawing?: FrameDrawing["composer"] & { elsewhere?: boolean };
 }
 
 export function CommentInput({
@@ -36,6 +40,7 @@ export function CommentInput({
   placeholder,
   showTimestamp = false,
   variant = "default",
+  drawing,
 }: CommentInputProps) {
   const [text, setText] = useState("");
   const [isLoading, setIsLoading] = useState(false);
@@ -56,9 +61,10 @@ export function CommentInput({
   }, [text]);
 
   const submitComment = async () => {
-    if (!text.trim()) return;
+    if (!text.trim() || isLoading) return;
 
     setIsLoading(true);
+    drawing?.setLocked(true);
     setError(null);
     try {
       await createComment({
@@ -66,13 +72,16 @@ export function CommentInput({
         text: text.trim(),
         timestampSeconds,
         parentId,
+        ...drawing?.result(),
       });
       setText("");
+      drawing?.stop();
       onSubmit?.();
     } catch (error) {
       setError(getErrorMessage(error, "Couldn't post your comment. Try again."));
     } finally {
       setIsLoading(false);
+      drawing?.setLocked(false);
     }
   };
 
@@ -102,9 +111,11 @@ export function CommentInput({
         message={error}
         className={variant === "seamless" ? "px-4 pt-3 text-xs" : "pb-2 text-xs"}
       />
+      {drawing?.active && <ComposerDrawing drawing={drawing} />}
       <textarea
         ref={textareaRef}
         value={text}
+        readOnly={isLoading}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={handleKeyDown}
         onFocus={onStart}
@@ -117,6 +128,10 @@ export function CommentInput({
         }
         rows={3}
       />
+      {/* Where drawing leaves this page, a comment already begun would be lost. */}
+      {drawing && !drawing.active && !(drawing.elsewhere && text.trim()) && (
+        <ComposerDrawing drawing={drawing} className="absolute bottom-3 left-3" />
+      )}
       <div
         className={
           variant === "seamless"

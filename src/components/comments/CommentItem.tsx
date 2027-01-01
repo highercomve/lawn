@@ -19,6 +19,7 @@ import {
 import { useState } from "react";
 import { CommentInput } from "./CommentInput";
 import { CommentText } from "./CommentText";
+import { DrawingTag } from "./DrawingTag";
 
 interface Comment {
   _id: Id<"comments">;
@@ -30,11 +31,12 @@ interface Comment {
   userName: string;
   userAvatarUrl?: string;
   _creationTime: number;
+  drawingId?: Id<"drawings">;
 }
 
 interface CommentItemProps {
   comment: Comment;
-  onTimestampClick: (seconds: number) => void;
+  onTimestampClick: (comment: { timestampSeconds: number; drawingId?: string }) => void;
   isHighlighted?: boolean;
   isReply?: boolean;
   canResolve?: boolean;
@@ -90,11 +92,12 @@ export function CommentItem({
             <div className="flex min-w-0 items-center gap-2">
               <span className="truncate text-sm font-bold text-[#1a1a1a]">{comment.userName}</span>
               <button
-                onClick={() => onTimestampClick(comment.timestampSeconds)}
+                onClick={() => onTimestampClick(comment)}
                 className="shrink-0 font-mono text-xs font-bold text-[#2d5a2d] hover:text-[#1a1a1a]"
               >
                 {formatTimestamp(comment.timestampSeconds)}
               </button>
+              {comment.drawingId && <DrawingTag onClick={() => onTimestampClick(comment)} />}
               {comment.resolved && (
                 <Badge variant="success" className="shrink-0 text-[10px]">
                   Resolved

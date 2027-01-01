@@ -1,3 +1,4 @@
+import { DrawingTag } from "@/components/comments/DrawingTag";
 import { CommentText } from "@/components/comments/CommentText";
 import { formatRelativeTime, formatTimestamp } from "@/lib/utils";
 
@@ -6,6 +7,7 @@ type PublicNote = {
   userName: string;
   text: string;
   timestampSeconds: number;
+  drawingId?: string;
 };
 
 type PublicComment = PublicNote & {
@@ -14,20 +16,23 @@ type PublicComment = PublicNote & {
 };
 
 function TimestampButton({
-  timestampSeconds,
+  note,
   onSeek,
 }: {
-  timestampSeconds: number;
-  onSeek: (seconds: number) => void;
+  note: PublicNote;
+  onSeek: (note: { timestampSeconds: number; drawingId?: string }) => void;
 }) {
   return (
-    <button
-      type="button"
-      className="font-mono text-xs text-[#2d5a2d] hover:text-[#1a1a1a]"
-      onClick={() => onSeek(timestampSeconds)}
-    >
-      {formatTimestamp(timestampSeconds)}
-    </button>
+    <span className="flex items-center gap-1">
+      {note.drawingId && <DrawingTag onClick={() => onSeek(note)} />}
+      <button
+        type="button"
+        className="font-mono text-xs text-[#2d5a2d] hover:text-[#1a1a1a]"
+        onClick={() => onSeek(note)}
+      >
+        {formatTimestamp(note.timestampSeconds)}
+      </button>
+    </span>
   );
 }
 
@@ -38,7 +43,7 @@ export function PublicCommentList({
   showAge = true,
 }: {
   comments: PublicComment[] | undefined;
-  onSeek: (seconds: number) => void;
+  onSeek: (note: { timestampSeconds: number; drawingId?: string }) => void;
   showAge?: boolean;
 }) {
   if (comments === undefined) {
@@ -54,7 +59,7 @@ export function PublicCommentList({
         <article key={comment._id} className="border-2 border-[#1a1a1a] bg-[#f0f0e8] p-3">
           <div className="flex items-center justify-between gap-2">
             <div className="text-sm font-bold text-[#1a1a1a]">{comment.userName}</div>
-            <TimestampButton timestampSeconds={comment.timestampSeconds} onSeek={onSeek} />
+            <TimestampButton note={comment} onSeek={onSeek} />
           </div>
           <p className="mt-1 text-sm break-words whitespace-pre-wrap text-[#1a1a1a]">
             <CommentText text={comment.text} />
@@ -71,7 +76,7 @@ export function PublicCommentList({
                 <div key={reply._id} className="text-sm">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-bold text-[#1a1a1a]">{reply.userName}</span>
-                    <TimestampButton timestampSeconds={reply.timestampSeconds} onSeek={onSeek} />
+                    <TimestampButton note={reply} onSeek={onSeek} />
                   </div>
                   <p className="break-words whitespace-pre-wrap text-[#1a1a1a]">
                     <CommentText text={reply.text} />
