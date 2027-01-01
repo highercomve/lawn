@@ -14,7 +14,7 @@ const lines = (page: Page) => layer(page).locator("path").count();
 
 async function open(page: Page, query: string) {
   await page.goto(`/pages.html?page=${query}`);
-  if (query === "notes") return;
+  if (query === "notes" || query === "review") return;
   await expect
     .poll(() => video(page).evaluate((element: HTMLVideoElement) => element.readyState))
     .toBeGreaterThanOrEqual(2);
@@ -325,6 +325,70 @@ for (const name of ["watch", "share"] as const) {
     await expect.poll(() => timeOf(page)).toBeGreaterThan(6.2);
     expect(await video(page).evaluate((element: HTMLVideoElement) => element.paused)).toBe(false);
   });
+}
+
+/** A note was chosen and the video is on its way: what people press then counts. */
+for (const { name, press, time, paused } of [
+  { name: "the right arrow goes on from the note", press: ["ArrowRight"], time: 11, paused: false },
+  { name: "K keeps it from playing", press: ["k"], time: 6, paused: true },
+  { name: "Space does too", press: ["Space"], time: 6, paused: true },
+  { name: "Space twice lets it play", press: ["Space", "Space"], time: 6, paused: false },
+]) {
+  for (const on of ["watch", "share"] as const) {
+    test(`${on}: while the video loads, ${name}`, async ({ page }) => {
+      const release = await holdFile(page);
+      await page.goto(`/pages.html?page=${on}&slow=${SESSION[on]}`);
+      await page.getByRole("button", { name: /0:06/ }).first().click();
+      await settle(page);
+      await expect(video(page)).toHaveCount(1);
+      await video(page).locator("xpath=ancestor::*[@tabindex][1]").focus();
+      for (const key of press) await page.keyboard.press(key);
+      release();
+      const state = () =>
+        video(page).evaluate((element: HTMLVideoElement) => ({
+          ready: element.readyState >= 2 && !element.seeking,
+          paused: element.paused,
+        }));
+      await expect.poll(state).toEqual({ ready: true, paused });
+      const at = await timeOf(page);
+      expect(at).toBeGreaterThan(time - 0.1);
+      expect(at).toBeLessThan(time + 2);
+      if (paused) expect(at).toBeCloseTo(time, 1);
+    });
+  }
+}
+
+for (const on of ["video", "watch", "share"] as const) {
+  for (const drawn of on === "video" ? [true] : [true, false]) {
+    test(`${on}: a ${drawn ? "drawing" : "note"} survives a stream that fails before it starts`, async ({
+      page,
+    }) => {
+      let broken = true;
+      await page.route("**/sample.mp4*", (route) => {
+        if (broken) return route.fulfill({ status: 403 });
+        return route.continue();
+      });
+      await page.goto(`/pages.html?page=${on}&slow=${SESSION[on]}`);
+      await addDrawings(page);
+      if (drawn) await drawingOf(page, 0).click();
+      else await page.getByRole("button", { name: /0:02/ }).first().click();
+      await settle(page);
+      // The player reports it, and a new stream is asked for.
+      await expect.poll(async () => (await sent(page, SESSION[on])).length).toBe(2);
+      broken = false;
+      await settle(page);
+      await expect
+        .poll(() => video(page).evaluate((element: HTMLVideoElement) => element.readyState))
+        .toBeGreaterThanOrEqual(2);
+      if (drawn) {
+        await expect.poll(() => timeOf(page)).toBeCloseTo(6, 1);
+        await expect(shownDrawing(page)).toBeVisible();
+      } else {
+        await expect.poll(() => timeOf(page)).toBeGreaterThan(2.1);
+      }
+      expect(await video(page).evaluate((element: HTMLVideoElement) => element.paused)).toBe(drawn);
+    });
+  }
 }
 
 for (const chosen of [true, false]) {
@@ -676,4 +740,15 @@ test("compare closes when one of its versions is deleted", async ({ page }) => {
   await expect(dialog).toHaveCount(0);
   await page.locator("body").press("Space");
   await expect.poll(() => video(page).evaluate((v: HTMLVideoElement) => v.paused)).toBe(false);
+});
+
+test("script: an older version still says what was answered", async ({ page }) => {
+  await open(page, "review");
+  await expect(page.getByRole("button", { name: "Approve" })).toBeVisible();
+  await page.getByLabel("Version").selectOption("1");
+  await expect(page.getByText("You approved version 1.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Approve" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Read version 2" }).click();
+  await expect(page.getByRole("button", { name: "Approve" })).toBeVisible();
+  await expect(page.getByText("You approved version 1.")).toHaveCount(0);
 });

@@ -44,21 +44,14 @@ function listQualityOptions(levels: Level[]): QualityLevelOption[] {
     .map(([height, { level }]) => ({ level, label: `${height}p` }));
 }
 
-/** What a new source takes over from the one it replaces. */
-type CarriedPlayback = { time: number | null; playing: boolean; isFirstSource: boolean };
-
 /**
- * Moves the video to the carried position once its new source is loaded, and
- * goes on playing if it was. Returns a function that stops listening.
+ * Moves the video to the pending position once its source is loaded, and plays if
+ * it should. Returns a function that stops listening.
  */
 function continuePlayback(
   video: HTMLVideoElement,
-  carried: CarriedPlayback,
-  {
-    initialTime = 0,
-    play,
-    onStart,
-  }: { initialTime?: number; play: () => void; onStart: (time: number) => void },
+  pending: PlaybackState["pendingRef"]["current"],
+  { play, onStart }: { play: () => void; onStart: (time: number) => void },
 ) {
   let metadataLoaded = false;
   let waitingForSeek = false;
@@ -67,24 +60,23 @@ function continuePlayback(
     if (
       !metadataLoaded ||
       waitingForSeek ||
-      !carried.playing ||
+      !pending.playing ||
       video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA
     ) {
       return;
     }
-    carried.playing = false;
+    pending.playing = false;
     play();
   };
   const handleLoadedMetadata = () => {
     metadataLoaded = true;
-    const resumeTime = carried.time ?? (carried.isFirstSource ? initialTime : 0);
+    const resumeTime = pending.time ?? 0;
     if (resumeTime > 0) {
       const nextTime = clamp(resumeTime, 0, video.duration || resumeTime);
       waitingForSeek = Math.abs(video.currentTime - nextTime) > 0.01;
       video.currentTime = nextTime;
     }
-    carried.time = null;
-    carried.isFirstSource = false;
+    pending.time = null;
     // A new video starts at its own time, not at the previous one's.
     onStart(video.currentTime);
     playIfReady();
@@ -129,7 +121,8 @@ export function useVideoSource({
     videoRef,
     play,
     pause,
-    seekTo,
+    pendingRef,
+    isLoading,
     wasPlaying,
     showControls,
     setCurrentTime,
@@ -139,36 +132,13 @@ export function useVideoSource({
   const [qualityMenuOpen, setQualityMenuOpen] = useState(false);
   const [qualityOptions, setQualityOptions] = useState<QualityLevelOption[]>([]);
   const [selectedQualityLevel, setSelectedQualityLevel] = useState<number>(AUTO_QUALITY_LEVEL);
-  const carriedRef = useRef<CarriedPlayback>({
-    time: null,
-    playing: initialPlay,
-    isFirstSource: true,
-  });
+  const startedRef = useRef(false);
   const notifyPlaybackIssue = useEffectEvent((issue: VideoPlaybackIssue) => {
     onPlaybackIssue?.(issue);
   });
   const reportTimeUpdate = useEffectEvent((time: number) => {
     onTimeUpdate?.(time);
   });
-
-  /** While a source loads, the last place asked for is where it starts. */
-  const goTo = useCallback(
-    (time: number, options?: { play?: boolean }) => {
-      const video = videoRef.current;
-      if (!video || video.readyState >= HTMLMediaElement.HAVE_METADATA) {
-        seekTo(time, options);
-        return;
-      }
-      carriedRef.current.time = time;
-      if (options?.play) carriedRef.current.playing = true;
-      seekTo(time);
-    },
-    [seekTo, videoRef],
-  );
-  const stop = useCallback(() => {
-    carriedRef.current.playing = false;
-    pause();
-  }, [pause]);
 
   const applyQualityLevel = useCallback(
     (level: number) => {
@@ -186,7 +156,12 @@ export function useVideoSource({
     const video = videoRef.current;
     if (!video) return;
 
-    const carried = carriedRef.current;
+    const pending = pendingRef.current;
+    if (!startedRef.current) {
+      startedRef.current = true;
+      pending.time = initialTime ?? null;
+      pending.playing = initialPlay;
+    }
     let cancelled = false;
     let issueReported = false;
     let stopWatching = () => {};
@@ -197,11 +172,12 @@ export function useVideoSource({
       if (cancelled || issueReported) return;
       issueReported = true;
       stopWatching();
-      carried.playing = wasPlaying();
+      // One that failed before it started leaves what it was going to do.
+      if (!isLoading()) pending.playing = wasPlaying();
       notifyPlaybackIssue({
         ...problem,
-        currentTime: video.currentTime,
-        wasPlaying: carried.playing,
+        currentTime: isLoading() ? (pending.time ?? 0) : video.currentTime,
+        wasPlaying: pending.playing,
       });
     };
     const handleError = () => {
@@ -248,8 +224,7 @@ export function useVideoSource({
     setSelectedQualityLevel(AUTO_QUALITY_LEVEL);
 
     video.addEventListener("error", handleError);
-    const stopContinuing = continuePlayback(video, carried, {
-      initialTime,
+    const stopContinuing = continuePlayback(video, pending, {
       play,
       onStart: (time) => {
         setCurrentTime(time);
@@ -275,10 +250,11 @@ export function useVideoSource({
       cancelled = true;
 
       // Save current time before teardown so a source change can resume.
-      if (video.currentTime > 0) carried.time = video.currentTime;
-      carried.playing = carried.playing || wasPlaying();
+      const playing = pending.playing || wasPlaying();
+      if (!isLoading() && video.currentTime > 0) pending.time = video.currentTime;
 
       pause();
+      pending.playing = playing;
       stopWatching();
       stopContinuing();
       video.removeEventListener("error", handleError);
@@ -292,7 +268,10 @@ export function useVideoSource({
     src,
     sourceRevision,
     initialTime,
+    initialPlay,
     videoRef,
+    pendingRef,
+    isLoading,
     play,
     pause,
     wasPlaying,
@@ -314,8 +293,6 @@ export function useVideoSource({
   }, [qualityMenuOpen]);
 
   return {
-    goTo,
-    stop,
     isHls: isHlsSource(src),
     quality: {
       options: qualityOptions,

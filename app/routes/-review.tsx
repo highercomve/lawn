@@ -217,7 +217,7 @@ function OpenReview({
       {(canDecide || review.decision || review.number !== newest || warned) && (
         <DecisionBar
           versionNumber={review.number}
-          decision={review.number === newest ? review.decision : null}
+          decision={review.decision}
           closed={canDecide || review.number !== newest ? null : ""}
           newer={
             review.number === newest

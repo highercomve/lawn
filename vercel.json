@@ -2,5 +2,23 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "buildCommand": "bun run build:vercel",
   "outputDirectory": "dist/client",
-  "routes": [{ "handle": "filesystem" }, { "src": "/(.*)", "dest": "/_shell.html" }]
+  "routes": [
+    {
+      "src": "/(review|share)/.*",
+      "headers": {
+        "Cache-Control": "no-store",
+        "Referrer-Policy": "no-referrer",
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "frame-ancestors 'none'; object-src 'none'; base-uri 'none'"
+      },
+      "continue": true
+    },
+    {
+      "handle": "filesystem"
+    },
+    {
+      "src": "/(.*)",
+      "dest": "/_shell.html"
+    }
+  ]
 }

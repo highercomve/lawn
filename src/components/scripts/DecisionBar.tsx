@@ -38,6 +38,11 @@ export function DecisionBar({
           // Down here, where it is seen wherever they are on the page.
           <>
             <p role="status" className="text-sm font-bold">
+              {decision && (
+                <span className="block font-normal">
+                  {answerText(decision.outcome, versionNumber)}
+                </span>
+              )}
               Version {newer.number} is ready for you.
             </p>
             <Button variant="primary" onClick={newer.onRead}>
@@ -74,6 +79,11 @@ export function DecisionBar({
   );
 }
 
+const answerText = (outcome: Outcome, versionNumber: number) =>
+  outcome === "approved"
+    ? `You approved version ${versionNumber}.`
+    : `You asked for changes to version ${versionNumber}.`;
+
 function Answered({ outcome, versionNumber }: { outcome: Outcome; versionNumber: number }) {
   const approved = outcome === "approved";
   return (
@@ -90,11 +100,7 @@ function Answered({ outcome, versionNumber }: { outcome: Outcome; versionNumber:
         <Check className="h-4 w-4" />
       </span>
       <p className="text-sm leading-relaxed">
-        <strong>
-          {approved
-            ? `You approved version ${versionNumber}.`
-            : `You asked for changes to version ${versionNumber}.`}
-        </strong>{" "}
+        <strong>{answerText(outcome, versionNumber)}</strong>{" "}
         {approved
           ? "The team has been told. You can close this page."
           : "You'll get an email when the next version is ready."}

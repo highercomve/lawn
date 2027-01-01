@@ -8,6 +8,7 @@ import { UploadProgress } from "@/components/upload/UploadProgress";
 import { CommandPaletteProvider } from "@/lib/commandPalette";
 import { DashboardUploadProvider } from "@/lib/dashboardUploadContext";
 import type { Id } from "@convex/_generated/dataModel";
+import ReviewPage from "../../app/routes/-review";
 import SharePage from "../../app/routes/-share";
 import WatchPage from "../../app/routes/-watch";
 import { useVideoUploadManager } from "../../app/routes/dashboard/-useVideoUploadManager";
@@ -87,6 +88,24 @@ fake.queries = {
   "comments:getThreadedForShareGrant": () => comments,
   "videoPresence:list": () => [],
   "teams:list": () => [],
+  // A script that was approved in version 1; version 2 waits for an answer.
+  "scriptReview:open": ({ version = 2 }) => ({
+    status: "ok",
+    teamName: "Team",
+    reviewer: { email: "leo@example.test", name: "Leo" },
+    title: "Script",
+    message: null,
+    sentByName: "Ana",
+    sentAt: createdAt,
+    number: version,
+    versions: [2, 1],
+    isLatest: version === 2,
+    decision: version === 1 ? { outcome: "approved", note: null, decidedAt: createdAt } : null,
+    scenes: [{ id: "scene", picture: "Dawn.", sound: "Piano." }],
+    base: null,
+    frames: {},
+    notes: [],
+  }),
 };
 fake.actions = {
   "shareLinks:issueAccessGrant": () => ({ ok: true, grantToken: `grant-${++grants}` }),
@@ -179,6 +198,7 @@ const pages: Record<string, ComponentType> = {
   video: VideoPage,
   upload: UploadPage,
   notes: NotesPage,
+  review: () => <ReviewPage token="link" />,
 };
 const query = new URLSearchParams(location.search);
 // A function that fails from the start.

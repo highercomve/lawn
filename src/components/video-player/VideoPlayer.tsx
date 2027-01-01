@@ -93,7 +93,6 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
   const playback = usePlaybackState({ onTimeUpdate });
   const {
     videoRef,
-    shuttleRef,
     displayTime,
     isPlaying,
     isMediaReady,
@@ -103,7 +102,11 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
     showControls,
     loopEnabled,
     toggleLoop,
+    command,
+    step,
+    seekTo,
     seekBy,
+    pause,
     togglePlay,
     toggleMute,
   } = playback;
@@ -121,8 +124,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
   const [isDownloading, setIsDownloading] = useState(false);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
 
-  const { goTo, stop } = source;
-  useImperativeHandle(ref, () => ({ seekTo: goTo, pause: stop }), [goTo, stop]);
+  useImperativeHandle(ref, () => ({ seekTo, pause }), [seekTo, pause]);
 
   const toggleFullscreen = useCallback(async () => {
     const target = controlsBelow ? wrapperRef.current : containerRef.current;
@@ -148,34 +150,34 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
         togglePlay();
         break;
       case "pause":
-        shuttleRef.current?.pause();
+        pause();
         break;
       case "reverse":
-        shuttleRef.current?.shuttle(-1);
+        command((shuttle) => shuttle.shuttle(-1));
         break;
       case "forward":
-        shuttleRef.current?.shuttle(1);
+        command((shuttle) => shuttle.shuttle(1));
         break;
       case "reverseNormal":
-        shuttleRef.current?.playAt(-1);
+        command((shuttle) => shuttle.playAt(-1));
         break;
       case "slowReverse":
-        shuttleRef.current?.playAt(-0.5);
+        command((shuttle) => shuttle.playAt(-0.5));
         break;
       case "slowForward":
-        shuttleRef.current?.playAt(0.5);
+        command((shuttle) => shuttle.playAt(0.5));
         break;
       case "stepBackTen":
-        shuttleRef.current?.step(-10);
+        step(-10);
         break;
       case "stepForwardTen":
-        shuttleRef.current?.step(10);
+        step(10);
         break;
       case "stepBack":
-        shuttleRef.current?.step(-1);
+        step(-1);
         break;
       case "stepForward":
-        shuttleRef.current?.step(1);
+        step(1);
         break;
       case "seekBack":
         seekBy(-5);
