@@ -40,6 +40,15 @@ export function useSyncedPlayback() {
     [both, duration],
   );
 
+  /** The time on screen; `time` follows it only a few times a second. */
+  const exactTime = () => {
+    const leader = refs[leads].current;
+    // One that is still loading is at zero; the shared time is right then.
+    return leader && leader.readyState >= HTMLMediaElement.HAVE_METADATA
+      ? leader.currentTime
+      : time;
+  };
+
   useEffect(() => {
     if (!playing) {
       for (const video of both()) video.pause();
@@ -109,11 +118,8 @@ export function useSyncedPlayback() {
     toggle: () => {
       if (playing) {
         // Stopping is for looking closely: put both on exactly the same moment.
-        const leader = refs[leads].current;
         for (const video of both()) video.pause();
-        // One that is still loading is at zero; the shared time is right then.
-        const loaded = leader && leader.readyState >= HTMLMediaElement.HAVE_METADATA;
-        seek(loaded ? leader.currentTime : time);
+        seek(exactTime());
       } else if (duration && time >= duration - 0.1) {
         seek(0);
       }
@@ -121,7 +127,8 @@ export function useSyncedPlayback() {
     },
     step: (frames: number) => {
       setPlaying(false);
-      seek(time + frames * FRAME_SECONDS);
+      for (const video of both()) video.pause();
+      seek(exactTime() + frames * FRAME_SECONDS);
     },
   };
 }

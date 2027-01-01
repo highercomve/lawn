@@ -17,6 +17,9 @@ type State =
   | { kind: "drawing"; time: number }
   | { kind: "showing"; time: number; drawingId: string };
 
+/** Where a player starts, and whether it plays from there. */
+type Start = { time: number; playing: boolean };
+
 const OFF: State = { kind: "off" };
 
 /** What goes over the player's picture. `active` while someone draws on it. */
@@ -39,9 +42,9 @@ export function useFrameDrawing(
   const state = states[videoKey] ?? OFF;
   const setState = (next: State) => setStates((all) => ({ ...all, [videoKey]: next }));
   const sketch = useSketch(videoKey);
-  const [starts, setStarts] = useState<Record<string, number | undefined>>({});
-  const startAt = (time: number) => {
-    setStarts((all) => ({ ...all, [videoKey]: time }));
+  const [starts, setStarts] = useState<Record<string, Start | undefined>>({});
+  const startAt = (time: number, playing = false) => {
+    setStarts((all) => ({ ...all, [videoKey]: { time, playing } }));
     clock.set(time);
   };
   const [seen, setSeen] = useState(videoKey);
@@ -64,7 +67,7 @@ export function useFrameDrawing(
 
   const goTo = (time: number, options?: { play?: boolean }) => {
     if (playerRef.current) playerRef.current.seekTo(time, options);
-    else startAt(time);
+    else startAt(time, options?.play);
   };
 
   const overlay: FrameOverlay =
@@ -84,8 +87,8 @@ export function useFrameDrawing(
 
   return {
     overlay,
-    /** Where the player starts, when something asked for that before it was there. */
-    startTime: starts[videoKey],
+    /** Where the player starts: the last place asked for while it was not there. */
+    start: starts[videoKey],
     startAt,
     /** The frame being drawn on. */
     frameTime: state.kind === "drawing" ? state.time : undefined,

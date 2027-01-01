@@ -103,9 +103,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
     showControls,
     loopEnabled,
     toggleLoop,
-    seekTo,
     seekBy,
-    pause,
     togglePlay,
     toggleMute,
   } = playback;
@@ -123,7 +121,8 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
   const [isDownloading, setIsDownloading] = useState(false);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
 
-  useImperativeHandle(ref, () => ({ seekTo, pause }), [seekTo, pause]);
+  const { goTo, stop } = source;
+  useImperativeHandle(ref, () => ({ seekTo: goTo, pause: stop }), [goTo, stop]);
 
   const toggleFullscreen = useCallback(async () => {
     const target = controlsBelow ? wrapperRef.current : containerRef.current;

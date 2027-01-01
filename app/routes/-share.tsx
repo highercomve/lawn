@@ -434,7 +434,8 @@ export default function SharePage() {
                 sourceRevision={playback.source.revision}
                 poster={playback.source.posterUrl}
                 comments={commentMarkers}
-                initialTime={drawing.startTime}
+                initialTime={drawing.start?.time}
+                initialPlay={drawing.start?.playing}
                 onTimeUpdate={handleTimeUpdate}
                 onPlaybackIssue={playback.reportIssue}
                 overlay={drawing.overlay}

@@ -23,7 +23,6 @@ export function useStagePlayback(video: VideoDetails) {
   const getOriginalPlaybackUrl = useAction(api.videoActions.getOriginalPlaybackUrl);
 
   const [preferredSource, setPreferredSource] = useState<DashboardPlaybackSource>("mux720");
-  const [resume, setResume] = useState<{ currentTime: number; wasPlaying: boolean } | null>(null);
   /** Why the original stopped playing, until a fresh URL for it arrives. */
   const [originalIssue, setOriginalIssue] = useState<VideoPlaybackIssue["type"] | null>(null);
   const [originalAttempt, setOriginalAttempt] = useState(0);
@@ -96,7 +95,6 @@ export function useStagePlayback(video: VideoDetails) {
 
   const reportIssue = (issue: VideoPlaybackIssue) => {
     if (activeSource === "mux720" && review.isLoading) return;
-    setResume({ currentTime: issue.currentTime, wasPlaying: issue.wasPlaying });
     if (activeSource === "mux720") {
       review.reportIssue();
       return;
@@ -113,7 +111,6 @@ export function useStagePlayback(video: VideoDetails) {
     activeUrl,
     activeSource,
     preferredSource,
-    resume,
     review,
     original: {
       isLoading: isLoadingOriginal,

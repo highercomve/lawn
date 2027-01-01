@@ -26,8 +26,14 @@ const painted = (page: Page) =>
     () =>
       new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
   );
+/** Ends the call that is held, and waits until the page has its answer. */
 const settle = async (page: Page, error?: string) => {
+  const waiting = await page.evaluate(() =>
+    window.fake.calls.map(({ settled }) => settled).lastIndexOf(false),
+  );
+  expect(waiting).toBeGreaterThanOrEqual(0);
   await page.evaluate((e) => window.fake.settle(e), error);
+  await expect.poll(() => page.evaluate((at) => window.fake.calls[at].settled, waiting)).toBe(true);
   await painted(page);
 };
 const sent = (page: Page, name: string) =>
@@ -248,28 +254,157 @@ test("a failed comment is sent again at its own time, before the video is there"
   expect(second).toEqual(first);
 });
 
+/** Gives the second and third note, at 0:06 and 0:10, a drawing. */
+const addDrawings = (page: Page) =>
+  page.evaluate(() => {
+    const strokes = [{ tool: "box", color: "red", points: [0.2, 0.2, 0.6, 0.6] }];
+    window.fake.queries["drawings:get"] = () => ({ strokes });
+    for (const list of ["getThreaded", "getThreadedForPublic", "getThreadedForShareGrant"]) {
+      const notes = window.fake.queries[`comments:${list}`]({}) as Array<object>;
+      window.fake.queries[`comments:${list}`] = () =>
+        notes.map((note, index) =>
+          index === 1 || index === 2 ? { ...note, drawingId: `drawing-${index}` } : note,
+        );
+    }
+    window.fake.refresh();
+  });
+const drawingOf = (page: Page, at: number) =>
+  page.getByRole("button", { name: "Show the drawing" }).nth(at);
+const shownDrawing = (page: Page) => page.getByRole("img", { name: "Drawing on the picture" });
+/** Holds back the video file itself, so the player is there without knowing its length. */
+async function holdFile(page: Page) {
+  let release = () => {};
+  const released = new Promise<void>((done) => (release = done));
+  await page.route("**/sample.mp4*", async (route) => {
+    await released;
+    await route.continue();
+  });
+  return release;
+}
+
 for (const name of ["video", "watch", "share"] as const) {
   test(`${name}: a drawing chosen before the video is there opens on its frame`, async ({
     page,
   }) => {
     await page.goto(`/pages.html?page=${name}&slow=${SESSION[name]}`);
-    await page.evaluate(() => {
-      const strokes = [{ tool: "box", color: "red", points: [0.2, 0.2, 0.6, 0.6] }];
-      window.fake.queries["drawings:get"] = () => ({ strokes });
-      for (const list of ["getThreaded", "getThreadedForPublic", "getThreadedForShareGrant"]) {
-        const notes = window.fake.queries[`comments:${list}`]({}) as Array<object>;
-        window.fake.queries[`comments:${list}`] = () =>
-          notes.map((note, index) => (index === 1 ? { ...note, drawingId: "drawing" } : note));
-      }
-      window.fake.refresh();
-    });
+    await addDrawings(page);
     await expect(video(page)).toHaveCount(0);
-    await page.getByRole("button", { name: "Show the drawing" }).first().click();
+    await drawingOf(page, 0).click();
     await settle(page);
     await expect.poll(() => timeOf(page)).toBeCloseTo(6, 1);
-    await expect(page.getByRole("img", { name: "Drawing on the picture" })).toBeVisible();
+    await expect(shownDrawing(page)).toBeVisible();
+  });
+
+  test(`${name}: of two drawings chosen while the video loads, the last one counts`, async ({
+    page,
+  }) => {
+    const release = await holdFile(page);
+    await page.goto(`/pages.html?page=${name}&slow=${SESSION[name]}`);
+    await addDrawings(page);
+    await drawingOf(page, 0).click();
+    await settle(page);
+    await expect(video(page)).toHaveCount(1);
+    await drawingOf(page, 1).click();
+    release();
+    await expect
+      .poll(() => video(page).evaluate((element: HTMLVideoElement) => element.readyState))
+      .toBeGreaterThanOrEqual(2);
+    await expect.poll(() => timeOf(page)).toBeCloseTo(10, 1);
+    await expect(shownDrawing(page)).toBeVisible();
+    expect(await video(page).evaluate((element: HTMLVideoElement) => element.paused)).toBe(true);
   });
 }
+
+for (const name of ["watch", "share"] as const) {
+  test(`${name}: a note without a drawing chosen before the video is there plays from it`, async ({
+    page,
+  }) => {
+    await page.goto(`/pages.html?page=${name}&slow=${SESSION[name]}`);
+    await page.getByRole("button", { name: /0:06/ }).first().click();
+    await settle(page);
+    await expect.poll(() => timeOf(page)).toBeGreaterThan(6.2);
+    expect(await video(page).evaluate((element: HTMLVideoElement) => element.paused)).toBe(false);
+  });
+}
+
+for (const chosen of [true, false]) {
+  test(`a failed original goes on ${chosen ? "at the note chosen meanwhile" : "where it was"}`, async ({
+    page,
+  }) => {
+    const ORIGINAL = "videoActions:getOriginalPlaybackUrl";
+    await page.goto(`/pages.html?page=video&slow=${SESSION.video}`);
+    await addDrawings(page);
+    // Not encoded yet: only the original plays.
+    await page.evaluate((original) => {
+      const ready = window.fake.queries["videos:get"];
+      window.fake.queries["videos:get"] = (args) => ({
+        ...(ready(args) as object),
+        status: "processing",
+        bucketPlayback: undefined,
+      });
+      window.fake.actions[original] = () => ({ url: "/sample.mp4?original=1" });
+      window.fake.refresh();
+    }, ORIGINAL);
+    await expect
+      .poll(() => video(page).evaluate((element: HTMLVideoElement) => element.readyState))
+      .toBeGreaterThanOrEqual(2);
+    await seek(page, 8);
+    await video(page).evaluate((element: HTMLVideoElement) => element.play());
+    await page.evaluate((original) => {
+      window.fake.actions[original] = () =>
+        new Promise((done) => {
+          window.fake.settle = () => done({ url: "/sample.mp4?original=2" });
+        });
+    }, ORIGINAL);
+    await video(page).evaluate((element) => void element.dispatchEvent(new Event("error")));
+    await expect(video(page)).toHaveCount(0);
+    if (chosen) await drawingOf(page, 0).click();
+    await settle(page);
+
+    const paused = () => video(page).evaluate((element: HTMLVideoElement) => element.paused);
+    if (chosen) {
+      await expect.poll(() => timeOf(page)).toBeCloseTo(6, 1);
+      await expect(shownDrawing(page)).toBeVisible();
+      expect(await paused()).toBe(true);
+    } else {
+      await expect.poll(() => timeOf(page)).toBeGreaterThan(8);
+      await expect.poll(paused).toBe(false);
+    }
+  });
+}
+
+test("compare: a step forward while playing fast goes forward", async ({ page }) => {
+  await open(page, "video");
+  await page
+    .getByRole("button", { name: /Select video version/ })
+    .first()
+    .click();
+  await page.getByRole("menuitem", { name: "Compare versions" }).click();
+  const dialog = page.getByRole("dialog", { name: "Compare versions" });
+  const ready = () =>
+    dialog
+      .locator("video")
+      .evaluateAll((all) => all.every((v) => (v as HTMLVideoElement).readyState >= 3));
+  await expect.poll(ready).toBe(true);
+  await dialog.getByLabel("Speed").selectOption("2");
+  await dialog.getByRole("button", { name: "Play both" }).click();
+  const leader = dialog.locator("video").first();
+  await expect
+    .poll(() => leader.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(1);
+  // Just before the time on screen is read again, so it is as old as it gets.
+  const moved = await leader.evaluate(async (v: HTMLVideoElement) => {
+    const label = () => document.querySelector<HTMLInputElement>("[aria-label=Time]")!.value;
+    const old = label();
+    while (label() === old) await new Promise((next) => setTimeout(next, 1));
+    await new Promise((next) => setTimeout(next, 80));
+    const before = v.currentTime;
+    document.querySelector<HTMLElement>('[aria-label="Forward one frame"]')!.click();
+    return v.currentTime - before;
+  });
+  expect(moved).toBeGreaterThan(0.02);
+  expect(moved).toBeLessThan(0.06);
+});
 
 test("a drawing that was only looked at is gone after another cut", async ({ page }) => {
   await open(page, "video");
@@ -437,12 +572,26 @@ test("who is asked for approval can't change while it is sent", async ({ page })
   await page.getByRole("button", { name: "Ask for approval" }).first().click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Email of person 1").fill("leo@example.test");
+  await dialog.getByRole("button", { name: "Add another person" }).click();
+  await dialog.getByLabel("Email of person 2").fill("zoe@example.test");
   await dialog.getByRole("button", { name: "Send for review" }).click();
   for (const box of await dialog.getByRole("textbox").all()) await expect(box).not.toBeEditable();
   await expect(dialog.getByRole("button", { name: "Add another person" })).toBeDisabled();
+  const leaveOut = dialog.getByRole("button", { name: /^Leave out/ });
+  await expect(leaveOut).toHaveCount(2);
+  for (const button of await leaveOut.all()) await expect(button).toBeDisabled();
   await settle(page, "Wait a minute.");
   await expect(dialog.getByRole("alert")).toHaveText("Wait a minute.");
   await expect(dialog.getByLabel("Email of person 1")).toBeEditable();
+
+  await dialog.getByRole("button", { name: "Send for review" }).click();
+  await settle(page);
+  await expect(dialog).toHaveCount(0);
+  const [first, second] = await sent(page, "videoReviews:send");
+  expect(first).toMatchObject({
+    reviewers: [{ email: "leo@example.test" }, { email: "zoe@example.test" }],
+  });
+  expect(second).toEqual(first);
 });
 
 test("share: an ordinary link offers to sign in", async ({ page }) => {

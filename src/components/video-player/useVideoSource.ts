@@ -125,8 +125,16 @@ export function useVideoSource({
   onTimeUpdate?: (currentTime: number) => void;
   onPlaybackIssue?: (issue: VideoPlaybackIssue) => void;
 }) {
-  const { videoRef, play, pause, wasPlaying, showControls, setCurrentTime, resetForNewSource } =
-    playback;
+  const {
+    videoRef,
+    play,
+    pause,
+    seekTo,
+    wasPlaying,
+    showControls,
+    setCurrentTime,
+    resetForNewSource,
+  } = playback;
   const hlsRef = useRef<Hls | null>(null);
   const [qualityMenuOpen, setQualityMenuOpen] = useState(false);
   const [qualityOptions, setQualityOptions] = useState<QualityLevelOption[]>([]);
@@ -142,6 +150,25 @@ export function useVideoSource({
   const reportTimeUpdate = useEffectEvent((time: number) => {
     onTimeUpdate?.(time);
   });
+
+  /** While a source loads, the last place asked for is where it starts. */
+  const goTo = useCallback(
+    (time: number, options?: { play?: boolean }) => {
+      const video = videoRef.current;
+      if (!video || video.readyState >= HTMLMediaElement.HAVE_METADATA) {
+        seekTo(time, options);
+        return;
+      }
+      carriedRef.current.time = time;
+      if (options?.play) carriedRef.current.playing = true;
+      seekTo(time);
+    },
+    [seekTo, videoRef],
+  );
+  const stop = useCallback(() => {
+    carriedRef.current.playing = false;
+    pause();
+  }, [pause]);
 
   const applyQualityLevel = useCallback(
     (level: number) => {
@@ -287,6 +314,8 @@ export function useVideoSource({
   }, [qualityMenuOpen]);
 
   return {
+    goTo,
+    stop,
     isHls: isHlsSource(src),
     quality: {
       options: qualityOptions,

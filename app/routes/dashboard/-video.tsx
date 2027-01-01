@@ -184,7 +184,7 @@ export default function VideoPage() {
           onToggleTheater={() => setTheaterMode((current) => !current)}
           onError={showError}
           drawing={drawing}
-          startTime={drawing.startTime ?? drawing.frameTime ?? draftTime}
+          startTime={drawing.start?.time ?? drawing.frameTime ?? draftTime}
           onMarkerClick={(comment) => {
             const marked = comments?.find(({ _id }) => _id === comment._id);
             if (!marked) return;

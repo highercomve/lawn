@@ -258,10 +258,13 @@ export function VideoStage({
 }) {
   const getDownloadUrl = useAction(api.videoActions.getDownloadUrl);
   const playback = useStagePlayback(video);
-  const { activeUrl, activeSource, review, original, resume } = playback;
+  const { activeUrl, activeSource, review, original } = playback;
   usePollMuxStatus(video);
-  const [openedAt, setOpenedAt] = useState(startTime);
-  if (!activeUrl && openedAt !== startTime) setOpenedAt(startTime);
+  const startPlaying = drawing.start?.playing;
+  const [start, setStart] = useState({ time: startTime, playing: startPlaying });
+  if (!activeUrl && (start.time !== startTime || start.playing !== startPlaying)) {
+    setStart({ time: startTime, playing: startPlaying });
+  }
 
   const requestDownload = async () => {
     try {
@@ -287,8 +290,8 @@ export function VideoStage({
           ref={playerRef}
           src={activeUrl}
           sourceRevision={activeSource === "mux720" ? (review.source?.revision ?? 0) : 0}
-          initialTime={resume?.currentTime ?? openedAt}
-          initialPlay={resume?.wasPlaying}
+          initialTime={start.time}
+          initialPlay={start.playing}
           poster={review.source?.posterUrl ?? video.thumbnailUrl}
           comments={comments}
           overlay={drawing.overlay}
@@ -318,7 +321,11 @@ export function VideoStage({
           ]}
           selectedQualityId={activeSource}
           onSelectQuality={playback.selectSource}
-          onPlaybackIssue={playback.reportIssue}
+          onPlaybackIssue={(issue) => {
+            // Another player may take over: it goes on here, unless a note is chosen first.
+            drawing.startAt(issue.currentTime, issue.wasPlaying);
+            playback.reportIssue(issue);
+          }}
         />
       ) : (
         <div className="flex flex-1 items-center justify-center">

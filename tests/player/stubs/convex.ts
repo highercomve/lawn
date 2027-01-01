@@ -42,8 +42,13 @@ function useCaller(ref: AnyFunction) {
   const known = callers.get(name);
   if (known) return known;
   const caller = async (args: Args) => {
-    fake.calls.push({ name, args });
-    return await fake.actions[name]?.(args);
+    const call = { name, args, settled: false };
+    fake.calls.push(call);
+    try {
+      return await fake.actions[name]?.(args);
+    } finally {
+      call.settled = true;
+    }
   };
   callers.set(name, caller);
   return caller;

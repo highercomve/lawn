@@ -13,7 +13,7 @@ export const fake = {
   /** Nobody is signed in. */
   guest: false,
   queries: {} as Record<string, Handler>,
-  calls: [] as Array<{ name: string; args: Args }>,
+  calls: [] as Array<{ name: string; args: Args; settled: boolean }>,
   actions: {} as Record<string, Handler>,
   /** Makes a function fail the way the server does: with data for the person, or without. */
   fail(name: string, data?: Value) {
