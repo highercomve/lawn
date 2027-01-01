@@ -56,6 +56,7 @@ interface VideoPlayerProps {
 
 export interface VideoPlayerHandle {
   seekTo: (time: number, options?: { play?: boolean }) => void;
+  /** Pauses, and reports the exact time through `onTimeUpdate` before it returns. */
   pause: () => void;
 }
 
@@ -107,6 +108,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
     seekTo,
     seekBy,
     pause,
+    stop,
     togglePlay,
     toggleMute,
   } = playback;
@@ -124,7 +126,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
   const [isDownloading, setIsDownloading] = useState(false);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
 
-  useImperativeHandle(ref, () => ({ seekTo, pause }), [seekTo, pause]);
+  useImperativeHandle(ref, () => ({ seekTo, pause: stop }), [seekTo, stop]);
 
   const toggleFullscreen = useCallback(async () => {
     const target = controlsBelow ? wrapperRef.current : containerRef.current;

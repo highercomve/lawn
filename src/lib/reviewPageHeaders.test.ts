@@ -18,8 +18,9 @@ test("Vercel protects the review and share pages", () => {
   };
   // First, and going on, so that whatever serves the page afterwards has them.
   const [first] = routes;
-  for (const path of ["/review/abc", "/share/abc"]) {
-    assert.match(path, new RegExp(`^${first.src}$`));
+  // Vercel, like the router, takes an address in any case.
+  for (const path of ["/review/abc", "/share/abc", "/Review/abc"]) {
+    assert.match(path, new RegExp(`^${first.src}$`, "i"));
   }
   assert.doesNotMatch("/dashboard/share/abc", new RegExp(`^${first.src}$`));
   assert.equal(first.continue, true);
@@ -27,7 +28,7 @@ test("Vercel protects the review and share pages", () => {
 });
 
 test("nginx protects the review and share pages", () => {
-  const block = /location ~ \^\/\(review\|share\)\/ \{([^}]*)\}/.exec(
+  const block = /location ~\* \^\/\(review\|share\)\/ \{([^}]*)\}/.exec(
     read("docker/nginx.conf"),
   )![1];
   for (const [name, value] of Object.entries(HEADERS)) {

@@ -104,17 +104,29 @@ export function usePlaybackState({
 
   /** Runs a command that starts or stops playback, also for a source still loading. */
   const command = useCallback(
-    (run: (shuttle: ReturnType<typeof createShuttleController>) => void) => {
+    (run: (shuttle: ReturnType<typeof createShuttleController>) => void, starts = true) => {
       const shuttle = shuttleRef.current;
       if (!shuttle) return;
       // The element gets it too: some browsers only allow playing from the click itself.
       run(shuttle);
-      pendingRef.current.playing = isLoading() && shuttle.playing;
+      const pending = pendingRef.current;
+      // Backwards needs somewhere to go: the element itself is still at zero.
+      const canStart = shuttle.rate > 0 || (pending.time ?? 0) > 0;
+      pending.playing = isLoading() && starts && canStart;
     },
     [isLoading],
   );
   const play = useCallback(() => command((shuttle) => shuttle.play()), [command]);
-  const pause = useCallback(() => command((shuttle) => shuttle.pause()), [command]);
+  const pause = useCallback(() => command((shuttle) => shuttle.pause(), false), [command]);
+
+  /** Stops, and says exactly where: the last time reported can be some frames old. */
+  const stop = useCallback(() => {
+    pause();
+    const video = videoRef.current;
+    if (!video || isLoading()) return;
+    setCurrentTime(video.currentTime);
+    onTimeUpdate?.(video.currentTime);
+  }, [isLoading, onTimeUpdate, pause]);
 
   const seekTo = useCallback(
     (time: number, options?: { play?: boolean }) => {
@@ -216,10 +228,24 @@ export function usePlaybackState({
       const video = videoRef.current;
       if (!video || !duration) return;
 
-      wasPlayingBeforeScrubRef.current = shuttleRef.current?.playing ?? !video.paused;
-      shuttleRef.current?.pause();
+      wasPlayingBeforeScrubRef.current =
+        pendingRef.current.playing || (shuttleRef.current?.playing ?? !video.paused);
+      pause();
       setIsScrubbing(true);
 
+      const nextTime = getTimeFromClientX(clientX);
+      scrubTimeRef.current = nextTime;
+      setScrubTime(nextTime);
+      setCurrentTime(nextTime);
+      onTimeUpdate?.(nextTime);
+    },
+    [duration, getTimeFromClientX, onTimeUpdate, pause],
+  );
+
+  const updateScrub = useCallback(
+    (clientX: number) => {
+      // Without a length, while the source is replaced, a place on the track means nothing.
+      if (!isScrubbingRef.current || !duration) return;
       const nextTime = getTimeFromClientX(clientX);
       scrubTimeRef.current = nextTime;
       setScrubTime(nextTime);
@@ -229,31 +255,11 @@ export function usePlaybackState({
     [duration, getTimeFromClientX, onTimeUpdate],
   );
 
-  const updateScrub = useCallback(
-    (clientX: number) => {
-      if (!isScrubbingRef.current) return;
-      const nextTime = getTimeFromClientX(clientX);
-      scrubTimeRef.current = nextTime;
-      setScrubTime(nextTime);
-      setCurrentTime(nextTime);
-      onTimeUpdate?.(nextTime);
-    },
-    [getTimeFromClientX, onTimeUpdate],
-  );
-
   const endScrub = useCallback(() => {
-    const video = videoRef.current;
-    if (!video || !duration) return;
-
-    const finalTime = clamp(scrubTimeRef.current, 0, duration);
-    video.currentTime = finalTime;
-    setCurrentTime(finalTime);
     setIsScrubbing(false);
-
-    if (wasPlayingBeforeScrubRef.current) {
-      shuttleRef.current?.play();
-    }
-  }, [duration]);
+    applyTime(scrubTimeRef.current);
+    if (wasPlayingBeforeScrubRef.current) play();
+  }, [applyTime, play]);
 
   useEffect(() => {
     isPlayingRef.current = isPlaying;
@@ -280,10 +286,12 @@ export function usePlaybackState({
 
     window.addEventListener("pointermove", handleMove);
     window.addEventListener("pointerup", handleUp, { once: true });
+    window.addEventListener("pointercancel", handleUp, { once: true });
 
     return () => {
       window.removeEventListener("pointermove", handleMove);
       window.removeEventListener("pointerup", handleUp);
+      window.removeEventListener("pointercancel", handleUp);
     };
   }, [endScrub, isScrubbing, updateScrub]);
 
@@ -400,6 +408,7 @@ export function usePlaybackState({
     seekBy: handleSeekBy,
     play,
     pause,
+    stop,
     command,
     step,
     togglePlay,

@@ -97,6 +97,12 @@ function LoadedScript({
 
   const latest = script.versions[0];
   const nextNumber = script.latestVersion + 1;
+  // What is on screen, not only what is saved, is the version that was sent.
+  const isSentVersion =
+    latest !== undefined &&
+    !script.editedSinceSent &&
+    writing.state.kind === "saved" &&
+    writing.savedRevision() === script.draftRevision;
   const sceneIds = new Set(draft.scenes.map(({ id }) => id));
   const open = openNotes(notes);
 
@@ -253,7 +259,7 @@ function LoadedScript({
               {oldVersion === null && (
                 <ScriptTools
                   title={draft.title || "Untitled script"}
-                  note={latest && !script.editedSinceSent ? `Version ${latest.number}.` : "Draft."}
+                  note={isSentVersion ? `Version ${latest.number}.` : "Draft."}
                   scenes={draft.scenes}
                   frames={{ ...script.frames, ...addedFrames }}
                 />
@@ -360,23 +366,14 @@ function LoadedScript({
           previous={sending.previous}
           onClose={() => setSending(null)}
           onSend={async (reviewers, message) => {
-            try {
-              await send({
-                scriptId: script._id,
-                draftRevision: sending.draftRevision,
-                expectedLatestVersion: sending.latestVersion,
-                reviewers,
-                message,
-              });
-            } catch (error) {
-              // They have been told it changed: sending again means the script as it is now.
-              setSending({
-                ...sending,
-                draftRevision: writing.savedRevision(),
-                latestVersion: script.latestVersion,
-              });
-              throw error;
-            }
+            // Refused when it changed behind this: only what they have read can be sent.
+            await send({
+              scriptId: script._id,
+              draftRevision: sending.draftRevision,
+              expectedLatestVersion: sending.latestVersion,
+              reviewers,
+              message,
+            });
           }}
         />
       )}

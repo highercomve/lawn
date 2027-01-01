@@ -3,7 +3,11 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { Fake } from "./stubs/fake";
 
-declare const window: Window & { fake: Fake; allVersions?: Fake["queries"][string] };
+declare const window: Window & {
+  fake: Fake;
+  allVersions?: Fake["queries"][string];
+  printed?: string;
+};
 
 const SEND = "comments:create";
 const PHONE = { width: 390, height: 844 };
@@ -14,7 +18,7 @@ const lines = (page: Page) => layer(page).locator("path").count();
 
 async function open(page: Page, query: string) {
   await page.goto(`/pages.html?page=${query}`);
-  if (query === "notes" || query === "review") return;
+  if (["notes", "review", "script"].includes(query)) return;
   await expect
     .poll(() => video(page).evaluate((element: HTMLVideoElement) => element.readyState))
     .toBeGreaterThanOrEqual(2);
@@ -751,4 +755,181 @@ test("script: an older version still says what was answered", async ({ page }) =
   await page.getByRole("button", { name: "Read version 2" }).click();
   await expect(page.getByRole("button", { name: "Approve" })).toBeVisible();
   await expect(page.getByText("You approved version 1.")).toHaveCount(0);
+});
+
+test("script: what changed behind the send dialog can't be sent from it", async ({ page }) => {
+  const SEND_SCRIPT = "scriptSending:send";
+  await open(page, "script");
+  await page.getByRole("button", { name: "Send version 2" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Email of person 1").fill("leo@example.test");
+  // Someone else changes the draft, and the server refuses what was on screen.
+  await page.evaluate((name) => {
+    const script = window.fake.queries["scripts:get"];
+    window.fake.queries["scripts:get"] = (args) => ({
+      ...(script(args) as object),
+      draftRevision: 4,
+      editedSinceSent: true,
+      scenes: [{ id: "scene", picture: "Night.", sound: "Piano." }],
+    });
+    window.fake.fail(name, "The script changed while this was open.");
+    window.fake.refresh();
+  }, SEND_SCRIPT);
+  for (const times of [1, 2]) {
+    await dialog.getByRole("button", { name: "Send for review" }).click();
+    await expect.poll(async () => (await sent(page, SEND_SCRIPT)).length).toBe(times);
+    await expect(dialog.getByRole("alert")).toHaveText("The script changed while this was open.");
+  }
+  for (const call of await sent(page, SEND_SCRIPT)) {
+    expect(call).toMatchObject({ draftRevision: 3, expectedLatestVersion: 1 });
+  }
+
+  // Opened again with the new text on screen, it can be.
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByText("Night.")).toBeVisible();
+  await page.getByRole("button", { name: "Send version 2" }).click();
+  await dialog.getByLabel("Email of person 1").fill("leo@example.test");
+  await dialog.getByRole("button", { name: "Send for review" }).click();
+  await expect.poll(async () => (await sent(page, SEND_SCRIPT)).length).toBe(3);
+  expect((await sent(page, SEND_SCRIPT))[2]).toMatchObject({ draftRevision: 4 });
+});
+
+test("script: on paper, only the text that was sent carries its version number", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.print = () => {
+      window.printed = document.querySelector(".print-sheet")!.textContent!;
+      window.dispatchEvent(new Event("afterprint"));
+    };
+  });
+  await open(page, "script");
+  const print = async () => {
+    await page.evaluate(() => (window.printed = undefined));
+    await page.getByRole("button", { name: "Print or download" }).click();
+    await page.getByRole("menuitem", { name: /Print or save/ }).click();
+    await expect.poll(() => page.evaluate(() => window.printed)).toBeTruthy();
+    return (await page.evaluate(() => window.printed))!;
+  };
+  expect(await print()).toContain("Version 1.");
+
+  await hold(page, "scripts:save");
+  await page.getByLabel("We see").fill("Night.");
+  const edited = await print();
+  expect(edited).toContain("Night.");
+  expect(edited).toContain("Draft.");
+  expect(edited).not.toContain("Version 1.");
+});
+
+test("video: J while the video loads plays backward from the chosen note", async ({ page }) => {
+  const release = await holdFile(page);
+  await page.goto(`/pages.html?page=video&slow=${SESSION.video}`);
+  await page.locator("aside").getByRole("button", { name: /0:10/ }).first().click();
+  await settle(page);
+  await expect(video(page)).toHaveCount(1);
+  await page.keyboard.press("j");
+  release();
+  await expect.poll(() => timeOf(page)).toBeGreaterThan(8);
+  await expect.poll(() => timeOf(page)).toBeLessThan(9.5);
+});
+
+for (const on of ["watch", "share"] as const) {
+  test(`${on}: a note still plays when the stream fails on the way to its frame`, async ({
+    page,
+  }) => {
+    await page.goto(`/pages.html?page=${on}&slow=${SESSION[on]}`);
+    // Once the length is known, and before there is anything to play.
+    await page.evaluate(() => {
+      const fail = (event: Event) => {
+        window.removeEventListener("loadedmetadata", fail, true);
+        queueMicrotask(() => event.target!.dispatchEvent(new Event("error")));
+      };
+      window.addEventListener("loadedmetadata", fail, true);
+    });
+    await page.getByRole("button", { name: /0:06/ }).first().click();
+    await settle(page);
+    await expect.poll(async () => (await sent(page, SESSION[on])).length).toBe(2);
+    await settle(page);
+    await expect
+      .poll(() => video(page).evaluate((element: HTMLVideoElement) => element.paused))
+      .toBe(false);
+    await expect.poll(() => timeOf(page)).toBeGreaterThan(6.1);
+    expect(await timeOf(page)).toBeLessThan(9);
+  });
+}
+
+test("a drawing belongs to the frame on screen, not to the last reported time", async ({
+  page,
+}) => {
+  await open(page, "video");
+  await seek(page, 8);
+  await video(page).evaluate((element: HTMLVideoElement) => element.play());
+  await expect.poll(() => timeOf(page)).toBeGreaterThan(8.5);
+  // Time is reported a few times a second; start as far from the last one as it gets.
+  await video(page).evaluate(async (element: HTMLVideoElement) => {
+    await new Promise((next) => element.addEventListener("timeupdate", next, { once: true }));
+    await new Promise((next) => setTimeout(next, 150));
+    const buttons = [...document.querySelectorAll("button")];
+    buttons.find((button) => button.textContent!.includes("Draw on the picture"))!.click();
+  });
+  await draw(page);
+  await sidebar(page).fill("This frame");
+  const shown = await timeOf(page);
+  await sidebar(page).press("Enter");
+  await expect(sidebar(page)).toHaveValue("");
+  const [call] = await sent(page, SEND);
+  expect(Math.abs((call.timestampSeconds as number) - shown)).toBeLessThan(0.02);
+});
+
+test("compare: both versions end on their last frame", async ({ page }) => {
+  await open(page, "video");
+  await page
+    .getByRole("button", { name: /Select video version/ })
+    .first()
+    .click();
+  await page.getByRole("menuitem", { name: "Compare versions" }).click();
+  const videos = page.getByRole("dialog", { name: "Compare versions" }).locator("video");
+  const all = <T>(read: (element: HTMLVideoElement) => T) =>
+    videos.evaluateAll((list, source) => {
+      const run = new Function(`return (${source})`)() as (element: Element) => unknown;
+      return list.map(run);
+    }, String(read)) as Promise<T[]>;
+  await expect.poll(() => all((v) => v.readyState >= 3)).toEqual([true, true]);
+  await page.getByLabel("Time", { exact: true }).fill("18.5");
+  await expect.poll(() => all((v) => v.readyState >= 3 && !v.seeking)).toEqual([true, true]);
+  await page.getByRole("button", { name: "Play both" }).click();
+  // The second one falls behind a little, as two streams do, just before the end.
+  await videos.nth(0).evaluate(async (leader: HTMLVideoElement) => {
+    const follower = document.querySelectorAll<HTMLVideoElement>("[role=dialog] video")[1];
+    while (leader.currentTime < leader.duration - 0.15) {
+      await new Promise((next) => requestAnimationFrame(next));
+    }
+    follower.pause();
+  });
+  await expect(page.getByRole("button", { name: "Play both" })).toBeVisible();
+  await expect.poll(() => all((v) => v.duration - v.currentTime < 0.02)).toEqual([true, true]);
+});
+
+test("watch: letting go of the timeline while the stream is replaced ends the drag", async ({
+  page,
+}) => {
+  await open(page, "watch");
+  await video(page).evaluate((element: HTMLVideoElement) => element.play());
+  const track = page.locator("div.cursor-pointer.rounded-full.h-3");
+  const box = (await track.boundingBox())!;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(box.x + box.width * 0.2, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.5, y, { steps: 3 });
+
+  const release = await holdFile(page);
+  await video(page).evaluate((element) => void element.dispatchEvent(new Event("error")));
+  await expect.poll(() => video(page).evaluate((v: HTMLVideoElement) => v.readyState)).toBe(0);
+  await page.mouse.move(box.x + box.width * 0.6, y);
+  await page.mouse.up();
+  release();
+  // It goes on from where it was let go, and the time on screen moves again.
+  await expect.poll(() => timeOf(page)).toBeGreaterThan(10.2);
+  expect(await timeOf(page)).toBeLessThan(14);
+  await expect(page.locator("aside form").getByText(/Comment at 0?0:1[1-5]/)).toBeVisible();
 });

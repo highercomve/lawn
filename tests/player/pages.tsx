@@ -12,6 +12,7 @@ import ReviewPage from "../../app/routes/-review";
 import SharePage from "../../app/routes/-share";
 import WatchPage from "../../app/routes/-watch";
 import { useVideoUploadManager } from "../../app/routes/dashboard/-useVideoUploadManager";
+import ScriptPage from "../../app/routes/dashboard/-script";
 import VideoPage from "../../app/routes/dashboard/-video";
 import { NoteThreads } from "@/components/scripts/NoteThreads";
 import { useReplies } from "@/components/scripts/useReplies";
@@ -88,6 +89,33 @@ fake.queries = {
   "comments:getThreadedForShareGrant": () => comments,
   "videoPresence:list": () => [],
   "teams:list": () => [],
+  // Version 1 was sent, and nothing was changed since.
+  "scripts:get": () => ({
+    _id: "script",
+    projectId: "project",
+    projectName: "Project",
+    title: "Script",
+    scenes: [{ id: "scene", picture: "Dawn.", sound: "Piano." }],
+    frames: {},
+    draftRevision: 3,
+    updatedByName: "Ana",
+    latestVersion: 1,
+    editedSinceSent: false,
+    role: "owner",
+    versions: [
+      {
+        number: 1,
+        title: "Script",
+        message: null,
+        sentByName: "Ana",
+        sentAt: createdAt,
+        status: "in_review",
+        reviewers: [],
+      },
+    ],
+  }),
+  "scriptNotes:list": () => [],
+  "scriptCuts:list": () => [],
   // A script that was approved in version 1; version 2 waits for an answer.
   "scriptReview:open": ({ version = 2 }) => ({
     status: "ok",
@@ -198,6 +226,7 @@ const pages: Record<string, ComponentType> = {
   video: VideoPage,
   upload: UploadPage,
   notes: NotesPage,
+  script: () => <ScriptPage teamSlug="team" scriptId={"script" as Id<"scripts">} />,
   review: () => <ReviewPage token="link" />,
 };
 const query = new URLSearchParams(location.search);

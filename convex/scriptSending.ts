@@ -69,7 +69,7 @@ export const send = mutation({
       script.latestVersion !== args.expectedLatestVersion
     ) {
       throw new ConvexError(
-        "The script changed while this was open. Cancel to read it first, or send it as it is now.",
+        "The script changed while this was open. Cancel, read it, and send it again.",
       );
     }
     const body = await ctx.db.get(script.draftBodyId);

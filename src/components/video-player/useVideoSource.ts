@@ -173,7 +173,7 @@ export function useVideoSource({
       issueReported = true;
       stopWatching();
       // One that failed before it started leaves what it was going to do.
-      if (!isLoading()) pending.playing = wasPlaying();
+      if (!isLoading()) pending.playing ||= wasPlaying();
       notifyPlaybackIssue({
         ...problem,
         currentTime: isLoading() ? (pending.time ?? 0) : video.currentTime,

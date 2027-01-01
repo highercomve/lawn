@@ -26,7 +26,8 @@ function clean(value: string | null, max = 100): string | undefined {
 /** The first touch for a URL and referrer. Exported for tests. */
 export function firstTouchFrom(href: string, referrer: string, now: number): FirstTouch {
   const url = new URL(href);
-  const reviewRoute = /^\/(share|watch|review)\/[^/]+\/?$/.exec(url.pathname)?.[1];
+  // In any case, as the router takes it: the rest of the address is a key.
+  const reviewRoute = /^\/(share|watch|review)\/[^/]+\/?$/i.exec(url.pathname)?.[1].toLowerCase();
   let externalReferrer: string | undefined;
   if (referrer) {
     try {

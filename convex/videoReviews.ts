@@ -306,7 +306,7 @@ export const forGrant = query({
     if (!shared || !review) return null;
     const comments = await ctx.db
       .query("comments")
-      .withIndex("by_video", (q) => q.eq("videoId", shared.video._id))
+      .withIndex("by_review", (q) => q.eq("reviewId", review._id))
       .collect();
     return {
       email: review.email,
@@ -315,7 +315,7 @@ export const forGrant = query({
       sentByName: review.sentByName.includes("@") ? "The team" : review.sentByName,
       versionNumber: normalizeVersionNumber(shared.video),
       isNewest: (await newestReady(ctx, shared.video))._id === shared.video._id,
-      noteCount: comments.filter((comment) => comment.reviewId === review._id).length,
+      noteCount: comments.length,
       decision: review.outcome ? { outcome: review.outcome } : null,
     };
   },
@@ -337,11 +337,11 @@ export const decide = mutation({
     if (review.outcome) throw new ConvexError("You already answered this version.");
     const note = cleanText(args.note ?? "", "note");
     if (args.outcome === "changes_requested" && !note) {
-      const comments = await ctx.db
+      const theirs = await ctx.db
         .query("comments")
-        .withIndex("by_video", (q) => q.eq("videoId", shared.video._id))
-        .collect();
-      if (!comments.some((comment) => comment.reviewId === review._id)) {
+        .withIndex("by_review", (q) => q.eq("reviewId", review._id))
+        .first();
+      if (!theirs) {
         throw new ConvexError("Say what should change, here or in a note.");
       }
     }

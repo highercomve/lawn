@@ -39,7 +39,9 @@ export function SendDialog({
   onClose: () => void;
 }) {
   const [people, setPeople] = useState<Person[]>(() =>
-    previous.length ? previous.map((p) => person(p.name ?? "", p.email)) : [person()],
+    previous.length
+      ? previous.slice(0, MAX_PEOPLE).map((p) => person(p.name ?? "", p.email))
+      : [person()],
   );
   const returnFocus = useReturnFocus();
   const [message, setMessage] = useState("");

@@ -37,6 +37,12 @@ test("review links use a default ref and keep only the route in the landing path
   assert.equal(watch.landingPath, "/watch");
 });
 
+test("the key of a review link is left out however the address is written", () => {
+  const touch = firstTouchFrom("https://cutroom.devcrowd.it/ReView/private-token", "", 1);
+  assert.equal(touch.ref, "review-link");
+  assert.equal(touch.landingPath, "/review");
+});
+
 test("an explicit ref takes precedence on review links", () => {
   for (const route of ["share", "watch"]) {
     const touch = firstTouchFrom(`https://cutroom.devcrowd.it/${route}/link-id?ref=partner`, "", 1);

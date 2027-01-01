@@ -477,6 +477,7 @@ export default defineSchema({
     .index("by_team_id_and_parent_id_and_resolved", ["teamId", "parentId", "resolved"])
     .index("by_video", ["videoId"])
     .index("by_video_and_timestamp", ["videoId", "timestampSeconds"])
+    .index("by_review", ["reviewId"])
     .index("by_parent", ["parentId"]),
 
   // Desktop app sign-in, device-code style: the app shows a code, a signed-in

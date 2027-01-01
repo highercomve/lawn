@@ -60,6 +60,9 @@ export function useSyncedPlayback() {
       if (videos.length < 2) return;
       const [leader, follower] = leads === 0 ? videos : [videos[1], videos[0]];
       if (leader.ended) {
+        // Both on their last frame: the follower may still be some frames behind.
+        follower.currentTime = holdAt(leader.currentTime, follower.duration);
+        setTime(leader.currentTime);
         setPlaying(false);
         return;
       }
