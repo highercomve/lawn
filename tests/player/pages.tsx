@@ -13,6 +13,7 @@ import WatchPage from "../../app/routes/-watch";
 import { useVideoUploadManager } from "../../app/routes/dashboard/-useVideoUploadManager";
 import VideoPage from "../../app/routes/dashboard/-video";
 import { NoteThreads } from "@/components/scripts/NoteThreads";
+import { useReplies } from "@/components/scripts/useReplies";
 import { fake, useFake } from "./stubs/fake";
 import "../../app/app.css";
 
@@ -144,20 +145,31 @@ const scriptNote = (id: string, resolved: boolean) => ({
   isMine: false,
 });
 
+/** Two scenes' places for notes. The notes go to the second one with `moved`. */
 function NotesPage() {
-  const { resolvedNotes } = useFake().params;
+  const { resolvedNotes, moved } = useFake().params;
   const add = useMutation(api.scriptNotes.add) as unknown as (args: object) => Promise<void>;
-  return (
+  const replies = useReplies();
+  const notes = ["a", "b"].map((id) => scriptNote(id, resolvedNotes.includes(id)) as never);
+  const place = (own: never[], canStart: boolean) => (
     <NoteThreads
-      notes={["a", "b"].map((id) => scriptNote(id, resolvedNotes.includes(id)) as never)}
+      notes={own}
       sceneId="scene"
       versionNumber={1}
       pictureUrl={PICTURE}
+      canStart={canStart}
       actions={{
-        add: (text, place, drawing) => add({ text, ...place, drawing }),
+        replies,
+        add: (text, where, drawing) => add({ text, ...where, drawing }),
         resolve: async () => {},
       }}
     />
+  );
+  return (
+    <>
+      <section aria-label="Scene">{place(moved ? [] : notes, true)}</section>
+      <section aria-label="Whole script">{place(moved ? notes : [], false)}</section>
+    </>
   );
 }
 
@@ -172,6 +184,15 @@ const query = new URLSearchParams(location.search);
 // A function that fails from the start.
 const failing = query.get("fails");
 if (failing) fake.fail(failing);
+// A function that answers only once a test calls `settle`.
+const slow = query.get("slow");
+if (slow) {
+  const answer = fake.actions[slow];
+  fake.actions[slow] = (args) =>
+    new Promise((done) => {
+      fake.settle = () => done(answer(args));
+    });
+}
 const Page = pages[query.get("page") ?? ""];
 
 createRoot(document.getElementById("root")!).render(

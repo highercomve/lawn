@@ -253,14 +253,15 @@ export function VideoStage({
   onMarkerClick: (comment: { _id: string }) => void;
   onError: (message: string) => void;
   drawing: FrameDrawing;
-  /** Where the video starts when it is opened; later changes don't move it. */
+  /** Where the video starts. Once the player is there, changes don't move it. */
   startTime?: number;
 }) {
-  const [openedAt] = useState(startTime);
   const getDownloadUrl = useAction(api.videoActions.getDownloadUrl);
   const playback = useStagePlayback(video);
   const { activeUrl, activeSource, review, original, resume } = playback;
   usePollMuxStatus(video);
+  const [openedAt, setOpenedAt] = useState(startTime);
+  if (!activeUrl && openedAt !== startTime) setOpenedAt(startTime);
 
   const requestDownload = async () => {
     try {

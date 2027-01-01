@@ -5,9 +5,9 @@ import { formatTimestamp } from "@/lib/utils";
  * The player's current time, kept outside React state: it changes about four
  * times a second, and only the few components that show it should re-render.
  */
-export function createPlaybackClock() {
+export function createPlaybackClock(startTime = 0) {
   const listeners = new Set<() => void>();
-  let time = 0;
+  let time = startTime;
 
   return {
     get: () => time,
@@ -27,11 +27,17 @@ export function createPlaybackClock() {
 
 export type PlaybackClock = ReturnType<typeof createPlaybackClock>;
 
-/** The clock of one video: another key gets a new one, so no time carries over. */
-export function usePlaybackClock(videoKey: string | undefined) {
-  const [current, setCurrent] = useState(() => ({ videoKey, clock: createPlaybackClock() }));
+/**
+ * The clock of one video: another key gets a new one, so no time carries over. It says
+ * `startTime` until the player is there.
+ */
+export function usePlaybackClock(videoKey: string | undefined, startTime = 0) {
+  const [current, setCurrent] = useState(() => ({
+    videoKey,
+    clock: createPlaybackClock(startTime),
+  }));
   if (current.videoKey === videoKey) return current.clock;
-  const next = { videoKey, clock: createPlaybackClock() };
+  const next = { videoKey, clock: createPlaybackClock(startTime) };
   setCurrent(next);
   return next.clock;
 }

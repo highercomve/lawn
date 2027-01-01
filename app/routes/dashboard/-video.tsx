@@ -65,7 +65,11 @@ export default function VideoPage() {
   });
   const { deleteNotice, dismissDeleteNotice } = deletion;
 
-  const clock = usePlaybackClock(resolvedVideoId);
+  // One comment, in the sidebar, the phone's discussion and under the video.
+  const draft = useCommentDraft(resolvedVideoId);
+  // Back at a video with an unsent note: go on with it at its own time.
+  const draftTime = draft.text.trim() ? draft.time : undefined;
+  const clock = usePlaybackClock(resolvedVideoId, draftTime);
   const { showError, errorToast } = useErrorToast();
   const playerRef = useRef<VideoPlayerHandle | null>(null);
   const [highlightedCommentId, setHighlight] = useHighlightedComment();
@@ -91,8 +95,6 @@ export default function VideoPage() {
   const pausePlayer = useCallback(() => playerRef.current?.pause(), []);
 
   const drawing = useFrameDrawing(playerRef, clock, resolvedVideoId);
-  // One comment, in the sidebar, the phone's discussion and under the video.
-  const draft = useCommentDraft(resolvedVideoId);
   const handleTimestampClick = (comment: { timestampSeconds: number; drawingId?: string }) => {
     drawing.showNote(comment);
     setHighlight(null);
@@ -182,8 +184,7 @@ export default function VideoPage() {
           onToggleTheater={() => setTheaterMode((current) => !current)}
           onError={showError}
           drawing={drawing}
-          // Back at a video with an unsent note: go on with it on its own frame.
-          startTime={drawing.frameTime ?? (draft.text.trim() ? draft.time : undefined)}
+          startTime={drawing.startTime ?? drawing.frameTime ?? draftTime}
           onMarkerClick={(comment) => {
             const marked = comments?.find(({ _id }) => _id === comment._id);
             if (!marked) return;

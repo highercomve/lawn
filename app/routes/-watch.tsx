@@ -341,6 +341,7 @@ export default function WatchPage() {
                 sourceRevision={playback.source.revision}
                 poster={playback.source.posterUrl}
                 comments={commentMarkers}
+                initialTime={drawing.startTime}
                 onTimeUpdate={handleTimeUpdate}
                 onPlaybackIssue={playback.reportIssue}
                 overlay={drawing.overlay}

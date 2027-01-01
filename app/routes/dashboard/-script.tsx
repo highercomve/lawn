@@ -13,6 +13,7 @@ import { SceneReader, type ScriptView } from "@/components/scripts/SceneReader";
 import { ScriptCuts } from "@/components/scripts/ScriptCuts";
 import { ScriptTools } from "@/components/scripts/ScriptTools";
 import { SendDialog } from "@/components/scripts/SendDialog";
+import { useReplies } from "@/components/scripts/useReplies";
 import { useSceneChanges } from "@/components/scripts/useSceneChanges";
 import { useScriptDraft } from "@/components/scripts/useScriptDraft";
 import { useUnsentNotes } from "@/components/scripts/useUnsentNotes";
@@ -104,9 +105,11 @@ function LoadedScript({
   );
   const showVersion = (number: number | null) => afterNotes(() => setOldVersion(number));
 
+  const replies = useReplies();
   const noteActions: NoteActions = canEdit
     ? {
         onUnsent,
+        replies,
         add: latest
           ? (text, place, drawing) =>
               addNote({

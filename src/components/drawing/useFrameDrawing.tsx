@@ -39,6 +39,18 @@ export function useFrameDrawing(
   const state = states[videoKey] ?? OFF;
   const setState = (next: State) => setStates((all) => ({ ...all, [videoKey]: next }));
   const sketch = useSketch(videoKey);
+  const [starts, setStarts] = useState<Record<string, number | undefined>>({});
+  const startAt = (time: number) => {
+    setStarts((all) => ({ ...all, [videoKey]: time }));
+    clock.set(time);
+  };
+  const [seen, setSeen] = useState(videoKey);
+  if (seen !== videoKey) {
+    setSeen(videoKey);
+    // A drawing being made is kept; one that was only looked at isn't.
+    if (state.kind === "showing") setState(OFF);
+    setStarts((all) => ({ ...all, [videoKey]: undefined }));
+  }
   const shown = useQuery(
     api.drawings.get,
     state.kind === "showing" && access
@@ -48,6 +60,11 @@ export function useFrameDrawing(
   const stop = () => {
     setState(OFF);
     sketch.clear();
+  };
+
+  const goTo = (time: number, options?: { play?: boolean }) => {
+    if (playerRef.current) playerRef.current.seekTo(time, options);
+    else startAt(time);
   };
 
   const overlay: FrameOverlay =
@@ -67,6 +84,9 @@ export function useFrameDrawing(
 
   return {
     overlay,
+    /** Where the player starts, when something asked for that before it was there. */
+    startTime: starts[videoKey],
+    startAt,
     /** The frame being drawn on. */
     frameTime: state.kind === "drawing" ? state.time : undefined,
     /** For the composer: the drawing that goes with the note. */
@@ -101,10 +121,10 @@ export function useFrameDrawing(
       }
       if (note.drawingId) {
         playerRef.current?.pause();
-        playerRef.current?.seekTo(note.timestampSeconds);
+        goTo(note.timestampSeconds);
         setState({ kind: "showing", time: note.timestampSeconds, drawingId: note.drawingId });
       } else {
-        playerRef.current?.seekTo(note.timestampSeconds, options);
+        goTo(note.timestampSeconds, options);
         setState(OFF);
       }
     },

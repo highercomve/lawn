@@ -1,5 +1,6 @@
 import { useEffect, useId, useState, type KeyboardEvent } from "react";
 import { Check, CornerDownRight, MessageSquarePlus, PenLine, Undo2 } from "lucide-react";
+import { useCommentDraft, type CommentDraft } from "@/components/comments/useCommentDraft";
 import { useSketch } from "@/components/drawing/useSketch";
 import { Button } from "@/components/ui/button";
 import { FormError } from "@/components/ui/form-error";
@@ -9,6 +10,7 @@ import { getErrorMessage } from "@/lib/errorMessage";
 import { cn, formatRelativeTime } from "@/lib/utils";
 import { NoteDrawing, NoteSketch } from "./NoteDrawing";
 import { quiet } from "./parts";
+import { useReplies, type Replies } from "./useReplies";
 
 export type ScriptNote = {
   _id: string;
@@ -34,6 +36,8 @@ export type NoteActions = {
   /** How someone without an account reads drawings. */
   reviewToken?: string;
   resolve?: (noteId: string, resolved: boolean) => Promise<unknown>;
+  /** The replies being written, where threads can move to another place on the page. */
+  replies?: Replies;
   /** Told while a note is written but not added, by composer. */
   onUnsent?: (composer: string, unsent: boolean) => void;
 };
@@ -69,11 +73,14 @@ export function NoteThreads({
   // Whoever wrote a note wants to see what became of it. The team, which settles
   // them, gets them out of the way.
   const [showResolved, setShowResolved] = useState(!actions.resolve);
-  // Kept here: a thread with a reply being written stays, also once it is resolved.
-  const [replying, setReplying] = useState<ReadonlySet<string>>(new Set());
+  const ownReplies = useReplies();
+  const written = actions.replies ?? ownReplies;
   const threads = notes.filter((note) => !note.parentId);
   const resolved = threads.filter((note) => note.resolved);
-  const shown = threads.filter((note) => showResolved || !note.resolved || replying.has(note._id));
+  // A thread with a reply being written stays, also once it is resolved.
+  const shown = threads.filter(
+    (note) => showResolved || !note.resolved || written.isOpen(note._id),
+  );
   const canAdd = canStart && actions.add !== undefined;
   if (threads.length === 0 && !canAdd) return null;
 
@@ -88,15 +95,7 @@ export function NoteThreads({
               replies={notes.filter(({ parentId }) => parentId === note._id)}
               versionNumber={versionNumber}
               actions={actions}
-              replying={replying.has(note._id)}
-              onReplying={(open) =>
-                setReplying((old) => {
-                  const next = new Set(old);
-                  if (open) next.add(note._id);
-                  else next.delete(note._id);
-                  return next;
-                })
-              }
+              written={written}
               sceneGone={!!knownScenes && !!note.sceneId && !knownScenes.has(note.sceneId)}
             />
           ))}
@@ -147,16 +146,14 @@ function Thread({
   replies,
   versionNumber,
   actions,
-  replying,
-  onReplying,
+  written,
   sceneGone,
 }: {
   note: ScriptNote;
   replies: ScriptNote[];
   versionNumber: number;
   actions: NoteActions;
-  replying: boolean;
-  onReplying: (open: boolean) => void;
+  written: Replies;
   sceneGone: boolean;
 }) {
   const [error, setError] = useState<string | null>(null);
@@ -180,17 +177,18 @@ function Thread({
         </div>
       ))}
       <FormError message={error} className="mt-2" />
-      {replying ? (
+      {written.isOpen(note._id) ? (
         <div className="mt-3">
           <Composer
             label={`Reply to ${note.authorName}`}
             placeholder="Write a reply"
             submit="Reply"
             onUnsent={actions.onUnsent}
-            onCancel={() => onReplying(false)}
+            draft={written.draftFor(note._id)}
+            onCancel={() => written.close(note._id)}
             onSubmit={async (text) => {
               await actions.add?.(text, { parentId: note._id });
-              onReplying(false);
+              written.close(note._id);
             }}
           />
         </div>
@@ -199,7 +197,7 @@ function Thread({
           {actions.add && (
             <button
               type="button"
-              onClick={() => onReplying(true)}
+              onClick={() => written.open(note._id)}
               className="min-h-8 text-sm font-bold underline-offset-4 hover:underline"
             >
               Reply
@@ -268,21 +266,23 @@ function Composer({
   onCancel,
   onUnsent,
   pictureUrl,
+  draft,
 }: {
   label: string;
   placeholder: string;
   submit: string;
   onSubmit: (text: string, drawing?: Stroke[]) => Promise<void>;
   pictureUrl?: string;
+  /** From outside, when it has to outlive this composer. */
+  draft?: CommentDraft;
   onCancel: () => void;
   onUnsent: NoteActions["onUnsent"];
 }) {
   const id = useId();
   const sketch = useSketch();
   const [drawing, setDrawing] = useState(false);
-  const [text, setText] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [sending, setSending] = useState(false);
+  const ownDraft = useCommentDraft();
+  const { text, error, sending, update } = draft ?? ownDraft;
 
   const unsent = text.trim() !== "" || (drawing && sketch.strokes.length > 0);
   useEffect(() => {
@@ -293,14 +293,15 @@ function Composer({
 
   const send = async () => {
     if (!text.trim() || sending) return;
-    setSending(true);
+    update({ sending: true, error: null });
     sketch.setLocked(true);
-    setError(null);
     try {
       await onSubmit(text, drawing && sketch.strokes.length ? sketch.strokes : undefined);
     } catch (cause) {
-      setError(getErrorMessage(cause, "Couldn't add your note. Try again."));
-      setSending(false);
+      update({
+        error: getErrorMessage(cause, "Couldn't add your note. Try again."),
+        sending: false,
+      });
       sketch.setLocked(false);
     }
   };
@@ -318,7 +319,7 @@ function Composer({
         value={text}
         readOnly={sending}
         maxLength={2000}
-        onChange={(event) => setText(event.target.value)}
+        onChange={(event) => update({ text: event.target.value })}
         onKeyDown={onKeyDown}
         // 16px on phones: smaller text makes iOS zoom the page.
         className="text-base sm:text-sm"

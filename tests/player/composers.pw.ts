@@ -191,7 +191,11 @@ for (const drawn of [true, false]) {
     await expect(sidebar(page)).toHaveValue("Swap this shot");
     await expect(sidebar(page)).not.toBeEditable();
     await expect.poll(() => timeOf(page)).toBeCloseTo(8, 1);
-    if (drawn) {
+    if (!drawn) {
+      await expect(
+        page.getByRole("button", { name: "Draw on the picture" }).first(),
+      ).toBeDisabled();
+    } else {
       await expect(page.getByRole("button", { name: "Clear drawing" })).toBeDisabled();
       await expect.poll(() => lines(page)).toBe(before);
     }
@@ -208,6 +212,121 @@ for (const drawn of [true, false]) {
     expect(second).toEqual(first);
   });
 }
+
+const SESSION = {
+  video: "videoActions:getPlaybackSession",
+  watch: "videoActions:getPublicPlaybackSession",
+  share: "videoActions:getSharedPlaybackSession",
+};
+/** Keeps the next video from loading. */
+const keepOut = (page: Page, name: string) =>
+  page.evaluate((n) => {
+    window.fake.actions[n] = () => new Promise(() => {});
+  }, name);
+
+test("a failed comment is sent again at its own time, before the video is there", async ({
+  page,
+}) => {
+  await open(page, "video");
+  await seek(page, 8);
+  await sidebar(page).fill("Swap this shot");
+  await hold(page, SEND);
+  await sidebar(page).press("Enter");
+  await goTo(page, "v2");
+  await settle(page, "Wait a minute.");
+  await keepOut(page, SESSION.video);
+  await goTo(page, "v1");
+  await expect(page.getByRole("alert")).toHaveText("Wait a minute.");
+  await expect(video(page)).toHaveCount(0);
+  await expect(sidebar(page)).toHaveAttribute("placeholder", /at 0?0:08/);
+
+  await sidebar(page).press("Enter");
+  await settle(page);
+  await expect(sidebar(page)).toHaveValue("");
+  const [first, second] = await sent(page, SEND);
+  expect(first).toMatchObject({ timestampSeconds: 8 });
+  expect(second).toEqual(first);
+});
+
+for (const name of ["video", "watch", "share"] as const) {
+  test(`${name}: a drawing chosen before the video is there opens on its frame`, async ({
+    page,
+  }) => {
+    await page.goto(`/pages.html?page=${name}&slow=${SESSION[name]}`);
+    await page.evaluate(() => {
+      const strokes = [{ tool: "box", color: "red", points: [0.2, 0.2, 0.6, 0.6] }];
+      window.fake.queries["drawings:get"] = () => ({ strokes });
+      for (const list of ["getThreaded", "getThreadedForPublic", "getThreadedForShareGrant"]) {
+        const notes = window.fake.queries[`comments:${list}`]({}) as Array<object>;
+        window.fake.queries[`comments:${list}`] = () =>
+          notes.map((note, index) => (index === 1 ? { ...note, drawingId: "drawing" } : note));
+      }
+      window.fake.refresh();
+    });
+    await expect(video(page)).toHaveCount(0);
+    await page.getByRole("button", { name: "Show the drawing" }).first().click();
+    await settle(page);
+    await expect.poll(() => timeOf(page)).toBeCloseTo(6, 1);
+    await expect(page.getByRole("img", { name: "Drawing on the picture" })).toBeVisible();
+  });
+}
+
+test("a drawing that was only looked at is gone after another cut", async ({ page }) => {
+  await open(page, "video");
+  await page.evaluate(() => {
+    const strokes = [{ tool: "box", color: "red", points: [0.2, 0.2, 0.6, 0.6] }];
+    window.fake.queries["drawings:get"] = () => ({ strokes });
+    const [note] = window.fake.queries["comments:getThreaded"]({}) as Array<object>;
+    window.fake.queries["comments:getThreaded"] = () => [
+      { ...note, timestampSeconds: 0, drawingId: "drawing" },
+    ];
+    window.fake.refresh();
+  });
+  const shown = page.getByRole("img", { name: "Drawing on the picture" });
+  await page.getByRole("button", { name: "Show the drawing" }).first().click();
+  await expect(shown).toBeVisible();
+  await goTo(page, "v2");
+  await expect(shown).toHaveCount(0);
+  await goTo(page, "v1");
+  await expect
+    .poll(() => video(page).evaluate((element: HTMLVideoElement) => element.readyState))
+    .toBeGreaterThanOrEqual(2);
+  await painted(page);
+  await expect(shown).toHaveCount(0);
+});
+
+test("script: a reply goes along when its thread moves, also while it is sent", async ({
+  page,
+}) => {
+  await open(page, "notes");
+  const move = (moved: string) =>
+    page.evaluate((to) => {
+      window.fake.params = { ...window.fake.params, moved: to };
+      window.fake.refresh();
+    }, moved);
+  const reply = (place: string) => page.getByRole("region", { name: place }).getByRole("textbox");
+  await page.getByRole("button", { name: "Reply" }).first().click();
+  await reply("Scene").fill("Half a thought");
+  await move("yes");
+  await expect(reply("Whole script")).toHaveValue("Half a thought");
+
+  await hold(page, "scriptNotes:add");
+  await page
+    .getByRole("region", { name: "Whole script" })
+    .getByRole("button", { name: "Reply" })
+    .first()
+    .click();
+  await move("");
+  await expect(reply("Scene")).not.toBeEditable();
+  await settle(page, "Wait a minute.");
+  await expect(page.getByRole("alert")).toHaveText("Wait a minute.");
+  await expect(reply("Scene")).toHaveValue("Half a thought");
+  await page.getByRole("button", { name: "Reply" }).first().click();
+  await settle(page);
+  await expect(reply("Scene")).toHaveCount(0);
+  await page.getByRole("button", { name: "Reply" }).first().click();
+  await expect(reply("Scene")).toHaveValue("");
+});
 
 test("a reply can't be closed with Escape while it is sent", async ({ page }) => {
   await open(page, "video");

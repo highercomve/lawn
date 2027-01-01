@@ -87,14 +87,11 @@ export default function SharePage() {
   const [isDownloading, setIsDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState<string | null>(null);
   const playerRef = useRef<VideoPlayerHandle | null>(null);
-  /** Where to go on after the password was asked for again. */
-  const [resumeTime, setResumeTime] = useState(0);
 
   useEffect(() => {
     setIsDownloading(false);
     setDownloadError(null);
     setPasswordInput("");
-    setResumeTime(0);
   }, [token]);
 
   // Remember a guest reviewer's name on this device so they type it once.
@@ -284,7 +281,8 @@ export default function SharePage() {
             <form
               onSubmit={async (event) => {
                 event.preventDefault();
-                setResumeTime(clock.get());
+                // Go on where it was once it is open again.
+                drawing.startAt(clock.get());
                 await acquireGrant(passwordInput);
               }}
               className="space-y-4"
@@ -436,7 +434,7 @@ export default function SharePage() {
                 sourceRevision={playback.source.revision}
                 poster={playback.source.posterUrl}
                 comments={commentMarkers}
-                initialTime={resumeTime}
+                initialTime={drawing.startTime}
                 onTimeUpdate={handleTimeUpdate}
                 onPlaybackIssue={playback.reportIssue}
                 overlay={drawing.overlay}
