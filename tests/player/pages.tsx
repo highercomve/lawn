@@ -1,6 +1,8 @@
 // Mounts a real page with a made-up backend: see stubs/fake.ts.
 import type { ComponentType } from "react";
 import { createRoot } from "react-dom/client";
+import { useMutation } from "convex/react";
+import { api } from "@convex/_generated/api";
 import { ThemeProvider } from "@/components/theme/ThemeToggle";
 import { UploadProgress } from "@/components/upload/UploadProgress";
 import { CommandPaletteProvider } from "@/lib/commandPalette";
@@ -10,7 +12,8 @@ import SharePage from "../../app/routes/-share";
 import WatchPage from "../../app/routes/-watch";
 import { useVideoUploadManager } from "../../app/routes/dashboard/-useVideoUploadManager";
 import VideoPage from "../../app/routes/dashboard/-video";
-import { fake } from "./stubs/fake";
+import { NoteThreads } from "@/components/scripts/NoteThreads";
+import { fake, useFake } from "./stubs/fake";
 import "../../app/app.css";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -56,6 +59,7 @@ fake.params = {
   videoId: "v1",
   publicId: "v1",
   token: "link",
+  resolvedNotes: "b",
 };
 fake.queries = {
   "workspace:resolveContext": ({ videoId }) => ({
@@ -125,11 +129,44 @@ function UploadPage() {
   );
 }
 
+// A scene's storyboard picture.
+const PICTURE = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"/>')}`;
+
+const scriptNote = (id: string, resolved: boolean) => ({
+  _id: id,
+  parentId: null,
+  sceneId: "scene",
+  versionNumber: 1,
+  authorName: "Leo",
+  text: `Note ${id}`,
+  createdAt,
+  resolved,
+  isMine: false,
+});
+
+function NotesPage() {
+  const { resolvedNotes } = useFake().params;
+  const add = useMutation(api.scriptNotes.add) as unknown as (args: object) => Promise<void>;
+  return (
+    <NoteThreads
+      notes={["a", "b"].map((id) => scriptNote(id, resolvedNotes.includes(id)) as never)}
+      sceneId="scene"
+      versionNumber={1}
+      pictureUrl={PICTURE}
+      actions={{
+        add: (text, place, drawing) => add({ text, ...place, drawing }),
+        resolve: async () => {},
+      }}
+    />
+  );
+}
+
 const pages: Record<string, ComponentType> = {
   share: SharePage,
   watch: WatchPage,
   video: VideoPage,
   upload: UploadPage,
+  notes: NotesPage,
 };
 const query = new URLSearchParams(location.search);
 // A function that fails from the start.

@@ -10,6 +10,8 @@ let version = 0;
 /** The backend and router behind the page under test; the tests change it through `window.fake`. */
 export const fake = {
   params: {} as Record<string, string>,
+  /** Nobody is signed in. */
+  guest: false,
   queries: {} as Record<string, Handler>,
   calls: [] as Array<{ name: string; args: Args }>,
   actions: {} as Record<string, Handler>,
@@ -19,6 +21,14 @@ export const fake = {
       throw data === undefined ? new Error("[CONVEX] Server Error") : new ConvexError(data);
     };
   },
+  /** Makes a function wait until `settle` says how it ends. */
+  hold(name: string) {
+    fake.actions[name] = () =>
+      new Promise((resolve, reject) => {
+        fake.settle = (error) => (error ? reject(new ConvexError(error)) : resolve(null));
+      });
+  },
+  settle: (_error?: string) => {},
   count: (name: string) => fake.calls.filter((call) => call.name === name).length,
   /** Shows the page what changed. */
   refresh() {

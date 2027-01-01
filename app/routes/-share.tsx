@@ -5,6 +5,7 @@ import { useUser } from "@clerk/tanstack-react-start";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { VideoPlayer, type VideoPlayerHandle } from "@/components/video-player/VideoPlayer";
 import { ConvexError } from "convex/values";
+import { useCommentDraft } from "@/components/comments/useCommentDraft";
 import { ComposerDrawing } from "@/components/drawing/ComposerDrawing";
 import { useFrameDrawing } from "@/components/drawing/useFrameDrawing";
 import { DecisionBar } from "@/components/scripts/DecisionBar";
@@ -62,27 +63,27 @@ export default function SharePage() {
   } = useShareGrant(token);
   // Set on a link that was emailed to one person, who can approve with it.
   const answerable = useQuery(api.videoReviews.forGrant, grantToken ? { grantToken } : "skip");
-  // Kept while a new grant loads, so an answer being written doesn't disappear.
+  // Kept when a grant ends and a new one loads: an answer being written doesn't
+  // disappear, and a personal link is never taken for an ordinary one.
   const [lastPersonal, setLastPersonal] = useState<{
     token: string;
-    personal: typeof answerable;
+    personal: NonNullable<typeof answerable>;
   } | null>(null);
-  if (answerable !== undefined && lastPersonal?.personal !== answerable) {
+  if (answerable && lastPersonal?.personal !== answerable) {
     setLastPersonal({ token, personal: answerable });
   }
   const personal =
-    answerable === undefined && lastPersonal?.token === token ? lastPersonal.personal : answerable;
+    answerable || (lastPersonal?.token === token ? lastPersonal.personal : answerable);
   const [deciding, setDeciding] = useState<Outcome | null>(null);
   const [answerNeedsNote, setAnswerNeedsNote] = useState(false);
   const [passwordInput, setPasswordInput] = useState("");
   const clock = usePlaybackClock(token);
-  const [commentText, setCommentText] = useState("");
+  const draft = useCommentDraft(token);
+  const { text: commentText, error: commentError, sending: isSubmittingComment } = draft;
   const [guestName, setGuestName] = useState("");
   const isSample = token === SAMPLE_REVIEW_TOKEN;
   // Notes left on the sample review stay on this screen (see sampleReview.ts).
   const [sampleNotes, setSampleNotes] = useState<ShareComment[]>([]);
-  const [isSubmittingComment, setIsSubmittingComment] = useState(false);
-  const [commentError, setCommentError] = useState<string | null>(null);
   const [isDownloading, setIsDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState<string | null>(null);
   const playerRef = useRef<VideoPlayerHandle | null>(null);
@@ -146,7 +147,7 @@ export default function SharePage() {
     const name = guestName.trim();
     if (!grantToken || !commentText.trim() || isSubmittingComment) return;
     if (!user && !personal && !name) {
-      setCommentError("Add your name so the team knows who left the note.");
+      draft.update({ error: "Add your name so the team knows who left the note." });
       return;
     }
 
@@ -166,20 +167,18 @@ export default function SharePage() {
           drawingId: undefined,
         },
       ]);
-      setCommentText("");
-      setCommentError(null);
+      draft.update({ text: "", error: null });
       return;
     }
 
     // Read now: a new grant may have to be asked for first.
     const { timestampSeconds = clock.get(), drawing: strokes } = drawing.composer.result();
-    setIsSubmittingComment(true);
+    draft.update({ sending: true, error: null });
     drawing.composer.setLocked(true);
-    setCommentError(null);
     try {
       const workingGrant = await getWorkingGrant();
       if (!workingGrant) {
-        setCommentError(LINK_ENDED_MESSAGE);
+        draft.update({ error: LINK_ENDED_MESSAGE });
         return;
       }
       await createComment({
@@ -189,7 +188,7 @@ export default function SharePage() {
         drawing: strokes,
         ...(user || personal ? {} : { guestName: name }),
       });
-      setCommentText("");
+      draft.update({ text: "" });
       setAnswerNeedsNote(false);
       drawing.composer.stop();
       if (!user && !personal) {
@@ -200,9 +199,9 @@ export default function SharePage() {
         }
       }
     } catch (error) {
-      setCommentError(getErrorMessage(error, "Couldn't post your comment. Try again."));
+      draft.update({ error: getErrorMessage(error, "Couldn't post your comment. Try again.") });
     } finally {
-      setIsSubmittingComment(false);
+      draft.update({ sending: false });
       drawing.composer.setLocked(false);
     }
   };
@@ -491,7 +490,7 @@ export default function SharePage() {
               <Textarea
                 value={commentText}
                 readOnly={isSubmittingComment}
-                onChange={(event) => setCommentText(event.target.value)}
+                onChange={(event) => draft.update({ text: event.target.value })}
                 onFocus={pausePlayer}
                 placeholder="Leave a comment..."
                 aria-labelledby="share-comment-time"
@@ -510,7 +509,8 @@ export default function SharePage() {
                   <MessageSquare className="mr-1.5 h-4 w-4" />
                   {isSubmittingComment ? "Posting..." : "Post comment"}
                 </Button>
-                {!user && !personal ? (
+                {/* Only once it is known to be an ordinary link: this would pass a personal one on. */}
+                {!user && personal === null ? (
                   <a
                     href={`/sign-in?redirect_url=${encodeURIComponent(`/share/${token}`)}`}
                     className="text-xs text-[#666] underline underline-offset-2 hover:text-[#1a1a1a]"

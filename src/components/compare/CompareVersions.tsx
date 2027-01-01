@@ -59,6 +59,12 @@ export function CompareVersions({
 
   const left = ready.find(({ _id }) => _id === leftId);
   const right = ready.find(({ _id }) => _id === rightId);
+  // Deleted meanwhile, by someone else or in another tab.
+  const gone = !left || !right;
+  const close = useEffectEvent(onClose);
+  useEffect(() => {
+    if (gone) close();
+  }, [gone]);
   if (!left || !right) return null;
   const pane = (side: "left" | "right") => {
     const version = side === "left" ? left : right;

@@ -1,4 +1,4 @@
-import { useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import type { VideoPlayerHandle } from "@/components/video-player/VideoPlayer";
@@ -35,12 +35,19 @@ export function useFrameDrawing(
 ) {
   const [state, setState] = useState<State>({ kind: "off" });
   const sketch = useSketch();
-  const [drawnOn, setDrawnOn] = useState(videoKey);
-  if (drawnOn !== videoKey) {
-    setDrawnOn(videoKey);
+  const [visit, setVisit] = useState({ videoKey, number: 0 });
+  if (visit.videoKey !== videoKey) {
+    setVisit({ videoKey, number: visit.number + 1 });
     setState({ kind: "off" });
     sketch.clear();
+    sketch.setLocked(false);
   }
+  // A note sent before going to another video must not touch what is drawn there.
+  const latestVisit = useRef(visit.number);
+  useEffect(() => {
+    latestVisit.current = visit.number;
+  }, [visit.number]);
+  const left = () => latestVisit.current !== visit.number;
   const shown = useQuery(
     api.drawings.get,
     state.kind === "showing" && access
@@ -48,6 +55,7 @@ export function useFrameDrawing(
       : "skip",
   );
   const stop = () => {
+    if (left()) return;
     setState({ kind: "off" });
     sketch.clear();
   };
@@ -80,7 +88,9 @@ export function useFrameDrawing(
       },
       stop,
       locked: sketch.locked,
-      setLocked: sketch.setLocked,
+      setLocked: (locked: boolean) => {
+        if (!left()) sketch.setLocked(locked);
+      },
       /** What to send with the note, on the frame that was drawn on. */
       result: (): { drawing?: Stroke[]; timestampSeconds?: number } =>
         state.kind === "drawing"
@@ -92,6 +102,8 @@ export function useFrameDrawing(
     },
     /** Goes to a note. One with a drawing stays on its frame instead of playing. */
     showNote: (note: Note, options?: { play?: boolean }) => {
+      // Being sent; if that fails, the drawing is still needed.
+      if (sketch.locked) return;
       if (state.kind === "drawing") {
         const drawn = sketch.strokes.length > 0;
         if (drawn && !confirm("Drop the drawing you started?")) return;

@@ -5,6 +5,7 @@ import type { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { CommentList } from "@/components/comments/CommentList";
 import { TimedCommentInput } from "@/components/comments/TimedCommentInput";
+import type { CommentDraft } from "@/components/comments/useCommentDraft";
 import type { FrameDrawing } from "@/components/drawing/useFrameDrawing";
 import { Button } from "@/components/ui/button";
 import { buildCommentsCsv, buildCommentsCsvFilename } from "@/lib/commentCsv";
@@ -23,6 +24,7 @@ type DiscussionProps = {
   onTimestampClick: (comment: { timestampSeconds: number; drawingId?: string }) => void;
   onStartComment: () => void;
   drawing: FrameDrawing["composer"];
+  draft: CommentDraft;
   approval: ReactNode;
 };
 
@@ -62,6 +64,7 @@ export function DiscussionSidebar({
   onTimestampClick,
   onStartComment,
   drawing,
+  draft,
   approval,
   collapsed,
 }: DiscussionProps & { collapsed: boolean }) {
@@ -108,6 +111,7 @@ export function DiscussionSidebar({
           clock={clock}
           onStart={onStartComment}
           drawing={drawing}
+          draft={draft}
         />
       </div>
     </aside>
@@ -126,6 +130,7 @@ export function DiscussionOverlay({
   onTimestampClick,
   onStartComment,
   drawing,
+  draft,
   approval,
   onClose,
 }: DiscussionProps & { onClose: () => void }) {
@@ -169,10 +174,10 @@ export function DiscussionOverlay({
           videoId={videoId}
           clock={clock}
           onStart={onStartComment}
-          // The video is behind this: go to it, and write the comment there.
+          draft={draft}
+          // The video is behind this: go to it, and go on with the comment there.
           drawing={{
             ...drawing,
-            elsewhere: true,
             start: () => {
               drawing.start();
               onClose();

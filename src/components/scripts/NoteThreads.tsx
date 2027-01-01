@@ -69,9 +69,11 @@ export function NoteThreads({
   // Whoever wrote a note wants to see what became of it. The team, which settles
   // them, gets them out of the way.
   const [showResolved, setShowResolved] = useState(!actions.resolve);
+  // Kept here: a thread with a reply being written stays, also once it is resolved.
+  const [replying, setReplying] = useState<ReadonlySet<string>>(new Set());
   const threads = notes.filter((note) => !note.parentId);
   const resolved = threads.filter((note) => note.resolved);
-  const shown = showResolved ? threads : threads.filter((note) => !note.resolved);
+  const shown = threads.filter((note) => showResolved || !note.resolved || replying.has(note._id));
   const canAdd = canStart && actions.add !== undefined;
   if (threads.length === 0 && !canAdd) return null;
 
@@ -86,6 +88,15 @@ export function NoteThreads({
               replies={notes.filter(({ parentId }) => parentId === note._id)}
               versionNumber={versionNumber}
               actions={actions}
+              replying={replying.has(note._id)}
+              onReplying={(open) =>
+                setReplying((old) => {
+                  const next = new Set(old);
+                  if (open) next.add(note._id);
+                  else next.delete(note._id);
+                  return next;
+                })
+              }
               sceneGone={!!knownScenes && !!note.sceneId && !knownScenes.has(note.sceneId)}
             />
           ))}
@@ -136,15 +147,18 @@ function Thread({
   replies,
   versionNumber,
   actions,
+  replying,
+  onReplying,
   sceneGone,
 }: {
   note: ScriptNote;
   replies: ScriptNote[];
   versionNumber: number;
   actions: NoteActions;
+  replying: boolean;
+  onReplying: (open: boolean) => void;
   sceneGone: boolean;
 }) {
-  const [replying, setReplying] = useState(false);
   const [error, setError] = useState<string | null>(null);
   return (
     <li
@@ -173,10 +187,10 @@ function Thread({
             placeholder="Write a reply"
             submit="Reply"
             onUnsent={actions.onUnsent}
-            onCancel={() => setReplying(false)}
+            onCancel={() => onReplying(false)}
             onSubmit={async (text) => {
               await actions.add?.(text, { parentId: note._id });
-              setReplying(false);
+              onReplying(false);
             }}
           />
         </div>
@@ -185,7 +199,7 @@ function Thread({
           {actions.add && (
             <button
               type="button"
-              onClick={() => setReplying(true)}
+              onClick={() => onReplying(true)}
               className="min-h-8 text-sm font-bold underline-offset-4 hover:underline"
             >
               Reply
@@ -315,7 +329,7 @@ function Composer({
         <Button size="sm" disabled={!text.trim() || sending} onClick={() => void send()}>
           {sending ? "Sending…" : submit}
         </Button>
-        <Button size="sm" variant="ghost" onClick={onCancel}>
+        <Button size="sm" variant="ghost" disabled={sending} onClick={onCancel}>
           Cancel
         </Button>
         {pictureUrl && (

@@ -15,6 +15,7 @@ import { useVideoData } from "./-video.data";
 import { DiscussionOverlay, DiscussionSidebar } from "./-videoDiscussion";
 import { CompareVersions } from "@/components/compare/CompareVersions";
 import { TimedCommentInput } from "@/components/comments/TimedCommentInput";
+import { useCommentDraft } from "@/components/comments/useCommentDraft";
 import { CutApproval } from "@/components/videos/CutApproval";
 import { useFrameDrawing } from "@/components/drawing/useFrameDrawing";
 import { VideoHeader } from "./-videoHeader";
@@ -90,6 +91,8 @@ export default function VideoPage() {
   const pausePlayer = useCallback(() => playerRef.current?.pause(), []);
 
   const drawing = useFrameDrawing(playerRef, clock, resolvedVideoId);
+  // One comment, in the sidebar, the phone's discussion and under the video.
+  const draft = useCommentDraft(resolvedVideoId);
   const handleTimestampClick = (comment: { timestampSeconds: number; drawingId?: string }) => {
     drawing.showNote(comment);
     setHighlight(null);
@@ -126,6 +129,7 @@ export default function VideoPage() {
     onTimestampClick: handleTimestampClick,
     onStartComment: pausePlayer,
     drawing: drawing.composer,
+    draft,
     approval: (
       <CutApproval
         videoId={resolvedVideoId}
@@ -195,6 +199,7 @@ export default function VideoPage() {
             clock={clock}
             onStart={pausePlayer}
             drawing={drawing.composer}
+            draft={draft}
           />
         </div>
       )}

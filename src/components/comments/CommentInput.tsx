@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { useRef, useEffect } from "react";
 import { useMutation } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import { Id } from "../../../convex/_generated/dataModel";
@@ -11,6 +11,7 @@ import { formatTimestamp } from "@/lib/utils";
 import { ComposerDrawing } from "@/components/drawing/ComposerDrawing";
 import type { FrameDrawing } from "@/components/drawing/useFrameDrawing";
 import { Send, X } from "lucide-react";
+import { useCommentDraft, type CommentDraft } from "./useCommentDraft";
 
 interface CommentInputProps {
   videoId: Id<"videos">;
@@ -26,7 +27,9 @@ interface CommentInputProps {
   showTimestamp?: boolean;
   variant?: "default" | "seamless";
   /** Lets the note carry a drawing on the frame. */
-  drawing?: FrameDrawing["composer"] & { elsewhere?: boolean };
+  drawing?: FrameDrawing["composer"];
+  /** From the page, when more than one place on it shows this comment. */
+  draft?: CommentDraft;
 }
 
 export function CommentInput({
@@ -41,10 +44,10 @@ export function CommentInput({
   showTimestamp = false,
   variant = "default",
   drawing,
+  draft,
 }: CommentInputProps) {
-  const [text, setText] = useState("");
-  const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const ownDraft = useCommentDraft(videoId);
+  const { text, error, sending, update } = draft ?? ownDraft;
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const createComment = useMutation(api.comments.create);
 
@@ -61,11 +64,10 @@ export function CommentInput({
   }, [text]);
 
   const submitComment = async () => {
-    if (!text.trim() || isLoading) return;
+    if (!text.trim() || sending) return;
 
-    setIsLoading(true);
+    update({ sending: true, error: null });
     drawing?.setLocked(true);
-    setError(null);
     try {
       await createComment({
         videoId,
@@ -74,13 +76,13 @@ export function CommentInput({
         parentId,
         ...drawing?.result(),
       });
-      setText("");
+      update({ text: "" });
       drawing?.stop();
       onSubmit?.();
     } catch (error) {
-      setError(getErrorMessage(error, "Couldn't post your comment. Try again."));
+      update({ error: getErrorMessage(error, "Couldn't post your comment. Try again.") });
     } finally {
-      setIsLoading(false);
+      update({ sending: false });
       drawing?.setLocked(false);
     }
   };
@@ -95,7 +97,7 @@ export function CommentInput({
       e.preventDefault();
       void submitComment();
     }
-    if (e.key === "Escape") {
+    if (e.key === "Escape" && !sending) {
       onCancel?.();
     }
   };
@@ -115,8 +117,8 @@ export function CommentInput({
       <textarea
         ref={textareaRef}
         value={text}
-        readOnly={isLoading}
-        onChange={(e) => setText(e.target.value)}
+        readOnly={sending}
+        onChange={(e) => update({ text: e.target.value })}
         onKeyDown={handleKeyDown}
         onFocus={onStart}
         placeholder={finalPlaceholder}
@@ -128,8 +130,7 @@ export function CommentInput({
         }
         rows={3}
       />
-      {/* Where drawing leaves this page, a comment already begun would be lost. */}
-      {drawing && !drawing.active && !(drawing.elsewhere && text.trim()) && (
+      {drawing && !drawing.active && (
         <ComposerDrawing drawing={drawing} className="absolute bottom-3 left-3" />
       )}
       <div
@@ -145,6 +146,7 @@ export function CommentInput({
             variant={variant === "seamless" ? "ghost" : "outline"}
             size="icon"
             className="h-8 w-8 shrink-0"
+            disabled={sending}
             onClick={onCancel}
           >
             <X className="h-4 w-4" />
@@ -155,7 +157,7 @@ export function CommentInput({
           variant={variant === "seamless" ? "ghost" : "primary"}
           size="icon"
           className="h-8 w-8 shrink-0 disabled:opacity-50"
-          disabled={!text.trim() || isLoading}
+          disabled={!text.trim() || sending}
         >
           <Send className="h-4 w-4" />
         </Button>
