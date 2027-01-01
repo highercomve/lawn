@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useState, type ReactNode, type RefObject } from "react";
 import { useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import type { VideoPlayerHandle } from "@/components/video-player/VideoPlayer";
@@ -17,6 +17,8 @@ type State =
   | { kind: "drawing"; time: number }
   | { kind: "showing"; time: number; drawingId: string };
 
+const OFF: State = { kind: "off" };
+
 /** What goes over the player's picture. `active` while someone draws on it. */
 export type FrameOverlay =
   { active: boolean; render: (aspect: number) => ReactNode; tools?: ReactNode } | undefined;
@@ -28,26 +30,15 @@ export type FrameOverlay =
 export function useFrameDrawing(
   playerRef: RefObject<VideoPlayerHandle | null>,
   clock: PlaybackClock,
-  /** The video on screen. Another one drops what was being drawn. */
-  videoKey: string | undefined,
+  /** The video on screen. Each keeps what was being drawn on it. */
+  videoKey = "",
   /** How someone without an account got here; null while they have no access. */
   access: { grantToken?: string; publicId?: string } | null = {},
 ) {
-  const [state, setState] = useState<State>({ kind: "off" });
-  const sketch = useSketch();
-  const [visit, setVisit] = useState({ videoKey, number: 0 });
-  if (visit.videoKey !== videoKey) {
-    setVisit({ videoKey, number: visit.number + 1 });
-    setState({ kind: "off" });
-    sketch.clear();
-    sketch.setLocked(false);
-  }
-  // A note sent before going to another video must not touch what is drawn there.
-  const latestVisit = useRef(visit.number);
-  useEffect(() => {
-    latestVisit.current = visit.number;
-  }, [visit.number]);
-  const left = () => latestVisit.current !== visit.number;
+  const [states, setStates] = useState<Record<string, State>>({});
+  const state = states[videoKey] ?? OFF;
+  const setState = (next: State) => setStates((all) => ({ ...all, [videoKey]: next }));
+  const sketch = useSketch(videoKey);
   const shown = useQuery(
     api.drawings.get,
     state.kind === "showing" && access
@@ -55,8 +46,7 @@ export function useFrameDrawing(
       : "skip",
   );
   const stop = () => {
-    if (left()) return;
-    setState({ kind: "off" });
+    setState(OFF);
     sketch.clear();
   };
 
@@ -77,6 +67,8 @@ export function useFrameDrawing(
 
   return {
     overlay,
+    /** The frame being drawn on. */
+    frameTime: state.kind === "drawing" ? state.time : undefined,
     /** For the composer: the drawing that goes with the note. */
     composer: {
       active: state.kind === "drawing",
@@ -88,9 +80,7 @@ export function useFrameDrawing(
       },
       stop,
       locked: sketch.locked,
-      setLocked: (locked: boolean) => {
-        if (!left()) sketch.setLocked(locked);
-      },
+      setLocked: sketch.setLocked,
       /** What to send with the note, on the frame that was drawn on. */
       result: (): { drawing?: Stroke[]; timestampSeconds?: number } =>
         state.kind === "drawing"
@@ -115,13 +105,13 @@ export function useFrameDrawing(
         setState({ kind: "showing", time: note.timestampSeconds, drawingId: note.drawingId });
       } else {
         playerRef.current?.seekTo(note.timestampSeconds, options);
-        setState({ kind: "off" });
+        setState(OFF);
       }
     },
     /** From the player, as the time changes. */
     onTime: (time: number) => {
       if (state.kind === "showing" && Math.abs(time - state.time) > SAME_FRAME_SECONDS) {
-        setState({ kind: "off" });
+        setState(OFF);
       }
     },
   };

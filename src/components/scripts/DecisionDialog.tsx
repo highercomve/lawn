@@ -81,6 +81,7 @@ export function DecisionDialog({
           }
           value={note}
           maxLength={2000}
+          readOnly={sending}
           onChange={(event) => setNote(event.target.value)}
           className="min-h-28 text-base sm:text-sm"
         />

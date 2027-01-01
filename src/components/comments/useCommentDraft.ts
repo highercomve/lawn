@@ -1,9 +1,15 @@
 import { useState } from "react";
 
-type State = { text: string; error: string | null; sending: boolean };
+type State = {
+  text: string;
+  /** Where in the video it was being written. */
+  time: number;
+  error: string | null;
+  sending: boolean;
+};
 export type CommentDraft = State & { update: (change: Partial<State>) => void };
 
-const EMPTY: State = { text: "", error: null, sending: false };
+const EMPTY: State = { text: "", time: 0, error: null, sending: false };
 
 /**
  * The comment being written, one for each `key` (a video or a link). A send that ends

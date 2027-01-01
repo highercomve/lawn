@@ -182,6 +182,8 @@ export default function VideoPage() {
           onToggleTheater={() => setTheaterMode((current) => !current)}
           onError={showError}
           drawing={drawing}
+          // Back at a video with an unsent note: go on with it on its own frame.
+          startTime={drawing.frameTime ?? (draft.text.trim() ? draft.time : undefined)}
           onMarkerClick={(comment) => {
             const marked = comments?.find(({ _id }) => _id === comment._id);
             if (!marked) return;

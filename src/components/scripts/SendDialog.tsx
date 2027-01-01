@@ -93,6 +93,7 @@ export function SendDialog({
                     autoComplete="off"
                     maxLength={80}
                     value={p.name}
+                    readOnly={sending}
                     onChange={(event) => change(p.key, { name: event.target.value })}
                   />
                   <Input
@@ -103,6 +104,7 @@ export function SendDialog({
                     autoFocus={index === people.length - 1 && !p.email}
                     required={index === 0}
                     value={p.email}
+                    readOnly={sending}
                     onChange={(event) => change(p.key, { email: event.target.value })}
                   />
                 </div>
@@ -111,6 +113,7 @@ export function SendDialog({
                     type="button"
                     size="icon"
                     variant="ghost"
+                    disabled={sending}
                     aria-label={`Leave out ${p.email || `person ${index + 1}`}`}
                     onClick={() => setPeople((list) => list.filter(({ key }) => key !== p.key))}
                   >
@@ -122,6 +125,7 @@ export function SendDialog({
             {people.length < MAX_PEOPLE && (
               <button
                 type="button"
+                disabled={sending}
                 onClick={() => setPeople((list) => [...list, person()])}
                 className="inline-flex min-h-9 items-center gap-2 text-sm font-bold underline-offset-4 hover:underline"
               >
@@ -134,6 +138,7 @@ export function SendDialog({
             <span className="mb-2 block text-sm font-bold">Message (optional)</span>
             <Textarea
               value={message}
+              readOnly={sending}
               maxLength={2000}
               placeholder={
                 versionNumber === 1

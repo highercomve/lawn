@@ -240,6 +240,7 @@ export function VideoStage({
   onMarkerClick,
   onError,
   drawing,
+  startTime,
 }: {
   video: VideoDetails;
   comments: Array<{ _id: string; timestampSeconds: number; resolved: boolean }>;
@@ -252,7 +253,10 @@ export function VideoStage({
   onMarkerClick: (comment: { _id: string }) => void;
   onError: (message: string) => void;
   drawing: FrameDrawing;
+  /** Where the video starts when it is opened; later changes don't move it. */
+  startTime?: number;
 }) {
+  const [openedAt] = useState(startTime);
   const getDownloadUrl = useAction(api.videoActions.getDownloadUrl);
   const playback = useStagePlayback(video);
   const { activeUrl, activeSource, review, original, resume } = playback;
@@ -282,7 +286,7 @@ export function VideoStage({
           ref={playerRef}
           src={activeUrl}
           sourceRevision={activeSource === "mux720" ? (review.source?.revision ?? 0) : 0}
-          initialTime={resume?.currentTime}
+          initialTime={resume?.currentTime ?? openedAt}
           initialPlay={resume?.wasPlaying}
           poster={review.source?.posterUrl ?? video.thumbnailUrl}
           comments={comments}

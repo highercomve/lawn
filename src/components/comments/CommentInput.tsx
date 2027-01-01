@@ -66,7 +66,7 @@ export function CommentInput({
   const submitComment = async () => {
     if (!text.trim() || sending) return;
 
-    update({ sending: true, error: null });
+    update({ sending: true, error: null, time: timestampSeconds });
     drawing?.setLocked(true);
     try {
       await createComment({
@@ -118,7 +118,7 @@ export function CommentInput({
         ref={textareaRef}
         value={text}
         readOnly={sending}
-        onChange={(e) => update({ text: e.target.value })}
+        onChange={(e) => update({ text: e.target.value, time: timestampSeconds })}
         onKeyDown={handleKeyDown}
         onFocus={onStart}
         placeholder={finalPlaceholder}
