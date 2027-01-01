@@ -27,6 +27,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { CutScriptLink } from "@/components/scripts/CutScriptLink";
 import { UploadButton } from "@/components/upload/UploadButton";
 import {
   VideoWorkflowStatusControl,
@@ -134,6 +135,7 @@ export function VideoHeader({
   onToggleSidebar,
   onShare,
   onOpenComments,
+  onCompare,
   onError,
 }: {
   teamSlug: string;
@@ -150,6 +152,7 @@ export function VideoHeader({
   onToggleSidebar: () => void;
   onShare: () => void;
   onOpenComments: () => void;
+  onCompare?: () => void;
   onError: (message: string) => void;
 }) {
   const convex = useConvex();
@@ -194,6 +197,7 @@ export function VideoHeader({
         deletingVideoId={deletingVideoId}
         onDelete={(version, beforeDelete) => void deleteVersion(version, true, beforeDelete)}
         compact={compact}
+        onCompare={onCompare}
       />
     );
 
@@ -269,6 +273,7 @@ export function VideoHeader({
         <VideoWatchers watchers={watchers} />
       </div>
       <div className="ml-1 hidden flex-shrink-0 items-center gap-3 border-l-2 border-[#1a1a1a]/20 pl-3 lg:flex">
+        <CutScriptLink teamSlug={teamSlug} projectId={projectId} videoId={video._id} />
         {renderVersionSelector(false)}
         {canEdit && (
           <UploadButton
@@ -301,6 +306,7 @@ export function VideoHeader({
 
       {/* Compact: workflow status + consolidated menu until large screens */}
       <div className="flex items-center gap-2 lg:hidden">
+        <CutScriptLink teamSlug={teamSlug} projectId={projectId} videoId={video._id} />
         {renderVersionSelector(true)}
         {workflowStatusControl}
         {canEdit && (

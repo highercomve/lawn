@@ -28,6 +28,9 @@ export async function sendEmail(args: {
   to: string;
   email: RenderedEmail;
   unsubscribeUrl?: string | null;
+  /** Where replies go, instead of the support address. */
+  replyTo?: string;
+  signal?: AbortSignal;
 }): Promise<SendResult> {
   const apiKey = process.env.RESEND_API_KEY;
   const from = process.env.EMAIL_FROM;
@@ -42,11 +45,12 @@ export async function sendEmail(args: {
 
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",
+    signal: args.signal,
     headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
     body: JSON.stringify({
       from,
       to: [args.to],
-      reply_to: process.env.EMAIL_REPLY_TO || undefined,
+      reply_to: args.replyTo || process.env.EMAIL_REPLY_TO || undefined,
       subject: args.email.subject,
       text: args.email.text,
       html: args.email.html,

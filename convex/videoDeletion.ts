@@ -51,6 +51,18 @@ export async function deleteVideoDependentsBatch(
   remaining -= comments.length;
   if (remaining === 0) return { deleted, done: false };
 
+  // Before the links: a review whose access ended has none left to be found by.
+  for (const table of ["videoReviews", "drawings"] as const) {
+    const rows = await ctx.db
+      .query(table)
+      .withIndex("by_video", (q) => q.eq("videoId", videoId))
+      .take(remaining);
+    for (const row of rows) await ctx.db.delete(row._id);
+    deleted += rows.length;
+    remaining -= rows.length;
+    if (remaining === 0) return { deleted, done: false };
+  }
+
   while (remaining > 0) {
     const link = await ctx.db
       .query("shareLinks")

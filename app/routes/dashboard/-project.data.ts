@@ -22,6 +22,9 @@ export function getProjectEssentialSpecs(params: { teamSlug: string; projectId: 
     makeRouteQuerySpec(api.projects.breadcrumb, {
       projectId: params.projectId,
     }),
+    makeRouteQuerySpec(api.scripts.list, {
+      projectId: params.projectId,
+    }),
   ];
 }
 

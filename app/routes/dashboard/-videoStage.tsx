@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode, type Ref } from "react";
 import { useAction } from "convex/react";
 import { Loader2 } from "lucide-react";
 import { api } from "@convex/_generated/api";
+import type { FrameDrawing } from "@/components/drawing/useFrameDrawing";
 import { Button } from "@/components/ui/button";
 import { VideoPlayer, type VideoPlayerHandle } from "@/components/video-player/VideoPlayer";
 import { getErrorMessage } from "@/lib/errorMessage";
@@ -238,6 +239,8 @@ export function VideoStage({
   onToggleTheater,
   onMarkerClick,
   onError,
+  drawing,
+  startTime,
 }: {
   video: VideoDetails;
   comments: Array<{ _id: string; timestampSeconds: number; resolved: boolean }>;
@@ -249,11 +252,19 @@ export function VideoStage({
   onToggleTheater: () => void;
   onMarkerClick: (comment: { _id: string }) => void;
   onError: (message: string) => void;
+  drawing: FrameDrawing;
+  /** Where the video starts. Once the player is there, changes don't move it. */
+  startTime?: number;
 }) {
   const getDownloadUrl = useAction(api.videoActions.getDownloadUrl);
   const playback = useStagePlayback(video);
-  const { activeUrl, activeSource, review, original, resume } = playback;
+  const { activeUrl, activeSource, review, original } = playback;
   usePollMuxStatus(video);
+  const startPlaying = drawing.start?.playing;
+  const [start, setStart] = useState({ time: startTime, playing: startPlaying });
+  if (!activeUrl && (start.time !== startTime || start.playing !== startPlaying)) {
+    setStart({ time: startTime, playing: startPlaying });
+  }
 
   const requestDownload = async () => {
     try {
@@ -267,6 +278,7 @@ export function VideoStage({
   const handleTimeUpdate = (time: number) => {
     clock.set(time);
     review.reportTime(time);
+    drawing.onTime(time);
   };
 
   return (
@@ -278,10 +290,11 @@ export function VideoStage({
           ref={playerRef}
           src={activeUrl}
           sourceRevision={activeSource === "mux720" ? (review.source?.revision ?? 0) : 0}
-          initialTime={resume?.currentTime}
-          initialPlay={resume?.wasPlaying}
+          initialTime={start.time}
+          initialPlay={start.playing}
           poster={review.source?.posterUrl ?? video.thumbnailUrl}
           comments={comments}
+          overlay={drawing.overlay}
           onTimeUpdate={handleTimeUpdate}
           onMarkerClick={onMarkerClick}
           allowDownload={video.status === "ready"}
@@ -308,7 +321,11 @@ export function VideoStage({
           ]}
           selectedQualityId={activeSource}
           onSelectQuality={playback.selectSource}
-          onPlaybackIssue={playback.reportIssue}
+          onPlaybackIssue={(issue) => {
+            // Another player may take over: it goes on here, unless a note is chosen first.
+            drawing.startAt(issue.currentTime, issue.wasPlaying);
+            playback.reportIssue(issue);
+          }}
         />
       ) : (
         <div className="flex flex-1 items-center justify-center">

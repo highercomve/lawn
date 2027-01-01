@@ -37,6 +37,18 @@ export function usePlaybackState({
   const volumeBeforeMuteRef = useRef(1);
   const isPlayingRef = useRef(false);
   const isScrubbingRef = useRef(false);
+  /**
+   * Where the next source starts, and whether it plays. Until its metadata is there,
+   * every command changes this, so the last one counts.
+   */
+  const pendingRef = useRef<{ time: number | null; playing: boolean }>({
+    time: null,
+    playing: false,
+  });
+  const isLoading = useCallback(
+    () => (videoRef.current?.readyState ?? 0) < HTMLMediaElement.HAVE_METADATA,
+    [],
+  );
   const reportTimeUpdate = useEffectEvent((time: number) => {
     onTimeUpdate?.(time);
   });
@@ -82,46 +94,72 @@ export function usePlaybackState({
       if (!video) return;
       const actualDuration = duration || video.duration || 0;
       const next = actualDuration > 0 ? clamp(time, 0, actualDuration) : Math.max(time, 0);
-      video.currentTime = next;
+      if (isLoading()) pendingRef.current.time = next;
+      else video.currentTime = next;
       setCurrentTime(next);
       onTimeUpdate?.(next);
     },
-    [duration, onTimeUpdate],
+    [duration, isLoading, onTimeUpdate],
   );
+
+  /** Runs a command that starts or stops playback, also for a source still loading. */
+  const command = useCallback(
+    (run: (shuttle: ReturnType<typeof createShuttleController>) => void, starts = true) => {
+      const shuttle = shuttleRef.current;
+      if (!shuttle) return;
+      // The element gets it too: some browsers only allow playing from the click itself.
+      run(shuttle);
+      const pending = pendingRef.current;
+      // Backwards needs somewhere to go: the element itself is still at zero.
+      const canStart = shuttle.rate > 0 || (pending.time ?? 0) > 0;
+      pending.playing = isLoading() && starts && canStart;
+    },
+    [isLoading],
+  );
+  const play = useCallback(() => command((shuttle) => shuttle.play()), [command]);
+  const pause = useCallback(() => command((shuttle) => shuttle.pause(), false), [command]);
+
+  /** Stops, and says exactly where: the last time reported can be some frames old. */
+  const stop = useCallback(() => {
+    pause();
+    const video = videoRef.current;
+    if (!video || isLoading()) return;
+    setCurrentTime(video.currentTime);
+    onTimeUpdate?.(video.currentTime);
+  }, [isLoading, onTimeUpdate, pause]);
 
   const seekTo = useCallback(
     (time: number, options?: { play?: boolean }) => {
       applyTime(time);
-      if (options?.play) {
-        const video = videoRef.current;
-        if (video) {
-          shuttleRef.current?.play();
-        }
-      }
+      if (options?.play) play();
       showControls();
     },
-    [applyTime, showControls],
+    [applyTime, play, showControls],
   );
-
-  const play = useCallback(() => shuttleRef.current?.play(), []);
-  const pause = useCallback(() => shuttleRef.current?.pause(), []);
 
   const handleSeekBy = useCallback(
     (delta: number) => {
-      applyTime((videoRef.current?.currentTime ?? 0) + delta);
+      const from = isLoading() ? pendingRef.current.time : videoRef.current?.currentTime;
+      applyTime((from ?? 0) + delta);
       showControls();
     },
-    [applyTime, showControls],
+    [applyTime, isLoading, showControls],
+  );
+
+  const step = useCallback(
+    (frames: number) => {
+      pause();
+      if (isLoading()) handleSeekBy(frames / 30);
+      else shuttleRef.current?.step(frames);
+    },
+    [handleSeekBy, isLoading, pause],
   );
 
   const togglePlay = useCallback(() => {
-    const video = videoRef.current;
-    if (!video) return;
-
     showControls();
-
-    shuttleRef.current?.toggle();
-  }, [showControls]);
+    if (pendingRef.current.playing || shuttleRef.current?.playing) pause();
+    else play();
+  }, [pause, play, showControls]);
 
   const setVideoVolume = useCallback((nextVolume: number) => {
     const video = videoRef.current;
@@ -190,10 +228,24 @@ export function usePlaybackState({
       const video = videoRef.current;
       if (!video || !duration) return;
 
-      wasPlayingBeforeScrubRef.current = shuttleRef.current?.playing ?? !video.paused;
-      shuttleRef.current?.pause();
+      wasPlayingBeforeScrubRef.current =
+        pendingRef.current.playing || (shuttleRef.current?.playing ?? !video.paused);
+      pause();
       setIsScrubbing(true);
 
+      const nextTime = getTimeFromClientX(clientX);
+      scrubTimeRef.current = nextTime;
+      setScrubTime(nextTime);
+      setCurrentTime(nextTime);
+      onTimeUpdate?.(nextTime);
+    },
+    [duration, getTimeFromClientX, onTimeUpdate, pause],
+  );
+
+  const updateScrub = useCallback(
+    (clientX: number) => {
+      // Without a length, while the source is replaced, a place on the track means nothing.
+      if (!isScrubbingRef.current || !duration) return;
       const nextTime = getTimeFromClientX(clientX);
       scrubTimeRef.current = nextTime;
       setScrubTime(nextTime);
@@ -203,31 +255,11 @@ export function usePlaybackState({
     [duration, getTimeFromClientX, onTimeUpdate],
   );
 
-  const updateScrub = useCallback(
-    (clientX: number) => {
-      if (!isScrubbingRef.current) return;
-      const nextTime = getTimeFromClientX(clientX);
-      scrubTimeRef.current = nextTime;
-      setScrubTime(nextTime);
-      setCurrentTime(nextTime);
-      onTimeUpdate?.(nextTime);
-    },
-    [getTimeFromClientX, onTimeUpdate],
-  );
-
   const endScrub = useCallback(() => {
-    const video = videoRef.current;
-    if (!video || !duration) return;
-
-    const finalTime = clamp(scrubTimeRef.current, 0, duration);
-    video.currentTime = finalTime;
-    setCurrentTime(finalTime);
     setIsScrubbing(false);
-
-    if (wasPlayingBeforeScrubRef.current) {
-      shuttleRef.current?.play();
-    }
-  }, [duration]);
+    applyTime(scrubTimeRef.current);
+    if (wasPlayingBeforeScrubRef.current) play();
+  }, [applyTime, play]);
 
   useEffect(() => {
     isPlayingRef.current = isPlaying;
@@ -254,10 +286,12 @@ export function usePlaybackState({
 
     window.addEventListener("pointermove", handleMove);
     window.addEventListener("pointerup", handleUp, { once: true });
+    window.addEventListener("pointercancel", handleUp, { once: true });
 
     return () => {
       window.removeEventListener("pointermove", handleMove);
       window.removeEventListener("pointerup", handleUp);
+      window.removeEventListener("pointercancel", handleUp);
     };
   }, [endScrub, isScrubbing, updateScrub]);
 
@@ -269,7 +303,7 @@ export function usePlaybackState({
 
   const resetForNewSource = useCallback(() => {
     setDuration(0);
-    setCurrentTime(0);
+    setCurrentTime(pendingRef.current.time ?? 0);
     setBufferedPercent(0);
     setIsMediaReady(false);
     setIsBuffering(false);
@@ -351,6 +385,8 @@ export function usePlaybackState({
   return {
     videoRef,
     shuttleRef,
+    pendingRef,
+    isLoading,
     trackRef,
     duration,
     displayTime: isScrubbing ? scrubTime : currentTime,
@@ -372,6 +408,9 @@ export function usePlaybackState({
     seekBy: handleSeekBy,
     play,
     pause,
+    stop,
+    command,
+    step,
     togglePlay,
     setVideoVolume,
     toggleMute,

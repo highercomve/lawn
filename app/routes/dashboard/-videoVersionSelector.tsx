@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useConvex } from "convex/react";
-import { Layers3, Loader2, Trash2 } from "lucide-react";
+import { Columns2, Layers3, Loader2, Trash2 } from "lucide-react";
 import type { Id } from "@convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
 import {
@@ -141,6 +141,7 @@ export function VersionSelector({
   canDelete,
   deletingVideoId,
   onDelete,
+  onCompare,
   compact = false,
 }: {
   versions: Array<VideoVersion> | undefined;
@@ -151,6 +152,8 @@ export function VersionSelector({
   canDelete: boolean;
   deletingVideoId: Id<"videos"> | null;
   onDelete: (version: VideoVersion, beforeDelete: () => void) => void;
+  /** Left out while there are no two versions to compare. */
+  onCompare?: () => void;
   compact?: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -212,6 +215,15 @@ export function VersionSelector({
                 />
               ))}
             </DropdownMenuRadioGroup>
+          )}
+          {onCompare && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onSelect={onCompare}>
+                <Columns2 className="mr-2 h-4 w-4" aria-hidden="true" />
+                Compare versions
+              </DropdownMenuItem>
+            </>
           )}
         </DropdownMenuContent>
       </DropdownMenu>

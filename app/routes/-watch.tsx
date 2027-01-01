@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { useUser } from "@clerk/tanstack-react-start";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { VideoPlayer, type VideoPlayerHandle } from "@/components/video-player/VideoPlayer";
+import { useFrameDrawing } from "@/components/drawing/useFrameDrawing";
 import { Button } from "@/components/ui/button";
 import { FormError } from "@/components/ui/form-error";
 import { Textarea } from "@/components/ui/textarea";
@@ -73,11 +74,13 @@ export default function WatchPage() {
     setDownloadError(null);
   }, [publicId]);
 
+  const drawing = useFrameDrawing(playerRef, clock, publicId, { publicId });
   const commentMarkers = useMemo(() => getCommentMarkers(comments), [comments]);
 
   const handleTimeUpdate = (time: number) => {
     clock.set(time);
     playback.reportTime(time);
+    drawing.onTime(time);
   };
 
   // Writing a note pauses the video, so the note keeps the frame the person
@@ -184,6 +187,7 @@ export default function WatchPage() {
         </div>
         <Textarea
           value={commentText}
+          readOnly={isSubmittingComment}
           onChange={(event) => setCommentText(event.target.value)}
           onFocus={pausePlayer}
           placeholder="Leave a comment..."
@@ -337,8 +341,11 @@ export default function WatchPage() {
                 sourceRevision={playback.source.revision}
                 poster={playback.source.posterUrl}
                 comments={commentMarkers}
+                initialTime={drawing.start?.time}
+                initialPlay={drawing.start?.playing}
                 onTimeUpdate={handleTimeUpdate}
                 onPlaybackIssue={playback.reportIssue}
+                overlay={drawing.overlay}
                 allowDownload={false}
                 controlsBelow
               />
@@ -376,7 +383,7 @@ export default function WatchPage() {
           <div className="flex-1 space-y-4 overflow-y-auto p-4">
             <PublicCommentList
               comments={comments}
-              onSeek={(seconds) => playerRef.current?.seekTo(seconds, { play: true })}
+              onSeek={(note) => drawing.showNote(note, { play: true })}
             />
           </div>
 
@@ -411,8 +418,8 @@ export default function WatchPage() {
           <div className="flex-1 space-y-4 overflow-y-auto p-4">
             <PublicCommentList
               comments={comments}
-              onSeek={(seconds) => {
-                playerRef.current?.seekTo(seconds, { play: true });
+              onSeek={(note) => {
+                drawing.showNote(note, { play: true });
                 setMobileCommentsOpen(false);
               }}
             />

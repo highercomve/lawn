@@ -2,7 +2,8 @@ import { ConvexError, v } from "convex/values";
 import { query, MutationCtx } from "./_generated/server";
 import { mutation } from "./functions";
 import { identityAvatarUrl, identityName, requireVideoAccess, requireUser } from "./auth";
-import { resolveActiveShareGrant } from "./shareAccess";
+import { saveDrawing, strokesValidator } from "./drawings";
+import { findReviewByLink, resolveActiveShareGrant } from "./shareAccess";
 import { resolvePublicVideo } from "./videoPublicWatch";
 import { MINUTE, RateLimiter } from "@convex-dev/rate-limiter";
 import { components } from "./_generated/api";
@@ -48,6 +49,7 @@ function toPublicCommentPayload(comment: {
   resolved: boolean;
   userName: string;
   userAvatarUrl?: string;
+  drawingId?: Id<"drawings">;
 }) {
   return {
     _id: comment._id,
@@ -58,6 +60,7 @@ function toPublicCommentPayload(comment: {
     resolved: comment.resolved,
     userName: comment.userName,
     userAvatarUrl: comment.userAvatarUrl,
+    drawingId: comment.drawingId,
   };
 }
 
@@ -158,6 +161,7 @@ export const create = mutation({
     text: v.string(),
     timestampSeconds: v.number(),
     parentId: v.optional(v.id("comments")),
+    drawing: v.optional(strokesValidator),
   },
   handler: async (ctx, args) => {
     const { user, video, project } = await requireVideoAccess(ctx, args.videoId, "viewer");
@@ -175,6 +179,7 @@ export const create = mutation({
       timestampSeconds: args.timestampSeconds,
       parentId: args.parentId,
       resolved: false,
+      drawingId: await saveDrawing(ctx, args.drawing, { videoId: video._id }, "team"),
     });
   },
 });
@@ -219,6 +224,7 @@ export const createForShareGrant = mutation({
     timestampSeconds: v.number(),
     parentId: v.optional(v.id("comments")),
     guestName: v.optional(v.string()),
+    drawing: v.optional(strokesValidator),
   },
   handler: async (ctx, args) => {
     const user = await ctx.auth.getUserIdentity();
@@ -226,15 +232,16 @@ export const createForShareGrant = mutation({
     validateComment(args.text, args.timestampSeconds);
 
     const guestName = args.guestName?.trim().replace(/\s+/g, " ") ?? "";
-    if (!user && !guestName) throw new ConvexError("Add your name to comment.");
-    if (!user && guestName.length > GUEST_NAME_MAX)
-      throw new ConvexError("Shorten your name to 60 characters or fewer.");
-
     const resolved = await resolveActiveShareGrant(ctx, args.grantToken);
 
     if (!resolved) {
       throw new ConvexError("Your access to this link has ended. Open the link again to comment.");
     }
+    // A personal link already says who is writing, whatever account is signed in.
+    const review = await findReviewByLink(ctx, resolved.shareLink);
+    if (!user && !review && !guestName) throw new ConvexError("Add your name to comment.");
+    if (!user && !review && guestName.length > GUEST_NAME_MAX)
+      throw new ConvexError("Shorten your name to 60 characters or fewer.");
 
     const video = await ctx.db.get(resolved.shareLink.videoId);
     if (!video || video.status !== "ready") {
@@ -242,15 +249,22 @@ export const createForShareGrant = mutation({
     }
     const teamId = await commentTeam(ctx, video);
     await checkParent(ctx, video._id, args.parentId);
-    await checkReviewerLimits(ctx, video, resolved.grant._id);
+    await checkReviewerLimits(ctx, video, review?._id ?? resolved.grant._id);
 
-    const author = user
+    const author = review
       ? {
-          userClerkId: user.subject,
-          userName: identityName(user),
-          userAvatarUrl: identityAvatarUrl(user),
+          userClerkId: `reviewer:${review._id}`,
+          userName: review.name ?? "Reviewer",
+          isGuest: true,
+          reviewId: review._id,
         }
-      : { userClerkId: `guest:${resolved.grant._id}`, userName: guestName, isGuest: true };
+      : user
+        ? {
+            userClerkId: user.subject,
+            userName: identityName(user),
+            userAvatarUrl: identityAvatarUrl(user),
+          }
+        : { userClerkId: `guest:${resolved.grant._id}`, userName: guestName, isGuest: true };
 
     return await ctx.db.insert("comments", {
       videoId: video._id,
@@ -260,6 +274,7 @@ export const createForShareGrant = mutation({
       timestampSeconds: args.timestampSeconds,
       parentId: args.parentId,
       resolved: false,
+      drawingId: await saveDrawing(ctx, args.drawing, { videoId: video._id }, "reviewer"),
     });
   },
 });
@@ -305,8 +320,10 @@ export const remove = mutation({
       .collect();
 
     for (const reply of replies) {
+      if (reply.drawingId) await ctx.db.delete(reply.drawingId);
       await ctx.db.delete(reply._id);
     }
+    if (comment.drawingId) await ctx.db.delete(comment.drawingId);
 
     await ctx.db.delete(args.commentId);
   },

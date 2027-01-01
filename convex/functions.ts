@@ -179,6 +179,16 @@ triggers.register("projectAssets", async (ctx, { oldDoc, newDoc }) => {
   await adjustTeamStorage(ctx, oldDoc, newDoc, oldDoc?.size ?? 0, newDoc?.size ?? 0);
 });
 
+triggers.register("scripts", async (ctx, { oldDoc, newDoc }) => {
+  await adjustTeamStorage(
+    ctx,
+    oldDoc,
+    newDoc,
+    oldDoc?.pictureBytes ?? 0,
+    newDoc?.pictureBytes ?? 0,
+  );
+});
+
 /** Public mutation. Refuses agent API tokens. */
 export const mutation = customMutation(
   rawMutation,

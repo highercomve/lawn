@@ -451,3 +451,73 @@ body {
 .group:hover [class~="group-hover:text-[#1a1a1a]"] {
   color: var(--foreground) !important;
 }
+
+/* A script on paper (src/components/scripts/PrintedScript.tsx): hidden on screen,
+   and the only thing printed while it is on the page. */
+.print-sheet {
+  display: none;
+}
+
+@media print {
+  body:has(> .print-sheet) > *:not(.print-sheet) {
+    display: none !important;
+  }
+
+  html,
+  body:has(> .print-sheet) {
+    height: auto;
+    background: #ffffff;
+  }
+
+  .print-sheet {
+    display: block;
+    color: #000000;
+    font-size: 9.5pt;
+    line-height: 1.4;
+  }
+
+  .print-sheet h1 {
+    font-size: 20pt;
+    font-weight: 900;
+    line-height: 1.15;
+  }
+
+  .print-sheet header {
+    margin-bottom: 6mm;
+  }
+
+  .print-sheet li {
+    break-inside: avoid;
+    padding-bottom: 5mm;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+
+  .print-sheet ol.with-pictures {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 8mm;
+  }
+
+  .print-sheet .picture {
+    aspect-ratio: 16 / 9;
+    border: 0.4mm solid #000000;
+  }
+
+  .print-sheet .picture img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+
+  .print-sheet .number {
+    margin-top: 1.5mm;
+    font-size: 12pt;
+    font-weight: 900;
+  }
+
+  .print-sheet .number span {
+    font-size: 9pt;
+    font-weight: 400;
+  }
+}

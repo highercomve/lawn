@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { useRef, useEffect } from "react";
 import { useMutation } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import { Id } from "../../../convex/_generated/dataModel";
@@ -8,7 +8,10 @@ import { Button } from "@/components/ui/button";
 import { FormError } from "@/components/ui/form-error";
 import { getErrorMessage } from "@/lib/errorMessage";
 import { formatTimestamp } from "@/lib/utils";
+import { ComposerDrawing } from "@/components/drawing/ComposerDrawing";
+import type { FrameDrawing } from "@/components/drawing/useFrameDrawing";
 import { Send, X } from "lucide-react";
+import { useCommentDraft, type CommentDraft } from "./useCommentDraft";
 
 interface CommentInputProps {
   videoId: Id<"videos">;
@@ -23,6 +26,10 @@ interface CommentInputProps {
   placeholder?: string;
   showTimestamp?: boolean;
   variant?: "default" | "seamless";
+  /** Lets the note carry a drawing on the frame. */
+  drawing?: FrameDrawing["composer"];
+  /** From the page, when more than one place on it shows this comment. */
+  draft?: CommentDraft;
 }
 
 export function CommentInput({
@@ -36,10 +43,11 @@ export function CommentInput({
   placeholder,
   showTimestamp = false,
   variant = "default",
+  drawing,
+  draft,
 }: CommentInputProps) {
-  const [text, setText] = useState("");
-  const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const ownDraft = useCommentDraft(videoId);
+  const { text, error, sending, update } = draft ?? ownDraft;
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const createComment = useMutation(api.comments.create);
 
@@ -56,23 +64,26 @@ export function CommentInput({
   }, [text]);
 
   const submitComment = async () => {
-    if (!text.trim()) return;
+    if (!text.trim() || sending) return;
 
-    setIsLoading(true);
-    setError(null);
+    update({ sending: true, error: null, time: timestampSeconds });
+    drawing?.setLocked(true);
     try {
       await createComment({
         videoId,
         text: text.trim(),
         timestampSeconds,
         parentId,
+        ...drawing?.result(),
       });
-      setText("");
+      update({ text: "" });
+      drawing?.stop();
       onSubmit?.();
     } catch (error) {
-      setError(getErrorMessage(error, "Couldn't post your comment. Try again."));
+      update({ error: getErrorMessage(error, "Couldn't post your comment. Try again.") });
     } finally {
-      setIsLoading(false);
+      update({ sending: false });
+      drawing?.setLocked(false);
     }
   };
 
@@ -86,7 +97,7 @@ export function CommentInput({
       e.preventDefault();
       void submitComment();
     }
-    if (e.key === "Escape") {
+    if (e.key === "Escape" && !sending) {
       onCancel?.();
     }
   };
@@ -102,10 +113,12 @@ export function CommentInput({
         message={error}
         className={variant === "seamless" ? "px-4 pt-3 text-xs" : "pb-2 text-xs"}
       />
+      {drawing?.active && <ComposerDrawing drawing={drawing} />}
       <textarea
         ref={textareaRef}
         value={text}
-        onChange={(e) => setText(e.target.value)}
+        readOnly={sending}
+        onChange={(e) => update({ text: e.target.value, time: timestampSeconds })}
         onKeyDown={handleKeyDown}
         onFocus={onStart}
         placeholder={finalPlaceholder}
@@ -117,6 +130,9 @@ export function CommentInput({
         }
         rows={3}
       />
+      {drawing && !drawing.active && (
+        <ComposerDrawing drawing={drawing} className="absolute bottom-3 left-3" />
+      )}
       <div
         className={
           variant === "seamless"
@@ -130,6 +146,7 @@ export function CommentInput({
             variant={variant === "seamless" ? "ghost" : "outline"}
             size="icon"
             className="h-8 w-8 shrink-0"
+            disabled={sending}
             onClick={onCancel}
           >
             <X className="h-4 w-4" />
@@ -140,7 +157,7 @@ export function CommentInput({
           variant={variant === "seamless" ? "ghost" : "primary"}
           size="icon"
           className="h-8 w-8 shrink-0 disabled:opacity-50"
-          disabled={!text.trim() || isLoading}
+          disabled={!text.trim() || sending}
         >
           <Send className="h-4 w-4" />
         </Button>

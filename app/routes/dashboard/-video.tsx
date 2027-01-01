@@ -13,6 +13,11 @@ import { cn } from "@/lib/utils";
 import { useVersionDeletion } from "./-useVersionDeletion";
 import { useVideoData } from "./-video.data";
 import { DiscussionOverlay, DiscussionSidebar } from "./-videoDiscussion";
+import { CompareVersions } from "@/components/compare/CompareVersions";
+import { TimedCommentInput } from "@/components/comments/TimedCommentInput";
+import { useCommentDraft } from "@/components/comments/useCommentDraft";
+import { CutApproval } from "@/components/videos/CutApproval";
+import { useFrameDrawing } from "@/components/drawing/useFrameDrawing";
 import { VideoHeader } from "./-videoHeader";
 import { VideoStage } from "./-videoStage";
 
@@ -60,12 +65,17 @@ export default function VideoPage() {
   });
   const { deleteNotice, dismissDeleteNotice } = deletion;
 
-  const clock = usePlaybackClock(resolvedVideoId);
+  // One comment, in the sidebar, the phone's discussion and under the video.
+  const draft = useCommentDraft(resolvedVideoId);
+  // Back at a video with an unsent note: go on with it at its own time.
+  const draftTime = draft.text.trim() ? draft.time : undefined;
+  const clock = usePlaybackClock(resolvedVideoId, draftTime);
   const { showError, errorToast } = useErrorToast();
   const playerRef = useRef<VideoPlayerHandle | null>(null);
   const [highlightedCommentId, setHighlight] = useHighlightedComment();
   const [shareDialogOpen, setShareDialogOpen] = useState(false);
   const [mobileCommentsOpen, setMobileCommentsOpen] = useState(false);
+  const [comparing, setComparing] = useState(false);
   const [theaterMode, setTheaterMode] = useState(false);
   const [sidebarCollapsed, toggleSidebarCollapsed] = useSidebarCollapsed();
   const markers = useMemo(() => comments ?? [], [comments]);
@@ -84,13 +94,11 @@ export default function VideoPage() {
   // they finish typing.
   const pausePlayer = useCallback(() => playerRef.current?.pause(), []);
 
-  const handleTimestampClick = useCallback(
-    (time: number) => {
-      playerRef.current?.seekTo(time);
-      setHighlight(null);
-    },
-    [setHighlight],
-  );
+  const drawing = useFrameDrawing(playerRef, clock, resolvedVideoId);
+  const handleTimestampClick = (comment: { timestampSeconds: number; drawingId?: string }) => {
+    drawing.showNote(comment);
+    setHighlight(null);
+  };
 
   if (context === undefined || video === undefined || shouldCanonicalize) {
     return (
@@ -111,6 +119,7 @@ export default function VideoPage() {
   const canEdit = video.role !== "viewer";
   const canDelete = video.role === "owner" || video.role === "admin";
   const commentCount = comments?.length ?? 0;
+  const canCompare = (versions?.filter(({ status }) => status === "ready").length ?? 0) > 1;
   const discussion = {
     videoId: resolvedVideoId,
     videoTitle: video.title,
@@ -121,6 +130,15 @@ export default function VideoPage() {
     clock,
     onTimestampClick: handleTimestampClick,
     onStartComment: pausePlayer,
+    drawing: drawing.composer,
+    draft,
+    approval: (
+      <CutApproval
+        videoId={resolvedVideoId}
+        versionNumber={video.versionNumber}
+        canEdit={canEdit}
+      />
+    ),
   };
 
   return (
@@ -140,6 +158,14 @@ export default function VideoPage() {
         onToggleSidebar={toggleSidebarCollapsed}
         onShare={() => setShareDialogOpen(true)}
         onOpenComments={() => setMobileCommentsOpen(true)}
+        onCompare={
+          canCompare
+            ? () => {
+                pausePlayer();
+                setComparing(true);
+              }
+            : undefined
+        }
         onError={showError}
       />
 
@@ -157,18 +183,40 @@ export default function VideoPage() {
           theaterMode={theaterMode}
           onToggleTheater={() => setTheaterMode((current) => !current)}
           onError={showError}
+          drawing={drawing}
+          startTime={drawing.start?.time ?? drawing.frameTime ?? draftTime}
           onMarkerClick={(comment) => {
             const marked = comments?.find(({ _id }) => _id === comment._id);
-            if (marked) setHighlight({ commentId: marked._id });
+            if (!marked) return;
+            setHighlight({ commentId: marked._id });
+            if (marked.drawingId) drawing.showNote(marked);
           }}
         />
         <DiscussionSidebar {...discussion} collapsed={sidebarCollapsed} />
       </div>
 
+      {drawing.composer.active && !mobileCommentsOpen && (
+        <div className="shrink-0 border-t-2 border-(--border)! lg:hidden">
+          <TimedCommentInput
+            videoId={resolvedVideoId}
+            clock={clock}
+            onStart={pausePlayer}
+            drawing={drawing.composer}
+            draft={draft}
+          />
+        </div>
+      )}
       {mobileCommentsOpen && (
         <DiscussionOverlay {...discussion} onClose={() => setMobileCommentsOpen(false)} />
       )}
 
+      {comparing && versions ? (
+        <CompareVersions
+          versions={versions}
+          currentId={resolvedVideoId}
+          onClose={() => setComparing(false)}
+        />
+      ) : null}
       <ShareDialog
         videoId={resolvedVideoId}
         open={shareDialogOpen}

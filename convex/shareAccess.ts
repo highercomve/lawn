@@ -26,6 +26,12 @@ export async function findShareLinkByToken(ctx: ReadCtx, token: string) {
     .unique();
 }
 
+/** The request a personal link answers; null for an ordinary link, or one that was replaced. */
+export async function findReviewByLink(ctx: ReadCtx, link: Doc<"shareLinks">) {
+  const review = link.reviewId ? await ctx.db.get(link.reviewId) : null;
+  return review?.shareLinkId === link._id ? review : null;
+}
+
 /**
  * Ends the access of everyone who opened a link so far, in bounded batches. The
  * continuation stops at `before`, so it never ends a grant issued afterwards.

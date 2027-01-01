@@ -12,7 +12,7 @@ type ThreadedComments = FunctionReturnType<typeof api.comments.getThreaded>;
 interface CommentListProps {
   videoId: Id<"videos">;
   comments?: ThreadedComments;
-  onTimestampClick: (seconds: number) => void;
+  onTimestampClick: (comment: { timestampSeconds: number; drawingId?: string }) => void;
   highlightedCommentId?: Id<"comments">;
   canResolve?: boolean;
 }

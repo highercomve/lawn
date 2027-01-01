@@ -1,9 +1,16 @@
-import { useAction, useMutation } from "convex/react";
+import { useAction, useMutation, useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import { Link, useParams } from "@tanstack/react-router";
 import { useUser } from "@clerk/tanstack-react-start";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { VideoPlayer, type VideoPlayerHandle } from "@/components/video-player/VideoPlayer";
+import { ConvexError } from "convex/values";
+import { useCommentDraft } from "@/components/comments/useCommentDraft";
+import { ComposerDrawing } from "@/components/drawing/ComposerDrawing";
+import { useFrameDrawing } from "@/components/drawing/useFrameDrawing";
+import { DecisionBar } from "@/components/scripts/DecisionBar";
+import { DecisionDialog, type Outcome } from "@/components/scripts/DecisionDialog";
+import { ExpiredLink } from "@/components/scripts/LinkStates";
 import { Button } from "@/components/ui/button";
 import { FormError } from "@/components/ui/form-error";
 import { Input } from "@/components/ui/input";
@@ -37,6 +44,8 @@ export default function SharePage() {
   const { user, isLoaded: isUserLoaded } = useUser();
 
   const createComment = useMutation(api.comments.createForShareGrant);
+  const decide = useMutation(api.videoReviews.decide);
+  const renew = useMutation(api.videoReviews.renew);
   const getPlaybackSession = useAction(api.videoActions.getSharedPlaybackSession);
   const getDownloadUrl = useAction(api.videoActions.getSharedDownloadUrl);
 
@@ -52,26 +61,37 @@ export default function SharePage() {
     acquireGrant,
     getWorkingGrant,
   } = useShareGrant(token);
+  // Set on a link that was emailed to one person, who can approve with it.
+  const answerable = useQuery(api.videoReviews.forGrant, grantToken ? { grantToken } : "skip");
+  // Kept when a grant ends and a new one loads: an answer being written doesn't
+  // disappear, and a personal link is never taken for an ordinary one.
+  const [lastPersonal, setLastPersonal] = useState<{
+    token: string;
+    personal: NonNullable<typeof answerable>;
+  } | null>(null);
+  if (answerable && lastPersonal?.personal !== answerable) {
+    setLastPersonal({ token, personal: answerable });
+  }
+  const personal =
+    answerable || (lastPersonal?.token === token ? lastPersonal.personal : answerable);
+  const [deciding, setDeciding] = useState<Outcome | null>(null);
+  const [answerNeedsNote, setAnswerNeedsNote] = useState(false);
   const [passwordInput, setPasswordInput] = useState("");
   const clock = usePlaybackClock(token);
-  const [commentText, setCommentText] = useState("");
+  const draft = useCommentDraft(token);
+  const { text: commentText, error: commentError, sending: isSubmittingComment } = draft;
   const [guestName, setGuestName] = useState("");
   const isSample = token === SAMPLE_REVIEW_TOKEN;
   // Notes left on the sample review stay on this screen (see sampleReview.ts).
   const [sampleNotes, setSampleNotes] = useState<ShareComment[]>([]);
-  const [isSubmittingComment, setIsSubmittingComment] = useState(false);
-  const [commentError, setCommentError] = useState<string | null>(null);
   const [isDownloading, setIsDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState<string | null>(null);
   const playerRef = useRef<VideoPlayerHandle | null>(null);
-  /** Where to go on after the password was asked for again. */
-  const [resumeTime, setResumeTime] = useState(0);
 
   useEffect(() => {
     setIsDownloading(false);
     setDownloadError(null);
     setPasswordInput("");
-    setResumeTime(0);
   }, [token]);
 
   // Remember a guest reviewer's name on this device so they type it once.
@@ -104,11 +124,14 @@ export default function SharePage() {
     return [...comments, ...sampleNotes].sort((a, b) => a.timestampSeconds - b.timestampSeconds);
   }, [comments, sampleNotes]);
 
+  const drawing = useFrameDrawing(playerRef, clock, token, grantToken ? { grantToken } : null);
+  const hasUnsentNote = commentText.trim() !== "" || drawing.composer.unsent;
   const commentMarkers = useMemo(() => getCommentMarkers(shownComments), [shownComments]);
 
   const handleTimeUpdate = (time: number) => {
     clock.set(time);
     playback.reportTime(time);
+    drawing.onTime(time);
   };
 
   // Writing a note pauses the video, so the note keeps the frame the person
@@ -120,8 +143,8 @@ export default function SharePage() {
     event.preventDefault();
     const name = guestName.trim();
     if (!grantToken || !commentText.trim() || isSubmittingComment) return;
-    if (!user && !name) {
-      setCommentError("Add your name so the team knows who left the note.");
+    if (!user && !personal && !name) {
+      draft.update({ error: "Add your name so the team knows who left the note." });
       return;
     }
 
@@ -138,31 +161,34 @@ export default function SharePage() {
           replies: [],
           parentId: "",
           userAvatarUrl: "",
+          drawingId: undefined,
         },
       ]);
-      setCommentText("");
-      setCommentError(null);
+      draft.update({ text: "", error: null });
       return;
     }
 
     // Read now: a new grant may have to be asked for first.
-    const timestampSeconds = clock.get();
-    setIsSubmittingComment(true);
-    setCommentError(null);
+    const { timestampSeconds = clock.get(), drawing: strokes } = drawing.composer.result();
+    draft.update({ sending: true, error: null });
+    drawing.composer.setLocked(true);
     try {
       const workingGrant = await getWorkingGrant();
       if (!workingGrant) {
-        setCommentError(LINK_ENDED_MESSAGE);
+        draft.update({ error: LINK_ENDED_MESSAGE });
         return;
       }
       await createComment({
         grantToken: workingGrant,
         text: commentText.trim(),
         timestampSeconds,
-        ...(user ? {} : { guestName: name }),
+        drawing: strokes,
+        ...(user || personal ? {} : { guestName: name }),
       });
-      setCommentText("");
-      if (!user) {
+      draft.update({ text: "" });
+      setAnswerNeedsNote(false);
+      drawing.composer.stop();
+      if (!user && !personal) {
         try {
           window.localStorage.setItem(GUEST_NAME_KEY, name);
         } catch {
@@ -170,9 +196,10 @@ export default function SharePage() {
         }
       }
     } catch (error) {
-      setCommentError(getErrorMessage(error, "Couldn't post your comment. Try again."));
+      draft.update({ error: getErrorMessage(error, "Couldn't post your comment. Try again.") });
     } finally {
-      setIsSubmittingComment(false);
+      draft.update({ sending: false });
+      drawing.composer.setLocked(false);
     }
   };
 
@@ -206,6 +233,10 @@ export default function SharePage() {
         <div className="text-[#888]">Opening shared video...</div>
       </div>
     );
+  }
+
+  if (shareInfo.status === "expired" && shareInfo.renewTo) {
+    return <ExpiredLink email={shareInfo.renewTo} onRenew={() => renew({ token })} />;
   }
 
   if (shareInfo.status === "missing" || shareInfo.status === "expired") {
@@ -250,7 +281,8 @@ export default function SharePage() {
             <form
               onSubmit={async (event) => {
                 event.preventDefault();
-                setResumeTime(clock.get());
+                // Go on where it was once it is open again.
+                drawing.startAt(clock.get());
                 await acquireGrant(passwordInput);
               }}
               className="space-y-4"
@@ -327,6 +359,11 @@ export default function SharePage() {
           <Link preload="intent" to="/" aria-label="cutroom home" className="text-[#1a1a1a]">
             <Logo size="sm" />
           </Link>
+          {personal ? (
+            <p className="text-sm text-(--foreground)/65">
+              Reviewing as <span className="break-all">{personal.email}</span>
+            </p>
+          ) : null}
           {videoData.allowDownload ? (
             <Button
               variant="outline"
@@ -371,6 +408,11 @@ export default function SharePage() {
         <div>
           <h1 className="text-2xl font-black text-[#1a1a1a]">{video.title}</h1>
           {video.description && <p className="mt-1 text-[#888]">{video.description}</p>}
+          {personal?.message ? (
+            <p className="mt-3 max-w-2xl border-l-4 border-(--accent)! pl-4 leading-relaxed break-words whitespace-pre-wrap">
+              {personal.message}
+            </p>
+          ) : null}
           <div className="mt-2 flex items-center gap-4 text-sm text-[#888]">
             {video.duration && <span className="font-mono">{formatDuration(video.duration)}</span>}
             {shownComments && (
@@ -392,9 +434,11 @@ export default function SharePage() {
                 sourceRevision={playback.source.revision}
                 poster={playback.source.posterUrl}
                 comments={commentMarkers}
-                initialTime={resumeTime}
+                initialTime={drawing.start?.time}
+                initialPlay={drawing.start?.playing}
                 onTimeUpdate={handleTimeUpdate}
                 onPlaybackIssue={playback.reportIssue}
+                overlay={drawing.overlay}
                 allowDownload={false}
               />
             </>
@@ -431,7 +475,7 @@ export default function SharePage() {
                   Comment at <PlaybackTimestamp clock={clock} />
                 </span>
               </div>
-              {!user ? (
+              {!user && !personal ? (
                 <Input
                   value={guestName}
                   onChange={(event) => setGuestName(event.target.value)}
@@ -444,12 +488,14 @@ export default function SharePage() {
               ) : null}
               <Textarea
                 value={commentText}
-                onChange={(event) => setCommentText(event.target.value)}
+                readOnly={isSubmittingComment}
+                onChange={(event) => draft.update({ text: event.target.value })}
                 onFocus={pausePlayer}
                 placeholder="Leave a comment..."
                 aria-labelledby="share-comment-time"
                 className="min-h-[90px]"
               />
+              {isSample ? null : <ComposerDrawing drawing={drawing.composer} />}
               <FormError message={commentError} className="text-xs" />
               {isSample && sampleNotes.length > 0 ? (
                 <p className="text-xs text-[#2d5a2d]">
@@ -462,7 +508,8 @@ export default function SharePage() {
                   <MessageSquare className="mr-1.5 h-4 w-4" />
                   {isSubmittingComment ? "Posting..." : "Post comment"}
                 </Button>
-                {!user ? (
+                {/* Only once it is known to be an ordinary link: this would pass a personal one on. */}
+                {!user && personal === null ? (
                   <a
                     href={`/sign-in?redirect_url=${encodeURIComponent(`/share/${token}`)}`}
                     className="text-xs text-[#666] underline underline-offset-2 hover:text-[#1a1a1a]"
@@ -476,7 +523,7 @@ export default function SharePage() {
 
           <PublicCommentList
             comments={shownComments}
-            onSeek={(seconds) => playerRef.current?.seekTo(seconds, { play: true })}
+            onSeek={(note) => drawing.showNote(note, { play: true })}
             showAge={!isSample}
           />
         </section>
@@ -531,6 +578,46 @@ export default function SharePage() {
           product
         </div>
       </footer>
+
+      {personal ? (
+        <DecisionBar
+          versionNumber={personal.versionNumber}
+          decision={personal.decision}
+          closed={
+            personal.isNewest
+              ? null
+              : "There is a newer version of this video, so this one can't be answered any more."
+          }
+          hint={
+            answerNeedsNote && hasUnsentNote
+              ? {
+                  text: "Post the comment you started, or clear it, before you answer.",
+                  urgent: true,
+                }
+              : { text: "Watch it, leave comments, then answer.", urgent: false }
+          }
+          onAnswer={(outcome) => {
+            // An answer is final, so a comment or drawing still being made goes first.
+            setAnswerNeedsNote(hasUnsentNote);
+            if (!hasUnsentNote) setDeciding(outcome);
+          }}
+        />
+      ) : null}
+      {deciding && personal ? (
+        <DecisionDialog
+          kind="video"
+          outcome={deciding}
+          title={video.title}
+          versionNumber={personal.versionNumber}
+          noteCount={personal.noteCount}
+          onClose={() => setDeciding(null)}
+          onConfirm={async (note) => {
+            const workingGrant = await getWorkingGrant();
+            if (!workingGrant) throw new ConvexError(LINK_ENDED_MESSAGE);
+            await decide({ grantToken: workingGrant, outcome: deciding, note });
+          }}
+        />
+      ) : null}
     </div>
   );
 }
